@@ -231,9 +231,18 @@ export class HttpClient {
       // 自愈路径）要用它决定重建速率 —— 不带的话 effectiveRate=undefined ⇒ 重建成**不限速**
       // 桶（rateGroup.test.js 惰性重建用例抓出来的，别删 ratePerSec）。
       request: (opts) => self.request({ ...opts, scanId, rateKey: bucketKey, ratePerSec }),
+      assertSafeTarget: (url, opts = {}) => self.assertSafeTarget(url, { ...opts, scanId, rateKey: bucketKey, ratePerSec }),
       // [sqlmap 对标] --null-connection：per-scan 客户端也暴露 headRequest，自动注入 scanId
       headRequest: (url, opts) => self.headRequest(url, { ...opts, scanId, rateKey: bucketKey, ratePerSec }),
     };
+  }
+
+  async assertSafeTarget(url, opts = {}) {
+    const targetUrl = opts.forceSsl && typeof url === 'string' && /^http:\/\//i.test(url)
+      ? url.replace(/^http:\/\//i, 'https://')
+      : url;
+    const { egress } = resolveEgressPolicy({ ...opts, url: targetUrl });
+    await this._assertEgressAllowed({ ...opts, url: targetUrl }, egress);
   }
 
   async request(opts) {

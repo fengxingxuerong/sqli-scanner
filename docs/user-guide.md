@@ -66,9 +66,11 @@ node server/bin/cli.js -u "http://target/login" --method POST \
 | `--cookie` | Cookie 串 |
 | `-f, --format` | json / html / csv / markdown（默认 json） |
 | `-o, --out` | 报告输出文件（缺省打印 stdout） |
-| `--timeout` | 整体等待上限（默认 30000ms） |
+| `--timeout` | 整体等待上限（默认 0 = 不限；超时停止扫描并 exit 1，不落结果报告） |
 
-退出码：`0`=完成（低风险）、`2`=发现 Critical/High 漏洞、`1`=执行失败。
+退出码：`0`=完成且结论可信（无 Critical/High）、`2`=发现 Critical/High 漏洞、
+`1`=执行失败**或结论不可信/报告未完成**（目标不可达、被守卫全拦、会话失效、被 `--timeout` 截断）。
+「未检出」≠「无漏洞」；确要按风险等级判码可加 `--allow-inconclusive`（只放行结论不可信，不放行执行失败或超时未完成）。
 
 ---
 

@@ -5,6 +5,36 @@
 
 ---
 
+## 2026-11-26 批次 D329 · CI 假绿修复：不可信/未完成退出码 + DNS 快速失败
+
+**起点**：外部评价 P-1/P-2/P-4。普通模式把不可达、全被拦截和超时截断判成 0；
+DNS/SSRF 的确定性拒绝被检测器当成「非网络错误按未命中」，继续采样到可信度守卫熔断，
+且请求未到达目标的点没有进入 `unverifiedSurfaces`。
+
+**改动**：
+- `scanExit.js` 统一判码：执行失败/报告未完成始终 1；Critical/High 已确证命中仍 2；
+  其余结论不可信默认 1。`--allow-inconclusive` 只放行结论不可信，不放行执行失败/超时。
+- `cli.js` 单目标与 `-m`/`-l` 批量收场共用判码；执行失败/未完成报告进 failures，
+  不当成功结果写盘。总超时主动 `stop()`，返回带 `SCAN_TIMEOUT` 的未完成报告并 exit 1。
+- `HttpClient.assertSafeTarget` 按实际代理/scope/forceSsl 语义预检；发现点位后主目标
+  DNS/SSRF 确定性拒绝立即终止，不进入指纹/检测器，并把点位写入未验证面与 `verdictNote`。
+- 一键扫描在判红与落盘前拒绝执行失败/未完成报告；CLI 不再打印「未检出漏洞」假摘要。
+- 等待/收尾判码拆至 `server/bin/cli/scanOutcome.js`，`cli.js` 保持 1200 行以下。
+
+**验证**：
+- 新增真实进程用例：DNS 失败、总超时均 exit 1，`--allow-inconclusive` 不放行，
+  不落结果报告；SSRF/DNS 预检不调用指纹/检测器，未验证面计数 1/1。
+- 定向回归 40/40；PGlite 真靶场：可注入点 exit 2，参数化安全端点 level 1/3 均 exit 0。
+- 服务端全量：4415 条 / 4409 pass / 0 fail / 6 skip；一键扫描 e2e 33/33；lint 0 error / 4 既存 warning。
+- 事实台账已重采（前端 583 / 服务端 4415）；采集首轮时间通道用例抖动，自动复跑 0 fail。
+- 两条新增 guard 测试已纳入索引并重采事实：`_facts.sources.json` 覆盖 585 个测试源，`facts:check` 通过。
+- `gate:fast` 22/22 通过（352.2s）；首轮唯一失败为既有 `extractor.timeDrift` 负载抖动，孤立连跑 3/3 通过后重跑快门禁全绿，未放宽断言。
+
+**边界**：P-3「内网默认拒绝」文档与实现不一致尚未改动，需先确定改文档还是改默认姿态；
+本批只修机器契约与失败收尾，不放宽任何 SSRF 基础层拦截。
+
+---
+
 ## 2026-11-26 批次 D328 · Dependabot PR 清账（第二轮）+ CodeQL v4 迁移
 
 **起点**：11-23 路线图 #2 续。用户选定「Dependabot PR 清账」方向；开工时 13 个开放 PR。

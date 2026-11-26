@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-4979%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-4992%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -109,7 +109,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
     --timeout <ms> --quiet --no-ledger
 ```
 
-退出码可直接用于 CI 门禁：`0` 未发现高危 / `2` 发现 Critical 或 High / `1` 执行失败。完整 CI 接法（官方 composite action `action.yml`、GitHub Actions 示例 + SARIF 上传 + DefectDojo）见 [`docs/CI-集成.md`](docs/CI-集成.md)。
+退出码可直接用于 CI 门禁：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High / `1` 执行失败**或结论不可信、报告未完成**（目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 `--timeout` 截断 —— 「未检出」≠「无漏洞」；确要按风险等级判码可加 `--allow-inconclusive`，仅放行「结论不可信」，**不放行执行失败或超时未完成**，Critical/High 仍为 2）。DNS/SSRF 预检失败会立即退出 1；总超时会停止扫描且不落结果报告。完整 CI 接法（官方 composite action `action.yml`、GitHub Actions 示例 + SARIF 上传 + DefectDojo）见 [`docs/CI-集成.md`](docs/CI-集成.md)。
 
 > 内网/回环目标需显式放行：`SSRF_ALLOW_PRIVATE=1 node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`
 
@@ -325,7 +325,7 @@ npm run quality:all     # 【门禁】一键全量质量校验（测试/覆盖�
 | 传输形态（[D201] 对标 sqlmap `--http2`/`--http1`/`--null-connection`） | `--http2`：首选 HTTP/2（undici ALPN，目标不支持自动降级 1.1），经受治出口清单生效——检测/提取/指纹/爬虫同一协议形态；`--http1`：显式只用 1.1（与 `--http2` 互斥，双给拒启）；`--null-connection`：布尔通道 HEAD 元数据快判（状态码/Content-Length 与基线可区分即出结论、省全正文传输；不可决自动落回 body 判定，不为提速牺牲检出） |
 | 强制面与编码（[D202] 对标 sqlmap） | `--os <windows\|linux>`：覆盖 UDF 平台与报告指纹标注；命令模板仍按 DBMS 推断（未做跨平台切换）。`--encoding <字符集>`：显式页面编码，覆盖 Content-Type/HTML meta 自动探测，经 egress 出口同源生效。`--charset <字符集>`：盲注字节提取的候选字符类区间，未命中回退全区间二分（默认行为不变）。`--fingerprint`：把已采集信号汇总成 `summary.fingerprint`，**不主动探测、未显式指定时不猜 OS**。REST 侧同名四键（`os`/`encoding`/`charset`/`fingerprint`）均严格校验 |
 | 协议形态与宿主钩子（[D199] 对标 sqlmap） | `--chunked`：请求体 `Transfer-Encoding: chunked` 分块发送（仅 HTTP/1.1 带体请求，h2 原生分帧无此语义）；`--skip-urlencode`：注入值不做百分号编码（自解码/二次解码网关；值里的 `&`/`#` 会改 query 结构，调用方自担）；`--skip-xmlencode`：XML/SOAP 注入值不做实体转义（默认转义保证 XML 结构完整）；`--skip-waf`：跳过 WAF 指纹识别/主动探测阶段（只省请求，检测中拦截判定与自适应重跑不变）；`--retry-on <正则>`：状态码命中即重试，复用 `--retries` 余量；`--crawl-exclude <正则>`：爬虫排除 URL（登出/危险动作页不入队不取页）；`--alert <命令>`：命中时执行宿主命令（**仅单目标模式**），只认命令行字面量，不进 `--config`/REST、不插值目标数据，命中条数与风险等级走 `SQLI_ALERT_FINDINGS` / `SQLI_ALERT_RISK` 环境变量 |
-| 安全护栏与授权 | `--authorized` `--confirm-destructive` `--confirm-form-writes` `--poc-redact-auth` `--no-poc-redact-auth` `--no-production-mode` `--no-xp-auto-enable` `--no-validation-skip` `--yes` |
+| 安全护栏与授权 | `--authorized` `--confirm-destructive` `--confirm-form-writes` `--poc-redact-auth` `--no-poc-redact-auth` `--no-production-mode` `--no-xp-auto-enable` `--no-validation-skip` `--yes` `--allow-inconclusive` |
 | 已移除的占位参数（**收参数但不生效**，仅为兼容旧命令行） | `--no-escape` `--union-char` `--max` `--days` |
 > ⚠️ 上表 `--max` / `--days` 指**扫描侧**的占位（收下即丢弃，无效果）。`node server/bin/cli.js ledger prune --max=N` 是 **ledger 子命令自己的参数**，仍然有效，两者同名不同义。
 
@@ -469,7 +469,7 @@ server/       ← Express + Node.js（后端，`server/index.js` 入口）
 # 前端测试（583 个用例）
 npm test
 
-# 服务端测试（4402 个用例）
+# 服务端测试（4415 个用例）
 cd server && npm test
 
 # 全部测试
@@ -495,7 +495,7 @@ npm run artifact:drift   # 入库的 e2e 基线产物必须等于当前代码跑
 
 - TypeScript: 零错误
 - 前端测试: 583/583 通过（覆盖率门禁 stmts 93.31 / branch 84.53 / func 81.02，阈值 88/77/67）
-- 服务端测试: 4402 用例（4396 pass / 0 fail / 6 skip，并发口径 2026-11-25 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.32 / branch 81.53 / func 89.44，阈值 85/74/77）
+- 服务端测试: 4415 用例（4409 pass / 0 fail / 6 skip，并发口径 2026-11-26 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.32 / branch 81.53 / func 89.44，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（CLI 一条命令产出 HTML/JSON/Markdown 全套报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（含批次 D3 新增 scalarselectinline；含 v24 增量 20 个，对齐 sqlmap 官方 tamper 全集，含官方 CRS/libinjection 实测组合 uniontable+odbcbrace；含批次 D13 新增 5 件上游形态变体 *nospace/*open/*block，真机 A/B 判决前不进默认链）
 - WAF 绕过能力: 200+ 插件链式组合，覆盖 62 个 WAF 厂商指纹识别 + 推荐

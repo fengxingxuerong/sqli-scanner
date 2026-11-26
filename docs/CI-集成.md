@@ -10,14 +10,19 @@
 
 | 退出码 | 含义 | 实现 |
 |:-:|---|---|
-| `0` | 未发现 Critical / High | `server/bin/cli.js:691`（`summary.hasHigh ? 2 : 0`） |
-| `2` | 发现 Critical 或 High | 同上 |
-| `1` | 执行失败（参数/目标/环境错误；批量模式下"全批失败"） | `server/bin/cli.js:690`（`if (summary.allFailed) process.exit(1)`） |
+| `0` | 完成且结论可信、未发现 Critical / High | `server/src/services/scanExit.js`（唯一真源 `scanExitCode`） |
+| `2` | 发现 Critical 或 High（**阳性命中优先**：其余注入面未验证也不降级） | 同上 |
+| `1` | 执行失败，**或结论不可信/报告未完成**（目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 `--timeout` 截断）；批量模式下"全批失败"或**任一目标结论不可信** | 同上 + `server/bin/cli/scanOutcome.js`（`exitBatchScan`） |
 
-口径与 README 首屏一致：`0` 未发现高危 / `2` 发现 Critical 或 High / `1` 执行失败。
+口径与 README 首屏一致：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High /
+`1` 执行失败或结论不可信、报告未完成（[D329]）。
 
-> ⚠️ 注意 `1` 是"没扫成"，不是"没漏洞"。CI 里**不要**把 `1` 当"安全"吞掉 —— 它意味着**门禁本身失效**，
+> ⚠️ 注意 `1` 是"没扫成"或"结论不可信"，不是"没漏洞"。CI 里**不要**把 `1` 当"安全"吞掉 —— 它意味着**门禁本身失效**，
 > 应当让 job 红。这正是本项目"声明与真值分处两地"纪律的延伸：失败必须显形，不能静默变绿。
+>
+> 逃生阀 `--allow-inconclusive` 只放行「结论不可信」（退回按 `0/2` 判码），**不放行执行失败或超时未完成**，也不改 `2`；
+> 它给"故意扫不稳定目标"的场景用，CI 门禁不要默认开。DNS/SSRF 预检失败立即 exit 1；
+> 总超时会主动停止扫描且不落结果报告，批量模式也不会把失败/未完成报告写入成功产物。
 
 ## 二、GitHub Actions 示例
 
@@ -89,7 +94,8 @@ SARIF 解析器、或任何支持 SARIF 的聚合平台。机器可读的完整�
 ## 四、批量 / 多目标
 
 `-m` 支持 URL 列表或**请求集合**（Burp XML · HAR · Postman · OpenAPI JSON），语义是
-**故障隔离 + 摘要点名 + 退出码三分**（有高危 `2` / 全批失败 `1` / 其余 `0`）：
+**故障隔离 + 摘要点名 + 退出码三分**（有高危 `2` / 全批失败或任一目标结论不可信 `1` / 其余 `0`；
+[D329] 起「结论不可信」与单目标同口径，`--allow-inconclusive` 只放行这一档；执行失败/未完成仍为 1）：
 
 ```bash
 node .sqli-scanner/scripts/one-click-scan.mjs -m targets.txt -F json,sarif -o scan-out

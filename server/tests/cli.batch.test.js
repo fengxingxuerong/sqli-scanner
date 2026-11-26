@@ -12,6 +12,13 @@ import assert from 'node:assert/strict';
 import { runPool, runBatch, summarizeBatch } from '../bin/cli/batchPool.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const completed = (riskLevel, vulns = [], points = []) => ({
+  riskLevel,
+  vulns,
+  points,
+  finishedAt: '2026-11-26T00:00:00.000Z',
+  summary: { verdict: vulns.length ? 'vulnerability_detected' : 'no_vulnerability_detected' },
+});
 
 // ① 单个 worker 抛错：其它项必须照常跑完（故障隔离的核心）
 test('batch: 单项失败不中断整批', async () => {
@@ -48,7 +55,7 @@ test('batch: 失败目标进 failures，成功结果保留', async () => {
     log: (m) => logs.push(m),
     scanOne: async (url) => {
       if (url.includes('dead')) throw new Error('ECONNREFUSED');
-      return { riskLevel: 'Low', vulns: [] };
+      return completed('Low');
     },
   });
   assert.equal(results.length, 2, '两个成功目标的结果必须保留');
@@ -80,7 +87,7 @@ test('batch: 高危目标照常计入 hasHigh', async () => {
   const { summary } = await runBatch({
     urls: ['http://a', 'http://b'],
     concurrency: 1,
-    scanOne: async (u) => (u === 'http://a' ? { riskLevel: 'Critical', vulns: [{}] } : { riskLevel: 'Low', vulns: [] }),
+    scanOne: async (u) => (u === 'http://a' ? completed('Critical', [{}]) : completed('Low')),
   });
   assert.equal(summary.hasHigh, true);
   assert.equal(summary.byRisk.Critical, 1);
@@ -95,8 +102,8 @@ test('batch: 0 注入点的目标进 needsReview 而非默默算成功', async (
     // audit 与 cli.js 里同一条判据：points 为空 ⇒ 一个检测请求都没发
     audit: (report) => (report?.points?.length === 0 ? '未发现可测注入点' : null),
     scanOne: async (url) => (url === 'http://ok'
-      ? { riskLevel: 'High', vulns: [{}], points: [{ id: 'p1' }] }
-      : { riskLevel: 'Low', vulns: [], points: [] }),
+      ? completed('High', [{}], [{ id: 'p1' }])
+      : completed('Low', [], [])),
   });
   assert.equal(results.length, 2, '报告确实都产出了（不算编排失败）');
   assert.equal(failures.length, 0);
@@ -114,4 +121,43 @@ test('batch: 空目标列表不抛且汇总为 0', async () => {
   assert.deepEqual(failures, []);
   assert.equal(summary.total, 0);
   assert.equal(summarizeBatch([], [], []).allFailed, false);
+});
+
+// ⑨ [D329] 结论不可信/未完成的目标要被计数 —— 批量收场退出码靠它（cli.js::exitBatchScan）。
+// 三种形态：可信阴性 0、inconclusive 算、被截断（finishedAt 缺失）算；真命中仍冒泡 hasHigh。
+test('batch: 执行失败或未完成报告进 failures，不当成功结果落盘', async () => {
+  const { results, failures, summary } = await runBatch({
+    urls: ['http://failed', 'http://truncated', 'http://ok'],
+    concurrency: 2,
+    scanOne: async (url) => {
+      if (url.endsWith('failed')) {
+        const report = completed('Low', [], [{ id: 'p1' }]);
+        report.summary.executionError = { code: 'EGRESS_DENIED', message: '目标被出站守卫拒绝' };
+        return report;
+      }
+      if (url.endsWith('truncated')) return { riskLevel: 'Low', finishedAt: null, summary: {} };
+      return completed('Low');
+    },
+  });
+  assert.equal(results.length, 1);
+  assert.equal(results[0].url, 'http://ok');
+  assert.equal(failures.length, 2);
+  assert.equal(summary.allFailed, false);
+  assert.match(failures[0].message, /目标被出站守卫拒绝/);
+  assert.match(failures[1].message, /报告未完成/);
+});
+
+test('batch: inconclusive 计数只认「不可信/未完成」，真命中不洗掉', () => {
+  const done = (verdict, extra = {}) => ({
+    riskLevel: 'Low',
+    report: { finishedAt: '2026-11-26T00:00:00.000Z', summary: { verdict, ...extra } },
+  });
+  const summary = summarizeBatch([
+    done('no_vulnerability_detected'),
+    done('inconclusive', { validity: { status: 'unreachable', reliable: false } }),
+    { riskLevel: 'Low', report: { finishedAt: null, summary: {} } }, // 截断
+    { riskLevel: 'High', report: { finishedAt: '2026-11-26T00:00:00.000Z', summary: { verdict: 'vulnerability_detected' } } },
+  ], [], []);
+  assert.equal(summary.inconclusive, 2, '只有不可达与截断计入，可信阴性不计');
+  assert.equal(summary.hasHigh, true, '真命中仍要冒泡（判码 2 优先于 1）');
 });

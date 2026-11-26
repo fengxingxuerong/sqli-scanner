@@ -88,7 +88,7 @@ inputs:
 
 outputs:
   exit-code:
-    description: 'Scanner exit code: 0 = no Critical/High, 2 = Critical/High found, 1 = run failed.'
+    description: 'Scanner exit code: 0 = clean and trustworthy, 2 = Critical/High found, 1 = run failed or the conclusion is untrustworthy/incomplete (unreachable, blocked, truncated).'
     value: ${{ steps.scan.outputs.exit-code }}
   report-dir:
     description: 'Absolute path of the report directory.'

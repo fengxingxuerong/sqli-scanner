@@ -26,6 +26,7 @@ const acc = read('e2e/acceptance.mjs');
 const runAll = read('e2e/run-all.mjs');
 const lab = read('e2e/batch-lab/run.mjs');
 const cli = read('server/bin/cli.js');
+const scanOutcome = read('server/bin/cli/scanOutcome.js');
 
 /** acceptance.mjs 的 SUITES id 清单（文本解析，不 import） */
 function suiteIds(text) {
@@ -76,7 +77,8 @@ test('④ 接线守卫：CLI 的批量两条路径真的走 batchPool（不是�
   const hits = (cli.match(/runBatch\(\{/g) || []).length;
   assert.ok(hits >= 2, `runBatch( 调用点应至少 2 处（-m 与 -l），实得 ${hits}`);
   // 退出码语义：全批失败 → 1（与「扫了但没高危」区分）
-  assert.match(cli, /summary\.allFailed\) process\.exit\(1\)/, '丢了「全批失败 → 1」的退出码语义');
+  assert.match(cli, /cli\/scanOutcome\.js/, 'cli.js 没有引用收尾判码模块');
+  assert.match(scanOutcome, /summary\.allFailed\) process\.exit\(1\)/, '丢了「全批失败 → 1」的退出码语义');
 });
 
 test('⑤ 接线守卫：-m 真的接了集合展开（不是只在单测里用）', () => {

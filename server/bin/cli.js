@@ -23,7 +23,9 @@ import { probeInternet } from '../src/core/netProbe.js';
 // ReportGenerator 的 toCSV/toMarkdown/toHTML 与 REST /report/export 同源，直接复用。
 import { ReportGenerator } from '../src/services/ReportGenerator.js';
 // [D253] 退出码唯一真源：执行失败=1（不是「未检出」），与一键扫描同源
-import { scanExitCode, scanExecutionError } from '../src/services/scanExit.js';
+// [D329] 结论不可信/未完成同样并入 1（目标不可达、被拦截、报告被截断）
+import { scanExecutionError, scanIncompleteReason } from '../src/services/scanExit.js';
+import { waitForScanReport, exitForSingleScan, exitBatchScan } from './cli/scanOutcome.js';
 import { renderScanSummaryPanel, batchHitLines, batchNextLine, batchWriteHint, printBatchHitsAndNext, printBatchSummary, urlOfLogRequest } from './cli/summaryPanel.js';
 import { readFileSync } from 'node:fs';
 import * as scanLedger from '../src/services/scanLedger.js';
@@ -263,32 +265,14 @@ async function runSingleScanInner(sm, url, args) {
   const em = eventBus.create(scanId);
   em.on('event', makeScanProgressLogger());
 
-  // 轮询扫描状态直到终态（timeoutMs=0 表示无限等待）
-  const deadline = args.timeoutMs > 0 ? Date.now() + args.timeoutMs : 0;
-  while (true) {
-    const s = sm.scans.get(scanId);
-    if (s && ['completed', 'stopped', 'error'].includes(s.status)) break;
-    if (deadline > 0 && Date.now() >= deadline) break;
-    await new Promise((r) => setTimeout(r, 200));
-  }
-
-  // [P1-PERF 2026-11-02] 终态报告默认是冻结快照；CLI 后续要写 repro/输出，显式取可写克隆。
-  const report = sm.getReport(scanId, { mutable: true });
+  const report = await waitForScanReport(sm, scanId, args.timeoutMs);
   if (scopeRules?.enabled) { try { releaseScanScope(scanId); } catch { /* ignore */ } }
   eventBus.dispose(scanId);
   return report;
 }
 
-/**
- * [D253] 单目标扫描收尾：打印执行失败原因并按唯一真源判码。
- * 抽成模块级函数，避免给 cli.js::main 的复杂度基线（104，只许持平/下降）再加分支。
- * @param {object} report 扫描报告
- */
-function exitForSingleScan(report) {
-  const why = scanExecutionError(report);
-  if (why) console.error(`[cli] 扫描执行失败（非「未检出」）：${why}`);
-  process.exit(scanExitCode(report));
-}
+/** 单目标收尾判码委托 cli/scanOutcome.js，与一键扫描共用 scanExit.js 真源。 */
+
 
 // 攻击操作（对标 sqlmap --os-cmd / --sql-shell / --file-read / --file-write）：
 // 复用引擎 Exploiter 对「首个命中注入点」执行。安全红线与 REST 层一致：
@@ -1059,9 +1043,9 @@ async function main() {
     }
 
     // 退出码：有高危 → 2（既有语义不变）；**全批失败 → 1**（与"扫了但没高危"区分：
-    // 前者是编排/目标不可达，后者是结论）。部分失败仍为 0 —— 失败已在摘要里点名。
-    if (summary.allFailed) process.exit(1);
-    process.exit(summary.hasHigh ? 2 : 0);
+    // 前者是编排/目标不可达，后者是结论）。[D329] 部分目标结论不可信/未完成 → 1（默认），
+    // 与单目标口径一致 —— 失败与不可信目标都已在上面的摘要里点名。
+    exitBatchScan(summary, args);
   }
 
   // ---- 日志文件批量模式（对标 sqlmap -l） ----
@@ -1123,9 +1107,8 @@ async function main() {
     } else {
       console.log(JSON.stringify(results.map(r => ({ url: r.url, riskLevel: r.riskLevel, vulns: r.vulns })), null, 2));
     }
-    // 与 -m 同口径：全批失败 → 1，有高危 → 2，部分失败仍 0（失败已点名）
-    if (summary.allFailed) process.exit(1);
-    process.exit(summary.hasHigh ? 2 : 0);
+    // 与 -m 同口径：全批失败 → 1，有高危 → 2，结论不可信/未完成 → 1（[D329]，两处同源判码）
+    exitBatchScan(summary, args);
   }
 
   // ---- 单目标模式（HTTP 或直连） ----
@@ -1136,7 +1119,7 @@ async function main() {
     process.exit(1);
   }
   // [D253] 执行失败不输出「看起来正常」的 0 洞报告 JSON（与一键扫描同口径）
-  if (scanExecutionError(report)) exitForSingleScan(report);
+  if (scanExecutionError(report) || scanIncompleteReason(report)) exitForSingleScan(report, args);
 
   const exploitMode = isPostScanMode(args);
   // [D177] 复现检查必须在出报告之前：判定要进 report.json / manifest，不能事后补
@@ -1147,7 +1130,8 @@ async function main() {
   // 需 EXPLOIT_ENABLED=1 + --authorized；对首个命中注入点执行并打印结果
   if (exploitMode) await runPostScanActions(report, args);
   // [D253] 两条收尾路径都走同一判据：执行失败优先于风险等级，且不留第二份 exit 表达式
-  exitForSingleScan(report);
+  // [D329] 结论不可信/未完成同样并入 1（默认）
+  exitForSingleScan(report, args);
 }
 
 // 仅在直接以脚本运行时启动 main（import 进测试时不触发）

@@ -56,7 +56,11 @@ instead of exposing an unauthenticated scanner.
 ### One-command scan (CLI)
 
 No server required. Validates the target, scans, writes a full report bundle, and emits an
-exit code you can gate CI on (`0` clean / `2` Critical or High found / `1` run failure).
+exit code you can gate CI on (`0` clean / `2` Critical or High found / `1` run failure **or an
+untrustworthy/incomplete conclusion** — unreachable target, everything blocked by a guard,
+expired session, or a `--timeout` truncation; "not found" is not "not vulnerable".
+`--allow-inconclusive` opts out only for untrustworthy conclusions, never for execution failures, incomplete reports, or exit `2`).
+DNS/SSRF preflight failures exit immediately with `1`; a total timeout stops the scan and writes no result report.
 A ready-to-copy GitHub Actions workflow with SARIF upload lives in
 [`docs/CI-集成.md`](docs/CI-集成.md) (Chinese).
 

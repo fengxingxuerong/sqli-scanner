@@ -23,8 +23,9 @@ node server/bin/cli.js --help          # 全部开关；README 的 API/参数表
 node scripts/one-click-scan.mjs -u "http://target/page?id=1"   # 一条命令出全套报告
 ```
 
-- **退出码即门禁**：`0` 未发现高危 / `2` 发现 Critical 或 High / `1` 执行失败。CI 里直接判码，
-  不要去 parse stdout。
+- **退出码即门禁**：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High / `1` 执行失败或**结论不可信、报告未完成**。
+  CI 里直接判码，不要去 parse stdout。[D329] 起「目标不可达 / 全被拦截 / 会话失效 / 被 `--timeout` 截断」
+  不再判绿——`--allow-inconclusive` 只放行「结论不可信」，**不放行执行失败或超时未完成**（`2` 不受影响），CI 门禁不要默认开。
 - 产出固定在 `reports/<主机名>-<时间戳>/`（`manifest.json` 是机器可读清单，先读它再读 report.json）。
 - **配置档案**：`--config <file.json>` 预载参数（键=长参数名去前导 `--`，如 `{"level":5}`），
   `--save-config <file>` 把本次非默认参数写回。argv > 档案 > 内置默认；档案含未知键会**拒绝启动**。
@@ -33,6 +34,9 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"   # 一条命令出
   这说明参数写错了，不是目标没洞。[D253] 两条 CLI 入口（`cli.js` / `one-click-scan.mjs`）
   都走 `server/src/services/scanExit.js` 的 `scanExitCode`：执行失败 **exit 1**，
   不落「看起来正常」的 0 洞报告；`server/tests/scanExit.guard.test.js` 钉住判据与接线。
+  [D329] 同一真源还覆盖「结论不可信 / 报告未完成」（`verdict=inconclusive`、`validity.reliable=false`、
+  缺 `finishedAt`/`verdict`），默认 exit 1；批量模式里任一目标命中这一档同样收场 exit 1。
+  [D329] 主目标 DNS/SSRF 预检失败立即终止；总超时主动 stop 且不落结果报告；被出站守卫拒绝的点计入 `unverifiedSurfaces`。
 - **修复回路**：`--fix-prompt [dir]`（[D176]）把命中项渲染成「为什么能注入 / 该怎么改 /
   改完怎么验（复测命令 + 期望 0 命中）」的 Markdown，落在 `<--out>/fix-prompts/` 或指定目录。
   它**不自动改代码**，也不替 agent 判断业务语义；`verdict=inconclusive` 时会先声明口径。

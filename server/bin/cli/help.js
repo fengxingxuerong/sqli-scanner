@@ -489,10 +489,15 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   --driver <type>            驱动类型 memory|sqljs|sqlite|mysql|pglite|mssql|oracle|db2
                              （缺省按 -d 连接串的 scheme 推断；memory 是**自检桩**，不是真库）
 
+  --allow-inconclusive       结论不可信时仍按风险等级判码（默认 exit 1）：
+                             目标不可达、被 WAF/SSRF 守卫全拦、会话失效属「未检出 ≠ 无漏洞」。
+                             本开关不放行执行失败或超时未完成；Critical/High 仍 exit 2。
+                             CI 门禁请勿默认开启（会退回「目标下线也判绿」的假绿）。
+
 退出码：
-  0 = 扫描完成、无高危命中
+  0 = 扫描完成且结论可信、无高危命中
   2 = 命中 Critical/High 风险（便于 CI gate）
-  1 = 参数错误/扫描失败
+  1 = 参数错误/扫描失败，或结论不可信/报告未完成（不可达、被拦、会话失效、被超时截断）
 已移除的占位参数（收下即丢弃、无效果，仅为兼容旧命令行 —— 不是能力）:
   --no-escape / --union-char    历史保留接口，已无对应实现
   --max / --days                扫描侧占位；⚠️ 与 ledger 子命令的 ledger prune --max=N 同名不同义

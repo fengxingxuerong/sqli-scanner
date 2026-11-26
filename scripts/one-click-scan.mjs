@@ -22,7 +22,9 @@
 //     扫描编排复用 bin/cli.js 的 runSingleScan（scope 登记 / 进度事件 / 终态轮询全在其中），
 //     报告渲染复用 ReportGenerator。本文件的职责只有「编排 + 落盘 + 摘要」。
 //   - **不预启动 REST 服务**：直接持有 ScanManager，一条命令即可跑（对标 sqlmap 的调用形态）。
-//   - 退出码对标 CI 门禁：Critical/High → 2，其余 → 0，执行失败 → 1。
+//   - 退出码对标 CI 门禁：Critical/High → 2，其余 → 0，执行失败 → 1；
+//     [D329] 结论不可信/报告未完成（目标不可达、全被拦截、被总超时截断）→ 1；
+//     --allow-inconclusive 只放行结论不可信，不放行执行失败/未完成，也不改判红。
 // ============================================================================
 
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -32,7 +34,8 @@ import { fileURLToPath } from 'node:url';
 import { ScanManager } from '../server/src/engine/ScanManager.js';
 import { ReportGenerator } from '../server/src/services/ReportGenerator.js';
 // [D253] 退出码唯一真源：执行失败=1（不是「未检出」），与 cli.js 同源
-import { scanExitCode, scanExecutionError } from '../server/src/services/scanExit.js';
+// [D329] 结论不可信/未完成同样并入 1（目标不可达、被拦截、报告被截断）
+import { scanExitCode, scanExecutionError, scanIncompleteReason, scanInconclusiveReason } from '../server/src/services/scanExit.js';
 // [D42 2026-10-11 对标 sqlmap --dump-format] 拖库数据独立产物格式化（27 条既有单测钉行为）
 import { formatDumpData } from '../server/src/engine/dumpFormat.js';
 // [D45 2026-10-11] diff-aware CI 门禁：diff 计算与 REST /api/scan/:id/diff 同源（scanDiff），
@@ -180,11 +183,15 @@ function printHelp() {
       --config <file.json>     从配置档案预载参数（argv > 档案 > 默认；未知键拒绝启动）
       --save-config <file>     把本次非默认参数增量落盘，下次 --config 复扫
       --dump / --dbs ...       数据提取（显式 opt-in，对标 sqlmap）
+      --allow-inconclusive     结论不可信时仍按风险等级判码（默认 exit 1）：
+                               不放行执行失败或超时未完成，也不改 Critical/High → 2
 
 支持的注入类型（引擎内置技术通道）:
 ${techniques}
 
-退出码: 0=未发现高危 / 2=发现 Critical 或 High / 1=执行失败（可直接用于 CI 门禁）
+退出码: 0=完成且未发现高危 / 2=发现 Critical 或 High / 1=执行失败，或结论不可信/报告未完成
+       （目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 --timeout 截断 —— 「未检出」≠「无漏洞」；
+       确要按风险等级判码加 --allow-inconclusive）
        显式 --fail-severities 时按该口径判红（[D152]，详见 docs/CI-集成.md 第五节）`);
 }
 
@@ -211,7 +218,12 @@ function rejectFailedScan(report) {
   const why = scanExecutionError(report);
   if (why) {
     console.error(`[one-click] 扫描执行失败（非「未检出」）：${why}`);
-    process.exit(scanExitCode(report));
+    process.exit(1);
+  }
+  const incomplete = scanIncompleteReason(report);
+  if (incomplete) {
+    console.error(`[one-click] 报告未完成（非「未检出」）：${incomplete} → exit 1`);
+    process.exit(1);
   }
 }
 
@@ -311,15 +323,23 @@ function runDiffGate({ opts, report, target, outDir, files }) {
 
 // [D152] 普通模式退出码：显式口径 → 聚合等级**或任一漏洞**命中即红（Medium-only 的发现集
 // 也能被显式口径抓住）；不传 → 维持原语义（聚合风险 Critical/High 才红）。
-function exitBySeverityGate({ report, failSeverities }) {
-  if (failSeverities) {
-    const gauge = new Set(failSeverities);
-    const risky =
-      gauge.has(String(report.riskLevel || '').toLowerCase()) ||
-      (report.vulns || []).some((v) => gauge.has(String(v.riskLevel || '').toLowerCase()));
-    process.exit(risky ? 2 : 0);
+// [D329] 判码统一走 scanExit.js 唯一真源：未完成始终 1，结论不可信默认 1（可显式放行）；
+// **阳性命中优先**（已确证 Critical/High 时仍判 2，只提示「其余注入面未验证」）。
+function printUntrustedNotice(report, allowInconclusive, code) {
+  if (allowInconclusive || code === 0) return;
+  const why = scanInconclusiveReason(report);
+  if (!why) return;
+  if (code === 2) console.error(`[one-click] 注意：${why}（已命中 ${report.riskLevel}，判码仍为 2）`);
+  else {
+    console.error(`[one-click] 结论不可信（未检出 ≠ 无漏洞）：${why} → exit 1`);
+    console.error('            确认目标可达/认证有效后重扫；确要按风险等级判码可加 --allow-inconclusive');
   }
-  process.exit(report.riskLevel === 'Critical' || report.riskLevel === 'High' ? 2 : 0);
+}
+
+function exitBySeverityGate({ report, failSeverities, allowInconclusive }) {
+  const code = scanExitCode(report, { allowInconclusive, failSeverities });
+  printUntrustedNotice(report, allowInconclusive, code);
+  process.exit(code);
 }
 
 /**
@@ -539,7 +559,7 @@ async function main() {
     console.log(`  裁决     : exit ${diffInfo.decision.code} —— ${diffInfo.decision.reason}`);
     process.exit(diffInfo.decision.code);
   }
-  exitBySeverityGate({ report, failSeverities: opts.failSeverities });
+  exitBySeverityGate({ report, failSeverities: opts.failSeverities, allowInconclusive: args.allowInconclusive });
 }
 
 main().catch((e) => {

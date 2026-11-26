@@ -95,6 +95,7 @@ export function batchNextLine(summary) {
   const next = [];
   if (s.hasHigh) next.push('命中项复核：--repro-check ｜ 修复提示词：--fix-prompt');
   if (s.needsReview > 0) next.push('需复核目标先处置（0 注入点 ≠ 测过）');
+  if (s.inconclusive > 0) next.push('结论不可信目标按可达性/拦截排查后重扫（未检出 ≠ 无漏洞）');
   if (s.failed > 0) next.push('失败目标核查可达性后重扫');
   return next.length ? `下一步    ${next.join('｜')}` : null;
 }
@@ -136,7 +137,7 @@ export function printBatchSummary(p) {
   const out = typeof p.log === 'function' ? p.log : console.error;
   const s = p.summary || {};
   const dur = `${((Date.now() - p.startedAt) / 1000).toFixed(1)}s`;
-  out(`\n${p.title}：${s.ok} 个成功 / ${s.failed} 个失败${s.needsReview != null ? ` / ${s.needsReview} 个需复核` : ''}（共 ${s.total}）· 耗时 ${dur}`);
+  out(`\n${p.title}：${s.ok} 个成功 / ${s.failed} 个失败${s.needsReview != null ? ` / ${s.needsReview} 个需复核` : ''}${s.inconclusive ? ` / ${s.inconclusive} 个结论不可信` : ''}（共 ${s.total}）· 耗时 ${dur}`);
   out(`  风险分布: ${Object.entries(s.byRisk || {}).map(([k, v]) => `${k}=${v}`).join(' ') || '(无)'}`);
   for (const l of batchHitLines(p.results, p.urlOf)) out(l);
   // 失败目标必须**点名**：只报一个数字等于把"哪个目标没扫"变成悬案

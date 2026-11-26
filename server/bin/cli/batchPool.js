@@ -15,6 +15,9 @@
 // 退出码语义保持不变（有 High/Critical → 2）；新增：全批失败 → 1（与"扫了但没高危"区分开）。
 // ============================================================================
 
+import { scanExecutionError, scanIncompleteReason, scanInconclusiveReason } from '../../src/services/scanExit.js';
+import { AppError, ErrorCode } from '../../src/core/errors.js';
+
 /**
  * 并发池：按 concurrency 并行消费 items，单个 worker 抛错**不中断整批**。
  *
@@ -43,6 +46,20 @@ export async function runPool(items, worker, concurrency = 1, opts = {}) {
   };
   await Promise.all(Array.from({ length: lanes }, () => next()));
   return { errors };
+}
+
+async function runOneBatchScan(scanOne, url) {
+  const report = await scanOne(url);
+  const failed = scanExecutionError(report) || (report && scanIncompleteReason(report));
+  if (failed) throw new AppError(ErrorCode.UNKNOWN, failed);
+  return report;
+}
+
+function batchFlags(results) {
+  return {
+    hasHigh: (results || []).some((r) => r?.riskLevel === 'Critical' || r?.riskLevel === 'High'),
+    inconclusive: (results || []).filter((r) => scanInconclusiveReason(r?.report)).length,
+  };
 }
 
 /**
@@ -74,7 +91,7 @@ export async function runBatch({ urls, concurrency = 1, scanOne, log, audit, lab
     list,
     async (url) => {
       try {
-        const report = await scanOne(url);
+        const report = await runOneBatchScan(scanOne, url);
         const rec = {
           url,
           report,
@@ -99,8 +116,8 @@ export async function runBatch({ urls, concurrency = 1, scanOne, log, audit, lab
 }
 
 /**
- * 批量汇总（纯函数）：风险分布 + 失败计数 + 是否有高危。
- * @param {Array<{riskLevel?:string}>} results
+ * 批量汇总（纯函数）：风险分布 + 失败计数 + 是否有高危 + 结论不可信目标数。
+ * @param {Array<{riskLevel?:string, report?:any}>} results
  * @param {Array<any>} failures
  */
 export function summarizeBatch(results, failures, needsReview = []) {
@@ -109,14 +126,14 @@ export function summarizeBatch(results, failures, needsReview = []) {
     const k = r?.riskLevel || 'error';
     byRisk[k] = (byRisk[k] || 0) + 1;
   }
-  const hasHigh = (results || []).some((r) => r?.riskLevel === 'Critical' || r?.riskLevel === 'High');
+  const flags = batchFlags(results);
   return {
     total: (results || []).length + (failures || []).length,
     ok: (results || []).length,
     failed: (failures || []).length,
     needsReview: (needsReview || []).length,
+    ...flags,
     byRisk,
-    hasHigh,
     // 全批失败与"扫了但没洞"必须能区分：前者是编排/目标问题，后者是结论
     allFailed: (results || []).length === 0 && (failures || []).length > 0,
   };

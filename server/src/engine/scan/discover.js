@@ -24,6 +24,7 @@ import { applyKnownPoints } from '../knownPoint.js';
 // [P1-SAFE 2026-11-02] 表单写请求登记（与 exploit 的写副作用台账同源）
 import { recordFormWriteEffects } from '../../services/sideEffectLedger.js';
 import { formGateConstraints } from './capabilityConstraints.js';
+import { summarizeUnverifiedSurfaces, unverifiedSentence } from './unverifiedSurfaces.js';
 
 /**
  * [D108] 标记被跳过的点并广播 point_skipped：skipReason 落在点上，报告才能解释
@@ -73,6 +74,46 @@ const NO_INJECTION_POINTS_HINT =
   '未发现任何可测参数：目标 URL 无 query 参数，且未启用请求头/ path 段注入点。' +
   '如需测试请求头注入请加 --test-headers，测试 URL path 末段注入请加 --test-path。';
 
+function annotatePrimaryTargetFailure(run, points, reason) {
+  const { report, validity, validityEnabled } = run;
+  const ids = points.filter((p) => p?.id).map((p) => p.id);
+  for (const point of points) {
+    point.netErr = true;
+    point.unverifiedReason = `主目标被出站守卫拒绝：${reason}`;
+    if (validityEnabled && validity) validity.addNetworkErrorPoint(point.id);
+  }
+  const v = validityEnabled && validity
+    ? { ...validity.summary(), status: 'unreachable', reliable: false, reason, advice: '修正目标地址或出站策略后复扫' }
+    : { status: 'unreachable', reliable: false, reason, inconclusivePoints: ids, advice: '修正目标地址或出站策略后复扫' };
+  const unverified = summarizeUnverifiedSurfaces({
+    points,
+    fullyTested: [],
+    vulns: [],
+    inconclusivePoints: ids,
+    netErrPoints: ids,
+  });
+  const sentence = unverifiedSentence(unverified);
+  report.summary = {
+    ...(report.summary || {}),
+    verdict: 'inconclusive',
+    validity: v,
+    unverifiedSurfaces: unverified.surfaces,
+    unverifiedSentence: sentence,
+    verdictNote: `主目标预检失败，未进入检测器：${reason}${sentence ? `；${sentence}` : ''}`,
+  };
+}
+
+async function preflightPrimaryTarget(run, points) {
+  const { rawClient, target } = run;
+  if (target.mode === 'direct' || typeof rawClient?.assertSafeTarget !== 'function') return;
+  try {
+    await rawClient.assertSafeTarget(target.baseUrl || target.url, target.config || {});
+  } catch (error) {
+    annotatePrimaryTargetFailure(run, points, String(error?.message || error));
+    throw error;
+  }
+}
+
 /**
  * @param {object} run 扫描运行期上下文（需含 sm/scanId/target/cfg/ctxBase/rawClient/report）
  * @returns {Promise<{points: Array, pointsToScan: Array, session: object|null, restored: object|null}>}
@@ -85,7 +126,7 @@ export async function discoverPoints(run) {
     // [P0-FIX] 传入 per-scan httpClient（rawClient），使爬取/表单探测也走 per-scan 限速桶
     eventBus.emit(scanId, 'scan_phase', { phase: 'discovering', message: '正在发现注入点…' });
     const points = await sm.parser.discover(target, rawClient);
-    report.points = points; applyFormDiscoveryOutcome(scanId, points, cfg, report, target);
+    report.points = points; applyFormDiscoveryOutcome(scanId, points, cfg, report, target); await preflightPrimaryTarget(run, points);
     eventBus.emit(scanId, 'point_discovered', { points });
 
     // [本期新增] 空注入点显式告警（防静默假阴性）：解析出 0 个注入点时不再静默输出 Low 风险，

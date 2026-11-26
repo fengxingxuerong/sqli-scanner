@@ -349,7 +349,16 @@ function applyWafDictArgs(a, args, next) {
   return false;
 }
 
-/** 授权范围 / 传输安全 / 脚本变换 / Bearer 续期 / 生产护栏四开关 */
+const AUTHZ_BOOLEAN_FLAGS = {
+  '--no-validation-skip': 'noValidationSkip',
+  '--confirm-destructive': 'confirmDestructive',
+  '--allow-inconclusive': 'allowInconclusive',
+  '--no-production-mode': 'noProductionMode',
+  '--allow-second-order-writes': 'allowSecondOrderWrites',
+  '--no-xp-auto-enable': 'noXpAutoEnable',
+};
+
+/** 授权范围 / 传输安全 / 脚本变换 / Bearer 续期 / 生产护栏开关 */
 function applyScopeAuthzArgs(a, args, next) {
   if (a === '--scope') { args.scope = next(); return true; }
   if (a === '--insecure') { args.insecureTls = true; return true; }
@@ -366,11 +375,8 @@ function applyScopeAuthzArgs(a, args, next) {
   if (a === '--refresh-url') { args.refreshUrl = next(); return true; }
   if (a === '--refresh-token') { args.refreshToken = next(); return true; }
   if (a === '--refresh-field') { args.refreshField = next(); return true; }
-  if (a === '--no-validation-skip') { args.noValidationSkip = true; return true; }
-  if (a === '--confirm-destructive') { args.confirmDestructive = true; return true; }
-  if (a === '--no-production-mode') { args.noProductionMode = true; return true; }
-  if (a === '--allow-second-order-writes') { args.allowSecondOrderWrites = true; return true; }
-  if (a === '--no-xp-auto-enable') { args.noXpAutoEnable = true; return true; }
+  const booleanFlag = AUTHZ_BOOLEAN_FLAGS[a];
+  if (booleanFlag) { args[booleanFlag] = true; return true; }
   return false;
 }
 
@@ -586,7 +592,7 @@ export function parseArgs(argv, preset) {
     // —— 授权范围 / 传输安全 / 输入校验跳过（[P0-SEC 2026-09-09] 对应引擎新增三能力）——
     scope: null, insecureTls: false, noValidationSkip: false,
     // [P0-FIX 2026-09-09] 生产护栏开关：高危池投放确认 / 脱离护栏 / 二阶写请求放行
-    confirmDestructive: false, noProductionMode: false, allowSecondOrderWrites: false,
+    confirmDestructive: false, noProductionMode: false, allowSecondOrderWrites: false, allowInconclusive: false,
     // [2026-09-24] 不可逆动作拒绝位：MSSQL 自动 sp_configure 开启 xp_cmdshell（实例级永久变更）
     noXpAutoEnable: false,
     // —— HTTP 协议层（对标 sqlmap --force-ssl / --ignore-redirects / --hpp）——

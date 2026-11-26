@@ -66,6 +66,11 @@ function makeManager({ dbms = null, wafBaseline } = {}) {
   };
   sm.extractor = { extractProof: async () => null };
   sm._extract = async () => ({});
+  sm.httpClient = {
+    request: async () => ({ status: 200, headers: {}, data: '' }),
+    headRequest: async () => ({ status: 200, headers: {}, data: '' }),
+    assertSafeTarget: async () => {},
+  };
   sm.parser = {
     async discover() {
       return [{ id: 'p1', location: 'url', param: 'v', originalValue: '1', confirmed: false }];

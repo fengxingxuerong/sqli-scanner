@@ -132,10 +132,10 @@ async function main() {
     check('HTML：表头含受影响参数/漏洞类型', html.includes('<th>受影响参数</th>') && html.includes('<th>漏洞类型</th>'));
     check('HTML：单元格真实渲染参数名 + CWE', /cat · URL 查询参数/.test(html) && /CWE-89/.test(html));
     const md = readFileSync(join(c1.outDir, 'report.md'), 'utf8');
-    check('Markdown：漏洞表头 8 列', /\| 注入点 \| 受影响参数 \| 漏洞类型 \| 技术 \| 数据库 \| 风险 \| CVSS \| 说明 \|/.test(md));
+    check('Markdown：漏洞表头 10 列（含人工裁决）', /\| 注入点 \| 受影响参数 \| 漏洞类型 \| 技术 \| 数据库 \| 风险 \| CVSS \| 裁决 \| 裁决备注 \| 说明 \|/.test(md));
     check('Markdown：PoC 标题带参数名', /注入点 \w+（参数 cat）/.test(md));
     const csv = readFileSync(join(c1.outDir, 'report.csv'), 'utf8').replace(/^\uFEFF/, '');
-    check('CSV：表头含受影响参数/CWE/OWASP/受影响请求', /^漏洞ID,注入点,受影响参数,漏洞类型,CWE,OWASP,技术,数据库,风险,CVSS,受影响请求,修复建议,说明/.test(csv));
+    check('CSV：表头含受影响参数/CWE/OWASP/受影响请求/裁决', /^漏洞ID,注入点,受影响参数,漏洞类型,CWE,OWASP,技术,数据库,风险,CVSS,受影响请求,修复建议,裁决,裁决备注,说明/.test(csv));
     const sarif = readJson(c1.outDir, 'report.sarif');
     const rule = sarif.runs?.[0]?.tool?.driver?.rules?.[0];
     check('SARIF：rule 带 CWE/OWASP 属性', rule?.properties?.cwe === 'CWE-89' && rule?.properties?.owasp === 'A03:2021-Injection', JSON.stringify(rule?.properties || null));
