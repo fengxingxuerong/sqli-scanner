@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// MCP 的严格出口策略必须在引擎模块加载前设置；CLI 普通模式保持本机靶场可用。
+import './cli/mcpStrictEnv.js';
 // CLI 模式（P1-U5）：无 UI 的命令行扫描入口，复用同一 ScanManager。
 // 用法：
 //   单目标：node bin/cli.js -u <url> [--method GET|POST] [--body '{"k":"v"}'] [--format json|html|csv|markdown]

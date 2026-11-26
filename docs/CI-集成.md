@@ -83,7 +83,7 @@ jobs:
 - **`--scope`** 是授权范围声明，越界目标在**发起任何请求前**被拒（`core/scopeGuard.js`）。
   CI 里务必显式给，别依赖"默认同源"。
 - **`if: always()`** 上传：门禁红的时候，报告才是最有用的东西。
-- 回环 / 内网目标需 `SSRF_ALLOW_PRIVATE=1`（或 `SSRF_ALLOW_CIDRS=<CIDR>`）。
+- CLI 默认允许回环/内网靶场；生产 CI 建议设 `SSRF_STRICT=1`，授权目标再用 `SSRF_ALLOW_PRIVATE=1` 或 `SSRF_ALLOW_CIDRS=<CIDR>` 点名放行。MCP 默认严格。
 
 ## 三、对接 DefectDojo / 其他平台
 

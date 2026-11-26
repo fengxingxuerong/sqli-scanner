@@ -7,7 +7,8 @@
 //
 // 护栏继承（红线：MCP 不是旁路）：
 //   · run_scan 走 **sanitizeStart 同一条闸**（KNOWN_CFG_KEYS 白名单 + clamp），与 REST 同源；
-//   · SSRF/scope 由 ScanManager→HttpClient 在请求时逐跳执行（与 CLI/REST 相同，MCP 不加闸也不拆闸）；
+//   · SSRF/scope 由 ScanManager→HttpClient 在请求时逐跳执行；MCP 进程默认启用严格层，
+//     回环/私网需用户在宿主环境显式 SSRF_ALLOW_PRIVATE=1 或 SSRF_ALLOW_CIDRS 放行；
 //   · confirmDestructive / authorized 必须**显式传入**（代理不得替用户解锁高危池/利用面）；
 //   · preflight 只做可达性 + 注入点发现（零 payload 投放），是代理安全用枪的第一步。
 //
@@ -25,7 +26,8 @@ import { parseHeaders } from '../../bin/cli/args.js';
 import { parseCookiePairs, resolveBodyChannel } from '../../bin/cli/config.js';
 
 const AUTH_NOTE =
-  '仅限授权测试：只扫描你被明确授权的目标；verdict=inconclusive（会话失效/签名被拒等）不等于「未检出」。';
+  '仅限授权测试：只扫描你被明确授权的目标；verdict=inconclusive（会话失效/签名被拒等）不等于「未检出」。' +
+  'MCP 默认拒绝回环/私网；授权内网目标需用户在宿主进程显式放行。';
 
 /**
  * 组装工具依赖（测试可注入假 ScanManager）。
@@ -112,7 +114,7 @@ function buildTools(ctx) {
     {
       name: 'run_scan',
       description:
-        '启动一次 SQL 注入扫描（异步，立即返回 scanId）。走与 REST 相同的配置白名单与 SSRF/scope 护栏。' +
+        '启动一次 SQL 注入扫描（异步，立即返回 scanId）。走与 REST 相同的配置白名单与 SSRF/scope 护栏；MCP 默认拒绝回环/私网。' +
         '扫描进行中用 get_scan_status 轮询，结束后用 get_findings/get_report 取结果。' + AUTH_NOTE,
       inputSchema: {
         type: 'object',
@@ -323,7 +325,7 @@ function buildTools(ctx) {
           baseline = { status: res?.status ?? null, bytes: String(res?.data ?? '').length };
         } catch (e) {
           return text(
-            { reachable: false, error: e?.message || String(e), hint: '内网/回环目标需 SSRF_ALLOW_PRIVATE=1（引擎进程环境变量）或显式授权 CIDR' },
+            { reachable: false, error: e?.message || String(e), hint: 'MCP 默认拒绝内网/回环目标；需由用户在宿主进程设 SSRF_ALLOW_PRIVATE=1 或显式授权 CIDR，代理不得代解锁' },
             { isError: true }
           );
         }

@@ -147,7 +147,7 @@ The report states this caveat automatically in `summary.dbmsEvidence.caveat`.
 
 - **Default scope**: same-origin as the target. Anything out of scope is refused **before any request is sent**.
 - **Redirects**: every hop is re-validated against the authorized scope — a 302 to an unauthorized host stops the scan.
-- **SSRF**: private, loopback, link-local and cloud-metadata addresses are denied by default. Authorized internal targets require an explicit opt-in.
+- **SSRF**: link-local and cloud-metadata ranges are always denied. CLI allows loopback/private lab targets by default (`SSRF_STRICT=1` tightens it); MCP denies loopback/private targets by default. Explicit internal access requires `SSRF_ALLOW_PRIVATE=1` or an allowed CIDR.
 - **Locations**: query and body by default, including nested JSON (`user.id`, `tags.0`) and XML/SOAP leaf paths. Request headers and path segments are opt-in.
 - **Request import**: Burp XML, HAR, Postman collections and OpenAPI JSON are accepted as batch input, plus `-r` for a single raw request.
 

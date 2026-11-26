@@ -7,7 +7,8 @@
 ## 0. 授权红线（先读这个）
 
 - 本工具是**授权渗透测试**用途。代理代人操作时，**只能扫用户明确给出的目标**；
-  内网/回环目标默认被 SSRF 防护拒绝（`SSRF_ALLOW_PRIVATE=1` 才放行），这是特性不是故障。
+  MCP 入口默认拒绝内网/回环（`SSRF_ALLOW_PRIVATE=1` 或 CIDR 才放行）；CLI 为本机靶场默认允许回环/私网，
+  设 `SSRF_STRICT=1` 可收紧。云元数据/链路本地等基础层在两种入口都无条件拒绝。
 - `--risk 3`（高危 payload 池）需要显式 `--confirm-destructive`；利用面（SQL shell /
   文件读写 / OS shell）需要服务端 `EXPLOIT_ENABLED=1` 且请求带 `authorized: true`。
   不要替用户「顺手」解锁这两道门。

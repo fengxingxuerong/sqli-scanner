@@ -320,7 +320,7 @@ curl -X POST http://127.0.0.1:4567/api/scan/start \
 
 SSRF 与 scope 是两条独立判据：`SSRF_ALLOW_PRIVATE=1`（打内网靶站时用）只豁免回环/私网，
 `0.0.0.0/8`、`169.254.0.0/16`（云元数据）、组播/保留段属硬底线，任何 `ALLOW_PRIVATE` 部署都不放行；
-确需点名放行某段用 `SSRF_ALLOW_CIDRS`。
+确需点名放行某段用 `SSRF_ALLOW_CIDRS`。CLI 默认允许回环/私网，MCP 默认严格；服务端以非回环 `HOST` 部署时也自动启用严格层。
 
 **枚举/拖库（`config.extractScope`）**：对标 sqlmap `--dbs/--tables/--columns/--dump/--current-db/…`
 （REST 侧 2026-09-23 才收进白名单）。形状：`{ mode, dbs?, tables?, cols?, keyword?, excludeSysdbs?, blindDump? }`，

@@ -81,7 +81,7 @@ git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git server/tools/sql
 3. **重试**：`config.retry`（0-5）可对瞬时故障重试。
 4. **代理**：目标在受限网络时配 `config.proxy`，支持 `http://`、`https://`、`socks5://host:port`。
 5. **认证**：目标需要登录态时配 `config.auth`（Basic / Cookie / 自定义 Header），否则拿到的是登录页，所有判定都会失真。
-6. **超时上限**：CLI 模式还有整体等待上限 `--timeout`（默认 30000 ms）。
+6. **超时上限**：CLI 模式还有整体等待上限 `--timeout`（默认 0 = 不限；超时停止扫描并 exit 1，不落结果报告）。
 7. **响应体过大**：超过 5MB 会被截断/拒绝（`SSRF_MAX_BODY_MB` 可覆盖）。
 
 ---
@@ -93,14 +93,15 @@ git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git server/tools/sql
 | 层级 | 规则 |
 |------|------|
 | 基础层（无条件拒绝） | `0.0.0.0/8`、链路本地 `169.254.0.0/16`（含云元数据 169.254.169.254）、组播/保留/文档段 |
-| 严格层 | 回环 `127.0.0.0/8`、`::1`、私网 `10/8`、`172.16/12`、`192.168/16`、CGNAT、ULA。当 `SSRF_STRICT=1` 或 `HOST` 被改成非 `127.0.0.1/localhost`（如 Docker 里 `HOST=0.0.0.0`）时自动启用 |
-| 显式放行（优先级最高） | `SSRF_ALLOW_PRIVATE=1` 完全放行；`SSRF_ALLOW_CIDRS=192.168.1.0/24,10.0.0.0/8` 逐段放行 |
+| 严格层 | 回环 `127.0.0.0/8`、`::1`、私网 `10/8`、`172.16/12`、`192.168/16`、ULA。MCP、`SSRF_STRICT=1` 或非回环 `HOST`（如 Docker `HOST=0.0.0.0`）默认启用；CLI 为本机靶场默认不启用 |
+| 显式放行（优先级最高） | `SSRF_ALLOW_PRIVATE=1` 只放行回环/私网，不放行基础层；`SSRF_ALLOW_CIDRS=192.168.1.0/24,10.0.0.0/8` 逐段放行 |
 
 常见场景：
 
 ```bash
-# 本地起 mock 目标（127.0.0.1）做测试
+# CLI 本机靶场默认允许回环；服务端/MCP 要显式放行
 SSRF_ALLOW_PRIVATE=1 npm run server
+SSRF_ALLOW_PRIVATE=1 node server/bin/cli.js mcp
 
 # 授权内网目标网段
 SSRF_ALLOW_CIDRS=192.168.10.0/24 npm run server

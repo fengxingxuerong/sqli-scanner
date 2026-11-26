@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-11-26 批次 D330 · MCP 默认严格 SSRF，CLI 保持本机靶场能力
+
+**起点**：外部评价 P-3。文档笼统承诺「内网/回环默认拒绝」，但 CLI 默认放行，MCP 也继承同一宽松姿态。
+
+**改动**：
+- 新增 `server/bin/cli/mcpStrictEnv.js`，在引擎模块加载前把 MCP 进程的 `SSRF_STRICT` 默认置为 1；
+  显式 `SSRF_STRICT=0` 保留用户覆盖权，`SSRF_ALLOW_PRIVATE` / CIDR 仍可点名放行授权目标。
+- CLI 普通模式不变，继续支持本机/内网靶场；服务端非回环 `HOST` 的既有严格策略不变。
+- MCP `run_scan` / `preflight` 描述与拒绝提示明确「默认严格、代理不得代解锁」。
+- AGENTS、README 中英文、技能、装载/CI/API/FAQ/runbook 与 Action 输入说明按入口分层同步。
+
+**验证**：
+- 新增真实子进程入口探针：CLI/MCP 默认姿态、显式 strict、ALLOW_PRIVATE/CIDR、云元数据不可豁免。
+- MCP/SSRF 定向回归 32/32；服务端全量 4418 条 / 4412 pass / 0 fail / 6 skip。
+- agent:check、readme:check、typecheck:server、arch/complexity 通过。
+- 事实台账已重采：服务端 4418 / 前端 583，测试源指纹 586 个，`facts:check` 通过。
+- `gate:fast` 21/21 通过（162.4s）；MCP 客户端兼容性由提交钩子真 spawn 验证。
+
+**边界**：只收紧 MCP 默认姿态，不放宽基础层；CLI 显式 `SSRF_STRICT=1` 仍可统一严格策略。
+
+---
+
 ## 2026-11-26 批次 D329 · CI 假绿修复：不可信/未完成退出码 + DNS 快速失败
 
 **起点**：外部评价 P-1/P-2/P-4。普通模式把不可达、全被拦截和超时截断判成 0；

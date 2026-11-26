@@ -513,8 +513,8 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
     }
     try {
       const sanitized = sanitizeStart(req.body); // 同步（测试契约）
-      // [P0-1] SSRF 校验在路由层执行（DNS 解析需 async）：拒绝内网/回环/链路本地/云元数据地址
-      // （策略见 httpClient.js；SSRF_ALLOW_PRIVATE=1 / SSRF_ALLOW_CIDRS=... 显式放行内部授权目标）
+      // [P0-1] SSRF 校验在路由层执行（DNS 解析需 async）：基础层无条件拒绝，严格层按入口策略执行
+      // （CLI 允许本机靶场；MCP/非回环 HOST 默认严格；SSRF_ALLOW_PRIVATE=1 / CIDR 显式放行授权目标）
       // 直连模式（mode=direct）不发起 HTTP 请求，跳过 SSRF 校验（无 SSRF 面）。
       // ⚠ 但**只跳过 SSRF 这一条**：scope 是另一条红线（"别打没授权的人"），它在
       //   sanitizeStart 的直连分支里对数据库主机单独判定 —— 过去这句注释把两条一起

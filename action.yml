@@ -62,7 +62,7 @@ inputs:
     required: false
     default: 'false'
   allow-private:
-    description: 'Allow loopback / private / link-local targets (SSRF_ALLOW_PRIVATE=1). For lab targets only.'
+    description: 'Allow loopback / private targets (SSRF_ALLOW_PRIVATE=1). Link-local and cloud metadata remain blocked. For lab targets only.'
     required: false
     default: 'false'
   extra-args:

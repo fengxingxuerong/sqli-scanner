@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-4992%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-4995%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -30,7 +30,7 @@
 </p>
 <p>
   <img src="docs/images/scan.png" width="800" alt="扫描页：目标输入、授权边界与 CI 退出码口径"><br>
-  <em>扫描页 —— 目标 URL 与三档强度；右侧固定展示授权边界（同源限定 / 重定向逐跳校验 / 内网默认拒绝）与 CI 退出码口径</em>
+  <em>扫描页 —— 目标 URL 与三档强度；右侧固定展示授权边界（同源限定 / 重定向逐跳校验 / SSRF 严格模式）与 CI 退出码口径</em>
 </p>
 <p>
   <img src="docs/images/scan-progress.png" width="800" alt="扫描进行中：实时进度与阶段耗时"><br>
@@ -111,7 +111,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
 
 退出码可直接用于 CI 门禁：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High / `1` 执行失败**或结论不可信、报告未完成**（目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 `--timeout` 截断 —— 「未检出」≠「无漏洞」；确要按风险等级判码可加 `--allow-inconclusive`，仅放行「结论不可信」，**不放行执行失败或超时未完成**，Critical/High 仍为 2）。DNS/SSRF 预检失败会立即退出 1；总超时会停止扫描且不落结果报告。完整 CI 接法（官方 composite action `action.yml`、GitHub Actions 示例 + SARIF 上传 + DefectDojo）见 [`docs/CI-集成.md`](docs/CI-集成.md)。
 
-> 内网/回环目标需显式放行：`SSRF_ALLOW_PRIVATE=1 node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`
+> CLI 默认可扫本机/内网靶场：`node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`；设 `SSRF_STRICT=1` 改为默认拒绝。MCP 默认严格，授权内网目标需显式 `SSRF_ALLOW_PRIVATE=1` 或 CIDR 放行。
 
 **本地实测（2026-09-17，`e2e/real-world-lab`，PGlite 真实 PostgreSQL）**：
 
@@ -133,7 +133,7 @@ $ echo $?   # 2（发现 High，CI 门禁生效）
 | **默认范围** | 目标 URL **同源**（scheme + host + port）；`config.scope` 未配置时按此执行并在报告中如实标注 |
 | **显式范围** | `--scope <域名/CIDR/URL 前缀,...>`；越界目标在**发起任何请求前**被拒（`core/scopeGuard.js`） |
 | **重定向** | 每一跳都重新校验授权范围，目标 302 到未授权主机时后续请求立即停止（防「统一登录/CDN 回源」逃逸） |
-| **SSRF 防护** | 内网/回环/链路本地/云元数据地址默认拒绝；授权内网目标需 `SSRF_ALLOW_PRIVATE=1` 或 `SSRF_ALLOW_CIDRS=<CIDR>` |
+| **SSRF 防护** | 云元数据/链路本地等基础层无条件拒绝；CLI 默认允许回环/私网（`SSRF_STRICT=1` 收紧），MCP 默认拒绝回环/私网；显式放行用 `SSRF_ALLOW_PRIVATE=1` 或 `SSRF_ALLOW_CIDRS=<CIDR>` |
 | **二阶触发页** | 与主目标同受 scope 约束（存储点在圈内不代表回显页在圈内） |
 | **注入点范围** | 默认 query + body（含 JSON 嵌套）；`--test-headers` / `--test-path` 显式开启后追加请求头与 path 段（[D154] path 面：末段必测、含数字的中间段也测、`.json` 等数据后缀段保留后缀只换前缀、纯路由段与静态资源跳过，每目标最多 6 点——旧口径「只测末段 + 含点即静态」在 `e2e/detect-surface-lab` 上实测漏检多段路径中间 id 与 `.json` 后缀段，修复后 10/10 用例通过、安全对照 0 误报）；`--test-param-names` 追加「参数名本身」注入点（后端把键名/元素名当列名/排序名拼 SQL 时，值被参数化 ⇒ 只有改名能打；覆盖 query、[D103] JSON body 键名、[D105] XML body 元素名、[D106] ORDER BY 固定后缀位置、**[D166] multipart 表单字段名**——XML 受 NameChar 约束走算术位移探针（仅数值语境列可判），ORDER BY 位置与 multipart 字段名走序数差分探针（`{名}, 1` vs `{名}, 9999`），字段改名时内容原样保留） |
 
@@ -469,7 +469,7 @@ server/       ← Express + Node.js（后端，`server/index.js` 入口）
 # 前端测试（583 个用例）
 npm test
 
-# 服务端测试（4415 个用例）
+# 服务端测试（4418 个用例）
 cd server && npm test
 
 # 全部测试
@@ -495,7 +495,7 @@ npm run artifact:drift   # 入库的 e2e 基线产物必须等于当前代码跑
 
 - TypeScript: 零错误
 - 前端测试: 583/583 通过（覆盖率门禁 stmts 93.31 / branch 84.53 / func 81.02，阈值 88/77/67）
-- 服务端测试: 4415 用例（4409 pass / 0 fail / 6 skip，并发口径 2026-11-26 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.32 / branch 81.53 / func 89.44，阈值 85/74/77）
+- 服务端测试: 4418 用例（4412 pass / 0 fail / 6 skip，并发口径 2026-11-26 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.32 / branch 81.53 / func 89.44，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（CLI 一条命令产出 HTML/JSON/Markdown 全套报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（含批次 D3 新增 scalarselectinline；含 v24 增量 20 个，对齐 sqlmap 官方 tamper 全集，含官方 CRS/libinjection 实测组合 uniontable+odbcbrace；含批次 D13 新增 5 件上游形态变体 *nospace/*open/*block，真机 A/B 判决前不进默认链）
 - WAF 绕过能力: 200+ 插件链式组合，覆盖 62 个 WAF 厂商指纹识别 + 推荐

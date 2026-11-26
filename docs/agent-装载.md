@@ -71,7 +71,7 @@ npm run mcp:compat && npm run mcp:compat:selftest
 ## 四、红线（装上也不变）
 
 - 只扫**用户明确给出**的目标；技能里不提供目标发现/批量清单来源，也不接受搜索引擎结果当目标；
-- 内网/回环目标默认被 SSRF 防护拒绝（`SSRF_ALLOW_PRIVATE=1` 才放行），这是特性；
+- MCP 默认拒绝内网/回环目标（`SSRF_ALLOW_PRIVATE=1` 或 CIDR 才放行），这是特性；CLI 为本机靶场默认允许回环/私网，`SSRF_STRICT=1` 可收紧；
 - 高危 payload 池与利用面是**两道人工门**，代理不得替用户答应；
 - 代理转述结论时必须带 `verdict` 与两个 surfaces —— 把「没测成」说成「没洞」是本项目最反对的失败形态。
 

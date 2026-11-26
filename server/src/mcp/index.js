@@ -5,6 +5,7 @@
 // 不另起端口、不另起进程，stdin/stdout NDJSON 直连（AI 代理的宿主进程负责拉起）。
 //
 // 循环纪律：
+//   · MCP 默认严格 SSRF 由 bin/cli/mcpStrictEnv.js 在引擎 import 前启用；显式环境变量仍可放行。
 //   · 一行 = 一条 JSON-RPC 消息（MCP stdio transport 分帧）；协议层保证输出恰好一行。
 //   · 任何单条消息的失败都不得杀死循环 —— 代理侧一次 malformed 输入就断连太脆。
 //   · stdout 只写 MCP 消息；日志一律走 stderr（logger 已是 stderr）—— 混流会把

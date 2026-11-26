@@ -71,5 +71,5 @@ description: 在已获授权的目标上做 SQL 注入检测与交付型报告�
 ## 边界
 
 - 本技能不做目标发现、不做扫描器之间的编排、不替用户判断授权是否成立；
-- 内网/回环目标默认被 SSRF 防护拒绝，属特性；需要时由用户自己在服务端设 `SSRF_ALLOW_PRIVATE=1`；
+- MCP 入口默认拒绝内网/回环目标，属特性；需要时由用户自己在宿主进程设 `SSRF_ALLOW_PRIVATE=1` 或 CIDR，代理不得代解锁；CLI 默认允许本机靶场，`SSRF_STRICT=1` 可收紧；
 - 检测结论的完整边界见仓库 `AGENTS.md` §0 与 `docs/user-guide.md`。
