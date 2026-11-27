@@ -67,6 +67,10 @@ npm run dev
 http://localhost:5173
 ```
 
+> 运行服务端测试前需准备 `server/.env.test`（已被 gitignore）：首次可执行
+> `cp server/.env.test.example server/.env.test`，PowerShell 用 `Copy-Item server/.env.example server/.env.test`。
+> 缺少该文件时 Node 会在加载测试前以 exit 9 退出；模板只放行本机测试所需的回环/私网与利用面开关。
+
 ### Docker 一键部署
 
 ```bash

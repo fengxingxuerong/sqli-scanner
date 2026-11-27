@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-11-27 批次 D334 · P-10 测试环境模板与快速开始补全
+
+**起点**：外部评价 P-10。`server/.env.test` 不入库，缺失时服务端测试在加载阶段 exit 9，
+但 README 快速开始与 CONTRIBUTING 都没说明如何准备。
+
+**改动**：
+- 新增 `server/.env.test.example`，只包含测试所需的 `SSRF_ALLOW_PRIVATE=1` 与 `EXPLOIT_ENABLED=1`。
+- `.gitignore` 显式放行该无敏感信息模板；真实 `server/.env.test` 仍被忽略。
+- README 快速开始与 CONTRIBUTING 补充复制命令、PowerShell 写法及缺失时 exit 9 的提示。
+
+**验证**：
+- 模板复制后可由 Node `--env-file` 正常加载，`git check-ignore` 不再命中模板。
+- readme、引用完整性通过；`gate:fast` 17/17 通过（48.6s）。
+
+**边界**：未推送本地提交；未把任何真实密钥或本机 `.env.test` 写入仓库。
+
+---
+
 ## 2026-11-27 批次 D333 · P-9 持久化边界收口：副作用台账 append-only
 
 **起点**：外部评价 P-9。复核后确认终态 SSE 已由 D318 瘦身、测试证据日志已由 D319 限界、

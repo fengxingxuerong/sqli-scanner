@@ -15,6 +15,7 @@ src-tauri/externalBin
 .env*
 !.env.example
 !server/.env.example
+!server/.env.test.example
 .DS_Store
 
 # scratch / debug artifacts leaked into project dir during dev
