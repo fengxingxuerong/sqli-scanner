@@ -31,7 +31,7 @@
 // · 不做「回滚整个业务事务」（那需要目标侧配合）；只做**本工具自己留下的痕迹**的清理。
 // ============================================================================
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, appendFileSync } from 'node:fs';
 import { dirname, isAbsolute, join } from 'node:path';
 import { logger } from '../core/logger.js';
 import { AppError, ErrorCode } from '../core/errors.js';
@@ -101,22 +101,71 @@ function sideEffectsPath(scanId) {
   return join(ledgerRoot(), safeScanId(scanId), 'side-effects.json');
 }
 
+function sideEffectsLogPath(scanId) {
+  return join(ledgerRoot(), safeScanId(scanId), 'side-effects.jsonl');
+}
+
+function appendSideEffectEvent(scanId, event) {
+  const file = sideEffectsLogPath(scanId);
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, JSON.stringify(event) + '\n', 'utf8');
+}
+
+function readLegacySideEffects(store, file) {
+  if (!existsSync(file)) return false;
+  try {
+    const j = JSON.parse(readFileSync(file, 'utf8'));
+    if (!j || !Array.isArray(j.effects)) return true;
+    store.createdAt = j.createdAt || null;
+    store.effects = j.effects;
+    return false;
+  } catch (e) {
+    logger.warn(`[side-effects] 旧登记表解析失败（${file}）：${e.message} —— 仍尝试读取 JSONL`);
+    return true;
+  }
+}
+
+function applySideEffectEvent(store, event) {
+  if (event.type === 'effect' && event.effect?.id) {
+    if (!store.effects.some((e) => e.id === event.effect.id)) store.effects.push(event.effect);
+    if (!store.createdAt) store.createdAt = event.effect.recordedAt || null;
+  } else if (event.type === 'cleanup') {
+    const rec = store.effects.find((e) => e.id === event.id);
+    if (rec) {
+      rec.cleanedAt = event.cleanedAt || null;
+      rec.cleanResult = event.cleanResult || null;
+    }
+  }
+}
+
+function readSideEffectEvents(store, file) {
+  if (!existsSync(file)) return false;
+  let corrupt = false;
+  for (const line of readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+    try {
+      applySideEffectEvent(store, JSON.parse(line));
+    } catch {
+      corrupt = true;
+    }
+  }
+  return corrupt;
+}
+
 /**
  * 读取登记表（不存在返回空壳，不抛）。
  * @dynamic CLI(bin/cli.js) 与 REST 路由(exploitRoutes) 均经动态 import 调用，静态扫描不可见
  */
 export function readSideEffects(scanId) {
-  const p = sideEffectsPath(scanId);
-  if (!existsSync(p)) return { scanId, createdAt: null, effects: [] };
-  try {
-    const j = JSON.parse(readFileSync(p, 'utf8'));
-    if (!j || !Array.isArray(j.effects)) return { scanId, createdAt: null, effects: [] };
-    return j;
-  } catch (e) {
-    // 损坏不让调用方崩：返回空壳并在日志显式说明（不静默）
-    logger.warn(`[side-effects] 登记表解析失败（${p}）：${e.message} —— 按空处理，但请人工核查该文件`);
-    return { scanId, createdAt: null, effects: [], corrupt: true };
+  const legacyPath = sideEffectsPath(scanId);
+  const logPath = sideEffectsLogPath(scanId);
+  const store = /** @type {any} */ ({ scanId, createdAt: null, effects: [] });
+  const legacyCorrupt = readLegacySideEffects(store, legacyPath);
+  const logCorrupt = readSideEffectEvents(store, logPath);
+  if (legacyCorrupt || logCorrupt) {
+    logger.warn(`[side-effects] 登记表存在损坏内容（${legacyPath} / ${logPath}）—— 已跳过坏行，请人工核查`);
+    return { ...store, corrupt: true };
   }
+  return store;
 }
 
 /**
@@ -153,11 +202,8 @@ export function recordSideEffect(scanId, effect, error = '') {
     cleanedAt: null,
     cleanResult: null,
   };
-  store.effects.push(entry);
-
   try {
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, JSON.stringify(store, null, 2) + '\n', 'utf8');
+    appendSideEffectEvent(scanId, { type: 'effect', effect: entry });
   } catch (e) {
     // 登记失败必须显式告警：不能出现「写了但没记」的静默状态（那等于本模块不存在）
     logger.error(`[side-effects] 登记失败（${p}）：${e.message} —— 该次写操作无痕迹，请人工记录`);
@@ -344,16 +390,26 @@ export async function cleanupSideEffects(scanId, executor) {
   const plan = buildCleanupPlan(scanId);
   const store = readSideEffects(scanId);
   const results = [];
+  const updated = [];
 
   for (const item of plan.items) {
     const rec = store.effects.find((e) => e.id === item.id);
     results.push(await runOneCleanup(item, rec, executor));
+    if (rec) updated.push(rec);
   }
   results.push(...irreversibleRows(plan.irreversible));
 
   try {
-    mkdirSync(dirname(sideEffectsPath(scanId)), { recursive: true });
-    writeFileSync(sideEffectsPath(scanId), JSON.stringify(store, null, 2) + '\n', 'utf8');
+    for (const rec of updated) {
+      if (rec.cleanResult !== null || rec.cleanedAt !== null) {
+        appendSideEffectEvent(scanId, {
+          type: 'cleanup',
+          id: rec.id,
+          cleanedAt: rec.cleanedAt,
+          cleanResult: rec.cleanResult,
+        });
+      }
+    }
   } catch (e) {
     logger.warn(`[side-effects] 清理结果回写失败：${e.message}（清理已执行，但痕迹未落盘）`);
   }

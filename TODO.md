@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-27 批次 D333 · P-9 持久化边界收口：副作用台账 append-only
+
+**起点**：外部评价 P-9。复核后确认终态 SSE 已由 D318 瘦身、测试证据日志已由 D319 限界、
+引擎日志已轮转、审计与扫描索引已 append-only；仍存在的高频全量重写点是 `side-effects.json`。
+
+**改动**：
+- `sideEffectLedger` 新登记与清理结果改追加 `side-effects.jsonl`，不再每次重写整份 JSON。
+- 读取时先兼容旧 `side-effects.json`，再按顺序应用 JSONL 的 effect/cleanup 事件；坏行显式标记并跳过。
+- 清理只追加本轮实际执行的回写事件，重复清理不重复记账；路径穿越与损坏文件判据保持不变。
+- 人工裁决 `triage.json` 继续使用原子快照：更新频率低且需要稳定指纹视图，不属于高频审计链。
+
+**验证**：
+- 副作用/清理/利用路由定向 30/30；新增 append-only 与清理事件计数断言。
+- typecheck:server、complexity、arch 通过。
+- 事实台账：服务端 4419 条（4413 pass / 0 fail / 6 skip）；`gate:fast` 20/20 通过（67.9s）。
+
+**边界**：桌面版仍只提供 Windows 构建，这是已披露的产品范围，不在本批伪造 macOS/Linux 验证；
+本轮不删除任何历史审计数据。
+
+---
+
 ## 2026-11-26 批次 D332 · P-8 依赖大版本升级（Express / React / Vite）
 
 **起点**：外部评价 P-8 与 D328 保留的 major 升级项。按小步回归推进，不一次性盲升。

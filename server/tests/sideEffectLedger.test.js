@@ -16,7 +16,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
@@ -85,7 +85,19 @@ test('登记：写前记录并落盘，含可逆性与撤销配方', () => {
   assert.equal(e.target, '/var/www/shell.php');
   assert.equal(e.status, 'applied');
   assert.equal(e.reversible, true, 'file_write 默认可逆（删文件）');
-  assert.ok(existsSync(join(TMP, scanId, 'side-effects.json')), '登记表必须落盘');
+  assert.ok(existsSync(join(TMP, scanId, 'side-effects.jsonl')), '登记表必须落盘');
+  assert.equal(existsSync(join(TMP, scanId, 'side-effects.json')), false, '新登记不得再全量重写 JSON 快照');
+});
+
+test('append-only：多次登记只追加 JSONL，不重写旧行', () => {
+  const scanId = 'se-append';
+  recordSideEffect(scanId, { kind: SIDE_EFFECT_KINDS.FILE_WRITE, target: '/tmp/append-a' });
+  recordSideEffect(scanId, { kind: SIDE_EFFECT_KINDS.OS_SHELL, target: 'id' });
+  const file = join(TMP, scanId, 'side-effects.jsonl');
+  const lines = readFileSync(file, 'utf8').trim().split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every((line) => JSON.parse(line).type === 'effect'));
+  assert.equal(readSideEffects(scanId).effects.length, 2);
 });
 
 test('登记：写失败也留痕（status=failed），不静默丢弃', () => {
@@ -158,6 +170,8 @@ test('执行清理：成功项标记 cleaned 并回写；幂等——再跑计�
 
   const store = readSideEffects(scanId);
   assert.ok(store.effects[0].cleanedAt, '清理时间必须回写');
+  const events = readFileSync(join(TMP, scanId, 'side-effects.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  assert.equal(events.filter((event) => event.type === 'cleanup').length, 1, '清理结果只能追加一条事件');
   // 幂等：第二次不再执行同一撤销
   const r2 = await cleanupSideEffects(scanId, executor);
   assert.equal(r2.summary.已清理, 0);
