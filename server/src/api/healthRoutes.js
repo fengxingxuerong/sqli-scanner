@@ -33,7 +33,7 @@ healthRoutes.get('/health', (req, res) => {
       exploitEnabled: isExploitEnabled(),
       ratePerSec: defaults.ratePerSec,
       // 出站策略态：strict=基础层+严格层全开；relaxed=SSRF_ALLOW_PRIVATE 或 allowCidrs 非空。
-      // cloudMetadataBlocked 恒 true（云元数据属基础层，不可被任何配置豁免）。
+      // 云元数据状态由 egressGuard 按实际判定计算，避免监控与行为漂移。
       egressPolicy: getEgressPolicy(),
       // [D236] 事件循环滞后观测（最近一个采样窗口的 p99/max/采样数，毫秒）：超阈值时
       // 服务端已有节流 warn 日志，这里是同源指标——运维不用翻日志就能看到卡顿水位。

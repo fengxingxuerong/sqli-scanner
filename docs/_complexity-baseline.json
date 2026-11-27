@@ -346,13 +346,13 @@
     },
     "server/src/core/http/egressGuard.js::isBlockedIpv4": {
       "lines": 33,
-      "complexity": 27,
+      "complexity": 26,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/core/http/egressGuard.js::isBlockedIpv6": {
       "lines": 40,
-      "complexity": 27,
+      "complexity": 26,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -909,8 +909,8 @@
       "limitComplexity": 15
     },
     "server/src/engine/scan/detect.js::detectPhase": {
-      "lines": 446,
-      "complexity": 192,
+      "lines": 442,
+      "complexity": 191,
       "limitLines": 100,
       "limitComplexity": 15
     },

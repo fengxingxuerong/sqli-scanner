@@ -214,16 +214,17 @@ test('ipBytes 原语：前缀比较按位算（含非 8 倍数前缀）', () => 
 // [D-SSRF-IPV6-CIDR 2026-10-12] IPv6 CIDR 逐段放行 + 云元数据不可豁免（spec 5.4.1 规则 3/4/5）
 // POLICY 在模块加载时固化 ⇒ 每个用例用独立 query string 动态 import 取独立实例。
 // ============================================================================
-test('IPv6 CIDR 逐段放行：配置的网段放行，未配置的内网段仍被拒', async () => {
+test('IPv6 CIDR 逐段放行：只放行严格层私网，基础层仍被拒', async () => {
   process.env.SSRF_STRICT = '1';
-  process.env.SSRF_ALLOW_CIDRS = '2001:db8::/32';
+  process.env.SSRF_ALLOW_CIDRS = 'fd00:1234::/48';
   delete process.env.SSRF_ALLOW_PRIVATE;
   try {
-    const { isBlockedIp } = await import('../src/core/http/egressGuard.js?ssrf-ipv6-cidr=1');
-    assert.equal(isBlockedIp('2001:db8::1'), false, '2001:db8::1 在放行的 2001:db8::/32 内');
-    assert.equal(isBlockedIp('2001:db8:ffff::1'), false, '2001:db8:ffff::1 仍在 /32 内');
+    const { isBlockedIp } = await import('../src/core/http/egressGuard.js?ssrf-ipv6-cidr-private=1');
+    assert.equal(isBlockedIp('fd00:1234::1'), false, 'fd00:1234::1 在放行的严格层私网网段内');
+    assert.equal(isBlockedIp('fd00:1234:0:ffff::1'), false, '同一 /48 内的地址仍可放行');
     assert.equal(isBlockedIp('fd00::1'), true, 'fd00::1 不在放行清单，仍被拒');
     assert.equal(isBlockedIp('fe80::1'), true, 'fe80::1 链路本地仍被拒（基础层）');
+    assert.equal(isBlockedIp('2001:db8::1'), true, '文档段不能被 CIDR 放行覆盖');
     assert.equal(isBlockedIp('::1'), true, '::1 回环仍被拒（严格层）');
   } finally {
     delete process.env.SSRF_ALLOW_CIDRS;
@@ -238,6 +239,28 @@ test('IPv6 CIDR：非法 CIDR 项忽略不放宽策略', async () => {
     const { isBlockedIp } = await import('../src/core/http/egressGuard.js?ssrf-ipv6-cidr-invalid=1');
     assert.equal(isBlockedIp('fd00::1'), true, '非法 CIDR 不放宽：fd00::1 仍被拒');
     assert.equal(isBlockedIp('::1'), true, '非法 CIDR 不放宽：::1 仍被拒');
+  } finally {
+    delete process.env.SSRF_ALLOW_CIDRS;
+  }
+});
+
+test('CIDR 不能覆盖基础层：精确元数据网段与宽泛网段都必须拒绝', async () => {
+  process.env.SSRF_STRICT = '1';
+  delete process.env.SSRF_ALLOW_PRIVATE;
+  try {
+    process.env.SSRF_ALLOW_CIDRS = '169.254.169.254/32,fd00:ec2::/32';
+    const exact = await import('../src/core/http/egressGuard.js?ssrf-cidr-metadata-exact=1');
+    await assert.rejects(exact.assertSafeHttpTarget('http://169.254.169.254/latest/meta-data/'), /SSRF|禁止访问/);
+    await assert.rejects(exact.assertSafeHttpTarget('http://[fd00:ec2::254]/latest/meta-data/'), /SSRF|禁止访问/);
+
+    process.env.SSRF_ALLOW_CIDRS = '0.0.0.0/0,::/0';
+    const broad = await import('../src/core/http/egressGuard.js?ssrf-cidr-base-layer=1');
+    for (const ip of ['0.0.0.0', '169.254.0.1', '169.254.169.254', '224.0.0.1', '100.64.0.1', '::', 'fe80::1', 'fd00:ec2::254', '::ffff:a9fe:a9fe', '2001:db8::1', '64:ff9b::7f00:1']) {
+      assert.equal(broad.isBlockedIp(ip), true, `${ip} 属基础层，不能被宽泛 CIDR 覆盖`);
+    }
+    for (const ip of ['127.0.0.1', '10.0.0.1', '::1', 'fd00::1']) {
+      assert.equal(broad.isBlockedIp(ip), false, `${ip} 属严格层，可被显式 CIDR 放行`);
+    }
   } finally {
     delete process.env.SSRF_ALLOW_CIDRS;
   }
@@ -275,6 +298,12 @@ test('getEgressPolicy：策略态可观测（spec 5.4.1 规则 5）', async () =
     assert.equal(relaxedPolicy.level, 'relaxed', 'allowCidrs 非空 ⇒ level=relaxed');
     assert.equal(relaxedPolicy.cloudMetadataBlocked, true, '云元数据恒被拒（即使策略放宽）');
     assert.ok(Array.isArray(relaxedPolicy.allowCidrs) && relaxedPolicy.allowCidrs.length > 0, 'allowCidrs 暴露放行清单');
+
+    process.env.SSRF_ALLOW_CIDRS = '169.254.169.254/32,fd00:ec2::/32';
+    const metadataMod = await import('../src/core/http/egressGuard.js?ssrf-policy-metadata=1');
+    assert.equal(metadataMod.isBlockedIp('169.254.169.254'), true, '精确 IPv4 元数据 CIDR 不能改变实际拒绝行为');
+    assert.equal(metadataMod.isBlockedIp('fd00:ec2::254'), true, '精确 IPv6 元数据 CIDR 不能改变实际拒绝行为');
+    assert.equal(metadataMod.getEgressPolicy().cloudMetadataBlocked, true, '健康状态必须与实际行为一致');
   } finally {
     delete process.env.SSRF_ALLOW_CIDRS;
   }

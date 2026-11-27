@@ -8,9 +8,9 @@
 // 37 个散变量中仅这 9+1 个跨段，其余中间变量全部留在本函数内部 —— 封边后内部重构自由。
 // scheduler 通过 run.schedulerRef 回写：db-guard 的 onTrip 闭包延迟读取它（时序安全）。
 // ============================================================================
-import { Scheduler } from '../../services/Scheduler.js';
 import * as eventBus from '../../core/eventBus.js';
 import { logger } from '../../core/logger.js';
+import { Scheduler } from '../../services/Scheduler.js';
 import { oobTunnel } from '../../core/oobTunnel.js';
 import { dialectToDbms } from '../DialectSqlBuilder.js';
 import { xmlParamNameDetector } from '../detectorSupport/xmlParamName.js';
@@ -18,6 +18,7 @@ import { orderByKeyDetector } from '../detectorSupport/orderByKey.js';
 import { keyBoolDetector } from '../detectorSupport/keyBool.js';
 import { callProcNameDetector } from '../detectorSupport/callProcName.js';
 import { verifyTamperChains } from '../../core/waf/chainVerify.js';
+import { planFilterAdaptive } from '../../core/waf/filterProbe.js';
 import { decideBlockPolicy, isUntrustedVendor } from '../../core/waf/blockPolicy.js';
 // [A3-2026-09-25] 通道降级编排：把逐词拦截画像翻译成「哪些通道还值得跑」。
 import { planChannels } from '../../core/waf/channelPolicy.js';
@@ -726,37 +727,32 @@ export async function detectPhase(run) {
         reason: '拦截证据驱动：换算子族（OR→|| / AND→&& / =→RLIKE）重跑',
       });
     }
-    // [P1-FIX 2026-09-10 实战实测] 关键词「静默过滤」型绕过重跑
-    // 删除型过滤规则（自研正则 / 云 WAF 的「strip 关键词」）不返回 403，而是把 payload 里的
-    // union/select/and/-- 直接删掉再执行：error 型 payload 仍会报错（命中 error），
-    // 但 union/boolean 的真实形态被破坏 → 数据面通道全 miss（实测 bl 场景默认只 error）。
-    // 触发条件：已有 error 命中 + 该点 union/boolean 全 miss + 出现过 5xx（证明该点确实真注入）。
-    // 动作：套「插入式双写 + 注释符换 #」链重跑快速层（实测 bl：error → error+boolean，830ms → 94ms）。
-    const errorOnlyPoints = [...foundByPoint.values()].filter(
-      (f) =>
-        f.found.some((x) => x.technique === 'error') &&
-        !f.found.some((x) => x.technique === 'union' || x.technique === 'boolean')
-    );
+    // [P1-FIX 2026-09-10 + D337 2026-11-27] 关键词「静默过滤」型绕过重跑。
+    // 旧路径要求已有 error 命中；D211 排除引用探错后，bl 这类真实过滤会漏掉 error 命中，
+    // 因而永不触发。现由 planFilterAdaptive 在 error-only 证据缺失时，用「原始探针 5xx +
+    // 双写真假探针稳定显著不同」补足证据，再复用同一插入式双写链重跑快速层。
     // 5xx 计数注意：SQL 语法错误引出的 500 会被守卫归类到 `injection5xx`（含注入特征），
     // 不计入 `serverErr`——只判 serverErr 会漏掉本次过滤场景，故两者都看。
     const fiveXx =
       Number(validitySnap?.counts?.serverErr ?? 0) + Number(validitySnap?.counts?.injection5xx ?? 0);
-    const filterAdaptive =
-      adaptiveOnBlock &&
-      target.config?.wafEvasion?.filterAdaptive === true && // 默认关（见 defaults.js 说明）
-      !blockAdaptive &&
-      errorOnlyPoints.length > 0 &&
-      fiveXx > 0;
+    const filterPlan = await planFilterAdaptive({
+      enabled: adaptiveOnBlock && target.config?.wafEvasion?.filterAdaptive === true && !blockAdaptive && !userTamperConfigured,
+      fiveXx, points: pointsToScan, foundByPoint,
+      httpClient: sm.getScanClient(scanId, target), target, config: target.config || {},
+    });
+    const filterAdaptive = filterPlan.triggered;
     if (filterAdaptive) {
       blockAdaptiveInfo = {
         triggered: true,
         mode: 'filterBypass',
-        errorOnlyPoints: errorOnlyPoints.length,
+        errorOnlyPoints: filterPlan.errorOnlyPoints.length,
+        probePoint: filterPlan.probePoint?.id ?? null,
+        evidence: filterPlan.evidence,
         chains: FILTER_BYPASS_CHAINS.map((c) => [...c]),
-        note: 'error 命中但数据面通道全 miss 且存在 5xx：疑关键词被静默过滤，已用插入式双写链重跑',
+        note: '静默过滤证据成立：error-only 或双写真假探针稳定显著不同，已用插入式双写链重跑',
       };
       logger.info(
-        `[filter-adaptive] ${errorOnlyPoints.length} 个点 error 命中但 union/boolean 全 miss（疑关键词被静默删除）→ 套插入式双写链重跑`
+        `[filter-adaptive] errorOnlyPoints=${filterPlan.errorOnlyPoints.length} probePoint=${filterPlan.probePoint?.id ?? '-'} → 套插入式双写链重跑`
       );
       eventBus.emit(scanId, 'waf_block_policy', {
         action: 'filterBypass',
@@ -831,9 +827,8 @@ export async function detectPhase(run) {
       /** @type {string[]} */
       let blockedTokens = [];
       // 过滤路径优先用「error-only 点」做链验证对象（探针行为最贴近重跑目标）
-      const verifyPoint = filterAdaptive
-        ? errorOnlyPoints[0]?.point
-        : pointsToScan.find((p) => !foundByPoint.has(p.id)) || pointsToScan[0];
+      const verifyPoint = filterPlan.probePoint
+        || pointsToScan.find((p) => !foundByPoint.has(p.id)) || pointsToScan[0];
       if (verifyPoint && suggestions.length) {
         const verifyResult = await verifyTamperChains({
           httpClient: sm.getScanClient(scanId, target),
@@ -874,7 +869,7 @@ export async function detectPhase(run) {
             ['union', 'error', 'boolean'].includes(f.technique)
           ).length;
         const retryPoints = filterAdaptive
-          ? errorOnlyPoints.map((f) => f.point)
+          ? filterPlan.retryPoints
           // [D105] XML 元素名点不参与 tamper 重跑：tamper 载荷同样含空格/注释符，元素名承载不了，
           // 重跑只会被合法性守卫回退成原报文白耗请求。
           : pointsToScan.filter((p) =>

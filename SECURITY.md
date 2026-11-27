@@ -14,11 +14,11 @@
 sqli-scanner 是**攻击性安全工具**，自身也是攻击面的一部分。以下基线是防护的边界，改动时不得弱化：
 
 ### 1. 引擎边界（本地优先）
-- 默认只监听 `127.0.0.1`；暴露到非回环接口（`HOST=0.0.0.0`）时必须设置 `SCAN_API_TOKEN` + `SSRF_STRICT=1`，否则启动打显著告警
-- API Token 恒时比较（SHA-256 归一 + timingSafeEqual）；SSE 经 query token 兜底（EventSource 无法设 header）
+- 默认只监听 `127.0.0.1`；暴露到非回环接口（`HOST=0.0.0.0`）时必须设置 `SCAN_API_TOKEN`，否则默认拒绝启动；仅显式设置 `SCAN_API_ALLOW_NO_TOKEN=1` 才降级为告警放行
+- 非回环 `HOST` 自动启用 SSRF 严格层；API Token 恒时比较（SHA-256 归一 + timingSafeEqual），SSE 经 query token 兜底（EventSource 无法设 header）
 
 ### 2. SSRF 防护（最高优先级）
-- 出站请求统一经 `core/httpClient.js`：分层拒绝（元数据/链路本地无条件拒绝；`SSRF_STRICT` 加拒回环/私网）+ DNS 解析校验 + **DNS 钉死**（防 rebinding）+ 重定向逐跳重新校验
+- 出站请求统一经 `core/httpClient.js`：分层拒绝（元数据/链路本地无条件拒绝；`SSRF_STRICT` 加拒回环/私网）+ DNS 解析校验 + **DNS 钉死**（防 rebinding）+ 重定向逐跳重新校验；`SSRF_ALLOW_PRIVATE` / `SSRF_ALLOW_CIDRS` 只能放行严格层
 - **例外（有意，随时可核）**：`--crawl-browser` 的 headless 浏览器会自行请求页面内子资源，这些请求不过 httpClient；D132 起由 `context.route` 闸门逐条过同一个 `assertSafeHttpTarget`（host 级缓存），并**只拦 SSRF、不按 scope 拦第三方 CDN**——拦 CDN 会改变渲染结果（CSS/JS 缺失 ⇒ SPA 接口面抓不到），而 scope 的语义是「注入目标范围」。判据单测：`server/tests/browserEgressGuard.test.js`
 - 发现/爬取阶段同样受限速与 SSRF 校验（per-scan 桶）
 - 报告脱敏：URL 内嵌凭据、认证头、Cookie、敏感键值在日志/SSE/报告外泄前一律打码
@@ -48,8 +48,9 @@ sqli-scanner 是**攻击性安全工具**，自身也是攻击面的一部分。
 
 | 变量 | 风险 |
 |---|---|
-| `HOST=0.0.0.0` 且无 token | 无鉴权扫描代理/拖库代理 |
+| `HOST=0.0.0.0` + `SCAN_API_ALLOW_NO_TOKEN=1` | 显式降级为无鉴权扫描代理/拖库代理 |
 | `SSRF_STRICT=0` + 公网部署 | 目标可被诱导向内网发起请求（SSRF） |
+| `SSRF_ALLOW_CIDRS` 过宽 | 授权内网横向风险扩大；云元数据/链路本地等基础层仍拒绝 |
 | `EXPLOIT_ENABLED=1` 且未授权 | 任意 SQL/文件/命令执行 |
 | `AI_REPORT_KEY_*` 提交进仓库 | API 密钥泄露 |
 | `ALLOWED_ORIGINS` 含不可信源 | 跨域滥用（配合无 CSP 的 Tauri 可升级为 RCE） |
@@ -57,16 +58,19 @@ sqli-scanner 是**攻击性安全工具**，自身也是攻击面的一部分。
 ## 测试与安全门禁
 
 - CI 强制：TypeScript、ESLint、前端覆盖率阈值、服务端测试（用例数与覆盖率以 `docs/_facts.json` 为准）、recall-lab 场景、Rust fmt/clippy
-- 改动涉及 HttpSClient/SSRF 逻辑必须补测试（`httpClient.*.test.js`）；浏览器出站闸门见 `browserEgressGuard.test.js`
+- 改动涉及 HttpClient/SSRF 逻辑必须补测试（`httpClient.*.test.js`）；浏览器出站闸门见 `browserEgressGuard.test.js`
 - 新增出站点/端点：确认默认关闭或受 EXPLOIT_ENABLED 门控
 
-## 依赖审计状态（2026-10-23 复测）
+## 依赖审计
 
-| 范围 | 结果 | 说明 |
-|---|---|---|
-| 服务端（`server/`，生产依赖 223 个） | **0 vulnerabilities** | D132 升级 `follow-redirects` 1.16.0 → 1.16.1 后清零（原 1 high，经 axios 传递） |
-| 根包运行期依赖（React/MUI/axios 等） | **0 vulnerabilities** | 同上 |
-| 根包 devDependencies | **2 critical + 2 moderate**（`vitest` / `tinypool` / `@vitest/mocker`） | 只影响**本机跑测试**：利用需要执行不受信任的测试代码/worker 选项；生产安装 `--omit=dev` 不含它们。**已实测升级到 vitest 5**：依赖可解、574/574 全过、根包 audit 归零，但 v5 的覆盖率口径整体下移约 8pt（低于既有阈值）且本地耗时 90s→242s，按「不为变绿放宽校准阈值」的纪律**回退**，列为独立批次（重测 + 同批重定阈值，见 TODO）。在此之前**不要把未知来源的测试文件加进仓库再跑** |
+审计结果随 lockfile 变化，不在安全政策中保存易过期的漏洞计数；发布前以实时命令输出为准。
+根包已使用 Vitest 5.1.2，旧“因覆盖率口径回退”的叙述已作废。
 
-> 复现：`npm audit`（根，含 dev）与 `cd server && npm audit`（生产）。
-> Docker 镜像用 `npm ci --omit=dev`，因此不携带 devDependency 告警面。
+```bash
+npm audit --omit=dev       # 根包生产依赖
+cd server && npm audit     # 服务端依赖
+cd .. && npm audit         # 根包全部依赖（含开发依赖）
+```
+
+不要把未知来源的测试文件加入仓库后直接运行；开发依赖中的测试执行器同样属于攻击面。
+Docker 镜像使用 `npm ci --omit=dev`，不携带根包开发依赖。

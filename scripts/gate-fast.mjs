@@ -20,7 +20,7 @@
 import { spawnSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ALWAYS_MIN, alwaysSteps, collectChangedFiles, affectedSteps } from './lib/gateFastPlan.mjs';
+import { ALWAYS_MIN, alwaysSteps, collectChangedFiles, affectedSteps, testCommandSteps } from './lib/gateFastPlan.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** 快门禁预算（秒）：超过只打标不判红——机器差异不该把「快」变成一道会红的门禁 */
@@ -32,7 +32,7 @@ function runStep(cmd) {
     cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: process.platform === 'win32',
     maxBuffer: 64 * 1024 * 1024,
   });
-  return { code: r.status ?? 1, out: `${r.stdout || ''}\n${r.stderr || ''}` };
+  return { code: r.status ?? 1, out: `${r.error?.message || ''}\n${r.stdout || ''}\n${r.stderr || ''}` };
 }
 
 function buildPlan(files) {
@@ -58,6 +58,15 @@ function checkNoFalseSelftest(bad) {
   }
 }
 
+function checkTestChunking(bad) {
+  const files = Array.from({ length: 300 }, (_, i) => `server/tests/${String(i).padStart(3, '0')}_${'x'.repeat(80)}.test.js`);
+  const chunks = testCommandSteps('tests:src-mapped', files);
+  if (chunks.length < 2) bad.push('超长测试清单未切批，Windows 仍会触发 E2BIG');
+  if (chunks[0]?.name !== 'tests:src-mapped') bad.push('切批后首批步骤名不稳定');
+  if (chunks.some((s) => s.cmd.join(' ').length > 7000)) bad.push('切批后仍有命令行超过 7000 字符');
+  if (JSON.stringify(chunks.flatMap((s) => s.cmd.slice(3))) !== JSON.stringify(files)) bad.push('切批丢失或重排了测试文件');
+}
+
 // ── 自证：映射行为、不变式、退出码传播、恒跑组不空转 ──────────────────────────
 function selftest() {
   const bad = [];
@@ -68,7 +77,7 @@ function selftest() {
   if (!empty.affected.some((s) => s.cmd.includes('facts:check'))) bad.push('空改动集的受影响组没有文档一致性检查（空跑 = 门禁变装饰）');
   // ③ src → 测试映射：csrfKeeper 必须映射到它的直接测试（D279 真实批次回放）
   const m = buildPlan(['server/src/core/csrfKeeper.js']);
-  const mTests = m.affected.find((s) => s.name === 'tests:src-mapped');
+  const mTests = m.affected.find((s) => s.name === 'tests:src-mapped' || s.name.startsWith('tests:src-mapped:'));
   if (!mTests || !mTests.cmd.some((c) => String(c).includes('csrfKeeper'))) {
     bad.push('csrfKeeper.js 未映射到任何 csrfKeeper 测试——src 映射口径坏了');
   }
@@ -77,6 +86,7 @@ function selftest() {
   const t = buildPlan(['server/tests/someNew.guard.test.js']);
   const tStep = t.affected.find((s) => s.name === 'tests:direct');
   if (!tStep || !tStep.cmd.some((c) => String(c).endsWith('someNew.guard.test.js'))) bad.push('直接改动的测试文件没有原样进计划');
+  checkTestChunking(bad);
   // ⑤ 无测试映射的 src 改动必须出警告（不许静默跳过）
   const u = buildPlan(['server/src/core/noTestCoversThisXYZ987.js']);
   if (!u.warnings.some((w) => w.includes('noTestCoversThisXYZ987'))) bad.push('无映射的 src 改动没有产生警告（静默跳过 = 假绿通道）');
@@ -93,7 +103,7 @@ function selftest() {
     for (const b of bad) console.error('    · ' + b);
     process.exit(1);
   }
-  console.log(`[gate-fast] ✓ 自证通过：恒跑 ${empty.always.length} 项不空转、映射/警告/入口反例/退出码传播判据齐全`);
+  console.log(`[gate-fast] ✓ 自证通过：恒跑 ${empty.always.length} 项不空转、映射/切批/警告/入口反例/退出码传播判据齐全`);
 }
 
 const args = process.argv.slice(2);

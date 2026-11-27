@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-4996%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5010%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -317,7 +317,7 @@ npm run quality:all         # 全量质量校验
 | `SCAN_API_TOKEN_FILE` | 无 | 从文件读取 Token（Docker/K8s secret 挂载优先于此项） |
 | `SCAN_API_ALLOW_NO_TOKEN` | `0` | 置 `1` 显式接受无鉴权（仅隔离网络；非回环时会打显著告警） |
 | `SSRF_ALLOW_PRIVATE` | `0` | 置 `1` 豁免严格层（回环/私网），不豁免基础层（云元数据仍拒） |
-| `SSRF_ALLOW_CIDRS` | 无 | 逐段放行 CIDR（逗号分隔，支持 IPv4 与 IPv6，如 `10.0.0.0/8,2001:db8::/32`）；非法项忽略并告警 |
+| `SSRF_ALLOW_CIDRS` | 无 | 只放行严格层 CIDR（逗号分隔，支持 IPv4 与 IPv6，如 `10.0.0.0/8,fd00:1234::/48`）；云元数据/链路本地等基础层不可覆盖，非法项忽略并告警 |
 | `EXPLOIT_ENABLED` | `0` | 开启利用能力（=1 启用）；开启后仍需结构化授权声明（`authDeclaration`）或 `AUTH_DECLARATION_STRICT=lenient` 兼容旧布尔 `authorized:true` |
 | `AUTH_DECLARATION_STRICT` | `strict` | 授权声明严格模式：`strict` 要求结构化 `authDeclaration`（operator/scope/timestamp）；`lenient` 兼容旧 `authorized:true` 布尔自证 |
 | `QUOTA_TARGET_MAX` | `20` | 单凭据时间窗内最多不同目标数（超限 → `QUOTA_TARGET_EXCEEDED`） |
@@ -373,10 +373,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（583 个用例）
+# 前端测试（590 个用例）
 npm test
 
-# 服务端测试（4419 个用例）
+# 服务端测试（4426 个用例）
 cd server && npm test
 
 # 全部测试
@@ -388,8 +388,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 583/583 通过（覆盖率门禁 stmts 93.31 / branch 84.53 / func 81.02，阈值 88/77/67）
-- 服务端测试: 4419 用例（4413 pass / 0 fail / 6 skip，并发口径 2026-11-27 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.32 / branch 81.53 / func 89.44，阈值 85/74/77）
+- 前端测试: 590/590 通过（覆盖率门禁 stmts 88.17 / branch 79.76 / func 84.50，阈值 88/77/67）
+- 服务端测试: 4426 用例（4420 pass / 0 fail / 6 skip，并发口径 2026-11-27 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.41 / branch 81.66 / func 89.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（对齐 sqlmap 官方 tamper 全集；形态差异与真机 A/B 边界见维护者指南）
 - WAF 识别: 62 条指纹；真实商业云 WAF 命中率仍未验证

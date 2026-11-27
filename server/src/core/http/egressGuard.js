@@ -35,8 +35,8 @@ import { ipv6ToBytes, bytesInPrefix, IPV6_BLOCKS, embeddedIpv4 } from './ipBytes
 //   · IPv4-mapped（::ffff:0:0/96）：**按内嵌 IPv4 走完整规则**（含 hardOnly 语义）。
 //     `::ffff:7f00:1` 就是 127.0.0.1、`::ffff:a9fe:a9fe` 就是 169.254.169.254。
 //     注意 URL 会把 `[::ffff:127.0.0.1]` 归一成 `[::ffff:7f00:1]`，两条路径必须同结论。
-//   · 显式放行：SSRF_ALLOW_CIDRS=1.2.3.0/24,... 逐段放行（优先级最高，供内部授权目标/演练用）；
-//     SSRF_ALLOW_PRIVATE=1 只豁免**严格层**（回环/私网），不豁免上面那条基础层——
+//   · 显式放行：SSRF_ALLOW_CIDRS=10.0.0.0/8,... 只豁免**严格层**（回环/私网）；
+//     SSRF_ALLOW_PRIVATE=1 同样只豁免严格层。两者都不能覆盖基础层——
 //     2026-09-28 接口靶场实测出这条不一致并把口径改正（详见 isBlockedIpv4 内注释）。
 //
 // ⚠️ 历史教训（2026-09-29）：上面这段承诺最初只按 IPv4 写、也只按 IPv4 验证过，IPv6 分支
@@ -87,7 +87,7 @@ const IPV6 = IPV6_BLOCKS;
  * 判定顺序刻意显式（每条拒绝理由都能指出来源），并与 IPv4 侧**逐段对齐**：
  *   · 「无条件拒绝段」= 对扫描器零合法价值 ⇒ 代理模式（hardOnly）也不放行；
  *   · 「等价私网」（ULA ↔ RFC1918、::1 ↔ 127/8）= 授权打内网靶站的合法用途
- *     ⇒ 仅在 hardOnly 下放行给代理侧判定（与 isBlockedIpv4 的严格层同语义）。
+ *     ⇒ hardOnly 下放代理侧，或由显式 CIDR 点名放行（与 isBlockedIpv4 同语义）。
  * @param {string} ip
  * @param {boolean} hardOnly 硬底线模式（代理路径）
  */
@@ -98,22 +98,7 @@ function isBlockedIpv6(ip, hardOnly = false) {
   // ipv6ToBytes(b.prefix) 是常量字面量，解析失败会得 null ⇒ bytesInPrefix 按 fail-closed 返回 false
   const inBlock = (b) => bytesInPrefix(bytes, ipv6ToBytes(b.prefix), b.bits);
 
-  // 显式逐段放行优先（与 IPv4 侧 isBlockedIpv4 对齐）。
-  // [D-SSRF-IPV6-CIDR 2026-10-12] 扩展支持 IPv6 CIDR（如 2001:db8::/32），
-  // 复用 ipBytes 的字节级前缀比较。非法/IPv4 CIDR 项在此跳过（不放宽策略）。
-  if (!hardOnly && POLICY.allowCidrs.some((cidr) => {
-    const slash = cidr.indexOf('/');
-    if (slash < 0) return false;
-    const h = cidr.slice(0, slash);
-    if (!h.includes(':')) return false; // IPv4 CIDR 由 isBlockedIpv4 判定
-    const cidrBytes = ipv6ToBytes(h);
-    if (!cidrBytes) return false; // 非法 IPv6 ⇒ 忽略，不放宽
-    const bits = parseInt(cidr.slice(slash + 1), 10);
-    if (!Number.isFinite(bits) || bits < 0 || bits > 128) return false;
-    return bytesInPrefix(bytes, cidrBytes, bits);
-  })) return false;
-
-  // ① 无条件拒绝段（与 IPv4 基础层一一对应）
+  // ① 无条件拒绝段（与 IPv4 基础层一一对应；必须先于任何显式放行判定）
   if (inBlock(IPV6.UNSPECIFIED)) return true;        // :: ↔ 0.0.0.0
   if (inBlock(IPV6.LINK_LOCAL)) return true;         // fe80::/10 ↔ 169.254.0.0/16（含云元数据 IPv6 变体）
   if (inBlock(IPV6.SITE_LOCAL)) return true;         // fec0::/10：RFC 3879 已废弃的站点本地
@@ -146,9 +131,20 @@ function isBlockedIpv6(ip, hardOnly = false) {
   //    · 严格层（回环/私网）仅在 POLICY.strict 下拒绝 —— 非严格模式是为「本机/内网靶站」
   //      留的开发姿态，IPv4 的 127/8、10/8、192.168/16 就是这么做的；IPv6 必须同语义，
   //      否则同一个 localhost 会因解析成 127.0.0.1 还是 ::1 得到两种结论（实测踩到）。
-  //    · ULA（fc00::/7）保持**无条件拒绝**，与本文件的历史注释一致（"永远拒绝"）。
-  //      它比 IPv4 私网更严，不是漏洞；改严→宽的放松不在本次修复范围。
+  //    · ULA（fc00::/7）默认拒绝；显式 CIDR 可点名放行授权靶场。
   if (hardOnly) return false;
+  // 显式 CIDR 只放行严格层；基础层已在上面全部拒绝，不能被宽泛网段覆盖。
+  if (POLICY.allowCidrs.some((cidr) => {
+    const slash = cidr.indexOf('/');
+    if (slash < 0) return false;
+    const h = cidr.slice(0, slash);
+    if (!h.includes(':')) return false; // IPv4 CIDR 由 isBlockedIpv4 判定
+    const cidrBytes = ipv6ToBytes(h);
+    if (!cidrBytes) return false; // 非法 IPv6 ⇒ 忽略，不放宽
+    const bits = parseInt(cidr.slice(slash + 1), 10);
+    if (!Number.isFinite(bits) || bits < 0 || bits > 128) return false;
+    return bytesInPrefix(bytes, cidrBytes, bits);
+  })) return false;
   if (POLICY.strict) {
     if (inBlock(IPV6.ULA)) return true;   // fc00::/7 ↔ RFC1918
     if (isLoopback) return true;          // ::1 ↔ 127.0.0.0/8
@@ -170,23 +166,7 @@ function isBlockedIpv4(ip, hardOnly = false) {
     const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
     return (n & mask) === (base & mask);
   };
-  // 显式逐段放行优先（硬底线模式不受放行清单影响）。
-  // ⚠ SSRF_ALLOW_PRIVATE **不在这一层**：见下方"基础层"之后的处理。
-  //   原实现在这里 `else if (POLICY.allowAll) return false;`，于是 ALLOW_PRIVATE=1 会把
-  //   0.0.0.0/8、169.254.0.0/16（云元数据）、组播/保留段一起放行——与这个文件开头
-  //   「基础层（无条件拒绝）：…对扫描器自身没有任何合法扫描价值」的承诺直接矛盾（实测：
-  //   ALLOW_PRIVATE=1 下 POST /scan/start 指向 169.254.169.254 拿到 scanId 并真的发请求）。
-  //   ALLOW_PRIVATE 的合法用途是"我要打内网靶站"（回环/私网，属严格层），
-  //   不是"我要打元数据"；真要把某个元数据段纳入授权，请显式写进 SSRF_ALLOW_CIDRS。
-  if (!hardOnly && POLICY.allowCidrs.some((cidr) => {
-    const [h, bitsStr] = cidr.split('/');
-    const parts = (h || '').split('.').map(Number);
-    if (parts.length !== 4) return false;
-    const bits = parseInt(bitsStr, 10);
-    if (!Number.isFinite(bits) || bits < 0 || bits > 32) return false;
-    return inCidr(parts[0], parts[1], parts[2], parts[3], bits);
-  })) return false;
-  // 基础层：永远拒绝
+  // 基础层：永远拒绝，必须先于任何显式放行判定
   if (inCidr(0, 0, 0, 0, 8)) return true; // 0.0.0.0/8
   if (inCidr(169, 254, 0, 0, 16)) return true; // 链路本地 + 云元数据 169.254.169.254
   if (inCidr(224, 0, 0, 0, 4)) return true; // 组播
@@ -195,6 +175,15 @@ function isBlockedIpv4(ip, hardOnly = false) {
   if (inCidr(192, 0, 0, 0, 24) || inCidr(198, 18, 0, 0, 15)) return true; // IETF 保留/基准测试段
   if (inCidr(100, 64, 0, 0, 10)) return true; // CGNAT
   if (hardOnly) return false; // 硬底线到此为止：严格层（回环/私网）在代理模式下由代理侧判定
+  // 显式 CIDR 只放行严格层；基础层已在上面全部拒绝，不能被 0.0.0.0/0 等宽泛网段覆盖。
+  if (POLICY.allowCidrs.some((cidr) => {
+    const [h, bitsStr] = cidr.split('/');
+    const parts = (h || '').split('.').map(Number);
+    if (parts.length !== 4) return false;
+    const bits = parseInt(bitsStr, 10);
+    if (!Number.isFinite(bits) || bits < 0 || bits > 32) return false;
+    return inCidr(parts[0], parts[1], parts[2], parts[3], bits);
+  })) return false;
   // SSRF_ALLOW_PRIVATE=1：放行回环/私网（打内网靶站的合法用途），
   // 但上面那批基础层地址已经被无条件拒绝，不受本开关影响。
   if (POLICY.allowAll) return false;
@@ -428,13 +417,13 @@ export async function assertSafeTargetForEgress(urlString, egress = null) {
 // 注：assertSafeHttpTarget / assertSafeTargetForEgress / noteEgressIpFailure 在搬移体内已是
 // `export function`，此处只补导出「原文件内部使用、httpClient 仍需消费」的符号。
 // [D-SSRF-IPV6-CIDR 2026-10-12] getEgressPolicy：出站策略态摘要，供 /health 可观测（spec 5.4.1 规则 5）。
-// level=relaxed 当 SSRF_ALLOW_PRIVATE=1 或 allowCidrs 非空；cloudMetadataBlocked 恒 true（基础层无条件拒绝）。
+// level=relaxed 当 SSRF_ALLOW_PRIVATE=1 或 allowCidrs 非空；云元数据状态从实际判定计算，避免监控与行为漂移。
 function getEgressPolicy() {
   const relaxed = POLICY.allowAll || POLICY.allowCidrs.length > 0;
   return {
     level: relaxed ? 'relaxed' : 'strict',
     allowCidrs: POLICY.allowCidrs,
-    cloudMetadataBlocked: true,
+    cloudMetadataBlocked: isBlockedIp('169.254.169.254') && isBlockedIp('fd00:ec2::254'),
   };
 }
 

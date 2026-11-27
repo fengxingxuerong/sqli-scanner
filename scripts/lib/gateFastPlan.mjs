@@ -147,14 +147,37 @@ function planScriptStep(f, root, add, warnings) {
   } catch { warnings.push(`改动的 ${f} 读不了内容（已删除？）`); }
 }
 
+/** 受影响步骤：按 Windows 命令行长度切批，避免 Node 测试在启动前被 E2BIG 拒绝。 */
+export function testCommandSteps(name, files) {
+  const base = ['node', '--test', '--test-concurrency=4'];
+  const limit = 7000;
+  const steps = [];
+  let batch = [];
+  let length = base.join(' ').length;
+  const flush = () => {
+    if (!batch.length) return;
+    steps.push({ name: steps.length ? `${name}:${steps.length + 1}` : name, cmd: [...base, ...batch] });
+    batch = [];
+    length = base.join(' ').length;
+  };
+  for (const file of files) {
+    const extra = (batch.length ? 1 : 0) + file.length;
+    if (batch.length && length + extra > limit) flush();
+    batch.push(file);
+    length += (batch.length > 1 ? 1 : 0) + file.length;
+  }
+  flush();
+  return steps;
+}
+
 /** 分类攒完后统一落步骤（顺序：直接测试 → src 映射 → 前端 → e2e → 文档 → 清单 → 空集兜底） */
 function emitGroupSteps(state, root, files, add) {
   let added = 0;
   const put = (name, cmd) => { added++; add(name, cmd); };
-  if (state.serverTests.length) put('tests:direct', ['node', '--test', '--test-concurrency=4', ...state.serverTests]);
+  for (const step of testCommandSteps('tests:direct', state.serverTests)) put(step.name, step.cmd);
   if (state.srcStems.length) {
     const mapped = [...new Set(state.srcStems.flatMap((f) => testsForSrcFile(root, f)))];
-    if (mapped.length) put('tests:src-mapped', ['node', '--test', '--test-concurrency=4', ...mapped]);
+    for (const step of testCommandSteps('tests:src-mapped', mapped)) put(step.name, step.cmd);
     put('typecheck:server', ['npm', 'run', '--silent', 'typecheck:server']);
   }
   if (state.frontend) {

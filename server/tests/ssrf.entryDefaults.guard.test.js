@@ -38,6 +38,7 @@ test('入口默认姿态：CLI 允许回环/私网，MCP 默认严格拒绝', ()
 test('MCP 显式放行只解锁回环/私网，云元数据仍无条件拒绝', () => {
   assert.deepEqual(probe('mcp', { SSRF_ALLOW_PRIVATE: '1' }), { loopback: false, private: false, metadata: true });
   assert.deepEqual(probe('mcp', { SSRF_ALLOW_CIDRS: '127.0.0.0/8' }), { loopback: false, private: true, metadata: true });
+  assert.deepEqual(probe('mcp', { SSRF_ALLOW_CIDRS: '169.254.169.254/32' }), { loopback: true, private: true, metadata: true });
 });
 
 test('CLI 可显式启用严格层；MCP 显式 SSRF_STRICT=0 保留用户覆盖权', () => {
