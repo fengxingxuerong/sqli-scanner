@@ -17,6 +17,8 @@ import { DEFAULT_CONFIG } from '../shared/constants';
 import type { ScanConfig, EngineType } from '../shared/types';
 import zh from '../i18n/zh.json';
 
+type OnChange = (patch: Partial<ScanConfig>) => void;
+
 vi.mock('../shared/apiClient', () => ({
   apiClient: { tampers: vi.fn().mockResolvedValue([]), get: vi.fn(), post: vi.fn() },
 }));
@@ -50,10 +52,10 @@ function PanelHarness({
 const makeConfig = (over: Partial<ScanConfig> = {}): ScanConfig => ({ ...DEFAULT_CONFIG, ...over }) as ScanConfig;
 
 describe('ScanConfigPanel：控件 → 配置键的接线', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {

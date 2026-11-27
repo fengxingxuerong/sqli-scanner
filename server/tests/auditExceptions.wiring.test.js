@@ -6,7 +6,7 @@
 // （见 scripts/ci-local.mjs 的 audit job 两条），确实会绿——但绿的原因是
 // **阈值只拦 high/critical**，不是问题不存在。
 //
-// 这份清单把 medium 级的例外与其理由写死在仓库里，并要求：
+// 这份清单把 medium 级的例外与其理由写死在仓库里；当前清单为空表示没有已接受例外。要求：
 //   · 例外条目必须能对应到真实的 audit 现状（版本范围仍命中），
 //     否则是"过期例外"——问题已修或版本已升，条目应删；
 //   · 一旦例外所依赖的前提变化（生产依赖也中危 / 修复不再需要大版本跨越），
@@ -26,31 +26,10 @@ const pkg = JSON.parse(readFileSync(join(REPO, 'package.json'), 'utf8'));
 
 // ── 已接受的例外清单（唯一真源；改这里，不要散落到别处） ────────────────────
 // 字段：包 / 当前声明版本 / 严重级 / 修法 / 理由 / 复核条件
-const ACCEPTED = [
-  {
-    pkg: 'vitest',
-    severity: 'moderate',
-    advisory: 'GHSA-82fw-gwwq-j7x9（@vitest/mocker 重定向 mock 的路径穿越/任意文件读）',
-    declared: '^3.2.7',
-    why:
-      '① 仅开发依赖，不进任何交付产物：生产依赖 `npm audit --omit=dev` 实测 **0 漏洞**，' +
-      '且桌面壳（SEA/sidecar）打包的是 dist 与 engine，不含 vitest。' +
-      '② 利用前提在本仓不成立：该缺陷要求测试代码里存在**攻击者可控的** mocker 重定向 mock。' +
-      '本仓 vitest 用例是自有的固定测试集，mock 目标由测试作者写死，不接受外部输入。' +
-      '③ 官方修复线为 vitest >=4.1.11，而 npm 给出的可达修复是 **4.x → 5.0.3 的破坏性大版本跨越**：' +
-      '会连带要求 vite / @vitest/coverage-v8 / @vitejs/plugin-react 一起升，' +
-      '而本仓前端测试 503 条、覆盖率门禁有数值阈值——这类变更必须单独做一轮' +
-      '「升级 + 全量回归 + 覆盖率基线复核」，不能夹带在一次常规优化里。',
-    revisitWhen:
-      '任一成立即须重新评估并移除本条目：' +
-      '(a) vitest 发布 >=4.1.11 且可在不跨大版本的前提下升到；' +
-      '(b) 前端测试需要用 mocker redirect 接收外部可控输入；' +
-      '(c) npm audit 的门槛被下调到 medium（即例外不再被阈值掩盖）。',
-  },
-];
+const ACCEPTED = [];
 
-test('例外-1) 已接受清单非空且每条都写明了理由与复核条件', () => {
-  assert.ok(ACCEPTED.length > 0, '例外清单为空 —— 若中危已全部修复，请连同本文件一起删');
+test('例外-1) 清单结构合法且每条都写明了理由与复核条件', () => {
+  assert.ok(Array.isArray(ACCEPTED), '例外清单必须是数组');
   for (const e of ACCEPTED) {
     for (const f of ['pkg', 'severity', 'advisory', 'declared']) {
       assert.ok(e[f], `例外条目 ${e.pkg || '(未命名)'} 缺少字段 ${f}`);

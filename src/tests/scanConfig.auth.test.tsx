@@ -5,6 +5,8 @@ import ScanConfigPanel from '../components/ScanConfigPanel';
 import { DEFAULT_CONFIG } from '../shared/constants';
 import type { ScanConfig, EngineType } from '../shared/types';
 
+type OnChange = (patch: Partial<ScanConfig>) => void;
+
 // WafTamperPanel 内部会调 apiClient.tampers()，mock 掉避免真实请求
 vi.mock('../shared/apiClient', () => ({
   apiClient: {
@@ -43,10 +45,10 @@ function makeConfig(over: Partial<ScanConfig> = {}): ScanConfig {
 }
 
 describe('ScanConfigPanel 网络与认证区', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
     render(
       <PanelHarness
         initial={makeConfig({ crawlDepth: 0, sessionDefault: false, auth: null, proxy: null })}

@@ -16,6 +16,8 @@ import { DEFAULT_CONFIG } from '../shared/constants';
 import type { ScanConfig, EngineType } from '../shared/types';
 import zh from '../i18n/zh.json';
 
+type OnChange = (patch: Partial<ScanConfig>) => void;
+
 vi.mock('../shared/apiClient', () => ({
   apiClient: { tampers: vi.fn().mockResolvedValue([]), get: vi.fn(), post: vi.fn() },
 }));
@@ -64,10 +66,10 @@ function selectTrigger(labelText: string): HTMLElement {
 }
 
 describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
@@ -222,10 +224,10 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
 // 分支覆盖收口（2026-09-28）：逐文件覆盖 pinpoint 出的「设过值/删除键/警告态」分支
 // ============================================================================
 describe('ScanConfigPanel 分段分支收口', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
@@ -311,10 +313,10 @@ describe('ScanConfigPanel 分段分支收口', () => {
 
 // ?? 回退分支：DEFAULT 合并后永远走左侧，需显式 undefined 才能覆盖右侧（缺省渲染语义）
 describe('ScanConfigPanel 分段回退分支（显式 undefined）', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderBare = (keys: string[], extra: Partial<ScanConfig> = {}) => {
@@ -366,10 +368,10 @@ describe('ScanConfigPanel 分段回退分支（显式 undefined）', () => {
 // [2026-09-29 UI-REACH] 能力缺失类 8 键接线补测（CSRF×4 / safeUrl+safeFreq / hpp / matchText）
 // ============================================================================
 describe('ScanConfigPanel 分段接线：CSRF 会话 / 保活 / HPP / 文本判定', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
@@ -426,10 +428,10 @@ describe('ScanConfigPanel 分段接线：CSRF 会话 / 保活 / HPP / 文本判�
 // ── [2026-10-01 UI-REACH §1.3] 高级注入面分段（7 键）─────────────────────────────
 // 此前这批键只有 SqlmapOptions（sqlmap 桥接模式）有控件，内置引擎面板无入口。
 describe('ScanConfigPanel 分段接线：高级注入面（noCast/hex/flushSession/unionFrom/unionCols/paramDel/dumpWhere）', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel2 = (over: Partial<ScanConfig> = {}) => {
@@ -481,10 +483,10 @@ describe('ScanConfigPanel 分段接线：高级注入面（noCast/hex/flushSessi
 // 且 patch 里 url/username/password 同现，外加关闭态不留空对象。
 // ============================================================================
 describe('ScanConfigPanel 分段接线：login 编排（自动登录 + 会话过期重登）', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
@@ -538,10 +540,10 @@ describe('ScanConfigPanel 分段接线：login 编排（自动登录 + 会话过
 // 而界面上看着"填过了"，续期其实从未启用（假暴露的界面版）。
 // ============================================================================
 describe('ScanConfigPanel 分段接线：bearerRefresh（Bearer 自动续期）', () => {
-  let onChange: ReturnType<typeof vi.fn>;
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    onChange = vi.fn();
+    onChange = vi.fn<OnChange>();
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {

@@ -3,6 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import SqlmapOptions from '../components/SqlmapOptions';
 import { DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
 
+type OnChange = (patch: Partial<typeof DEFAULT_SQLMAP_CONFIG>) => void;
+
 // Mock apiClient：组件 useEffect 会调用 apiClient.tampers()，需避免真实网络请求
 vi.mock('../shared/apiClient', () => ({
   apiClient: {
@@ -13,10 +15,10 @@ vi.mock('../shared/apiClient', () => ({
 }));
 
 describe('SqlmapOptions', () => {
-  let mockOnChange: ReturnType<typeof vi.fn>;
+  let mockOnChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    mockOnChange = vi.fn();
+    mockOnChange = vi.fn<OnChange>();
     vi.clearAllMocks();
   });
 
@@ -71,10 +73,10 @@ describe('SqlmapOptions', () => {
 });
 
 describe('SqlmapOptions 交互分支补充', () => {
-  let mockOnChange: ReturnType<typeof vi.fn>;
+  let mockOnChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    mockOnChange = vi.fn();
+    mockOnChange = vi.fn<OnChange>();
     vi.clearAllMocks();
   });
 
@@ -180,10 +182,10 @@ describe('SqlmapOptions 交互分支补充', () => {
 // 判定"没变"、onChange 根本不触发（场景在 UI 层不存在）→ 这里只测真会发生的数值语义。
 // ============================================================================
 describe('SqlmapOptions · 逐控件 patch 契约', () => {
-  let mockOnChange: ReturnType<typeof vi.fn>;
+  let mockOnChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
-    mockOnChange = vi.fn();
+    mockOnChange = vi.fn<OnChange>();
     vi.clearAllMocks();
   });
 
@@ -198,7 +200,7 @@ describe('SqlmapOptions · 逐控件 patch 契约', () => {
     return label!.querySelector('input[type="checkbox"]') as HTMLInputElement;
   };
   const type = (el: HTMLInputElement, value: string) => fireEvent.change(el, { target: { value } });
-  const lastPatch = () => mockOnChange.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+  const lastPatch = () => mockOnChange.mock.calls[mockOnChange.mock.calls.length - 1]?.[0] as Record<string, unknown>;
 
   it('retry：0 必须原样发出（后端 2026-10-03 起认 0=不重试，省略 flag 会回落默认 3 次）', () => {
     renderWith({ retry: 3 });

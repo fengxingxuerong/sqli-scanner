@@ -8,13 +8,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const CLI = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+const DNS_FIXTURE = new URL('./fixtures/dnsFail.mjs', import.meta.url).href;
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 
-function runCli(args, timeout = 15000) {
+function runCli(args, nodeArgs = [], timeout = 15000) {
   const env = { ...process.env };
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy']) env[key] = '';
   return new Promise((resolve, reject) => {
-    execFile(process.execPath, [CLI, ...args], { cwd: REPO, env, timeout }, (error, stdout, stderr) => {
+    execFile(process.execPath, [...nodeArgs, CLI, ...args], { cwd: REPO, env, timeout }, (error, stdout, stderr) => {
       if (error && typeof error.code !== 'number') return reject(error);
       resolve({ code: error?.code ?? 0, stdout, stderr });
     });
@@ -29,7 +30,7 @@ test('CLI DNS 失败：数秒内 exit 1，allow-inconclusive 不放行，也不�
     const result = await runCli([
       '-u', 'http://sqli-scanner-d329.invalid/items?id=1',
       '--timeout', '5000', '--allow-inconclusive', '--out', out,
-    ]);
+    ], ['--import', DNS_FIXTURE]);
     assert.equal(result.code, 1, result.stderr);
     assert.ok(Date.now() - started < 10000, 'DNS 失败不应拖到分钟级');
     assert.match(result.stderr, /DNS 解析失败/);

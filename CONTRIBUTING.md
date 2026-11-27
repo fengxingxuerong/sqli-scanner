@@ -105,4 +105,4 @@ docs/                设计文档与对标分析
 - [ ] **新文件先 `git add` 再跑门禁**（`refs:check` 抓「本机有、库里没有」）
 - [ ] 涉及检测/提取：`python e2e/run-with-sandbox.py e2e/recall-lab/recall.e2e.js` 18 场景全 PASS（直跑只有 16，MySQL 组 SKIP 不算绿）
 - [ ] 涉及 tamper/WAF：`npm run tamper-matrix` 与 `python e2e/waf-lab/compare-real.run.py`（真 MySQL 装置；`npm run waf-e2e` 指向的是 2026-09-18 已废弃的空壳靶场，别再用）。后者是**门禁**（0 通过 / 1 判据失败 / 2 连不上库），2026-09-25 起 CI 每次 push 也在 acceptance job 里直连该 job 自己的 mysqld 跑一遍，不必等周度矩阵
-- [ ] 更新 `README.md` 功能表与测试数字（如受影响）
+- [ ] 更新 `README.md` 功能表与测试数字；维护者证据、门禁或评测口径变化时同步 `MAINTAINERS.md`

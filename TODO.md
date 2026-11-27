@@ -5,6 +5,48 @@
 
 ---
 
+## 2026-11-26 批次 D332 · P-8 依赖大版本升级（Express / React / Vite）
+
+**起点**：外部评价 P-8 与 D328 保留的 major 升级项。按小步回归推进，不一次性盲升。
+
+**改动**：
+- 服务端 Express `4.22.3 → 5.3.0`；API/路由定向 133 条、服务端全量 4418 条均 0 fail。
+- 前端 React `18.3.1 → 19.3.1`、Vite `7.3.7 → 8.4.0`；配套升级
+  `@vitejs/plugin-react 6.3.0`、Vitest/Coverage `5.1.2`、React/Node 类型。
+- Vite 8 的 `manualChunks` 改为函数，JSON 导入加属性；Vitest 5 mock 类型显式标注回调签名。
+- Vitest 5 已修复 GHSA-82fw-gwwq-j7x9，删除已过期的 audit 例外登记。
+- TypeScript 声明基线收紧到 `^5.9.3`；7.0.2 暂不升级——`typescript-eslint` 最新稳定版仍要求 `<6.1.0`。
+
+**验证**：
+- 前端/测试/服务端类型检查、生产构建、complexity/arch/deadcode 通过。
+- React 19 + Vite 8 前端 583/583 通过；lint 0 error / 4 既存 warning。
+- DNS guard 改为确定性失败夹具，消除系统 DNS 解析速度对墙钟断言的影响。
+- 事实台账重采：前端 583 / 服务端 4418（4412 pass / 0 fail / 6 skip）；`gate:fast` 21/21 通过（1139.0s）。
+
+**边界**：MUI 9 官方 codemod 虽通过类型与 583 条测试，但导致 25 个既有组件突破复杂度基线，
+已完整回退源码与依赖，留作独立组件重构批次；TypeScript 7 等待 lint 工具链正式支持。本轮不提交、不推送。
+
+---
+
+## 2026-11-26 批次 D331 · README 用户版 / 维护者版拆分
+
+**起点**：外部评价 P-7。README 912 行 / 107 KB，安装指引与批次战报、验收事故、性能史混在一起。
+
+**改动**：
+- README 精简为 402 行 / 35483 字节，只保留下载、快速开始、扫描/报告、功能、CLI/API、环境变量、测试与安全边界。
+- 新增根目录 `MAINTAINERS.md`，承接架构、维护命令、能力证据、性能探针、WAF/红队/sqlmap 评测、验收事故与利用面实测。
+- 185 个 CLI 旗标全部留在用户版速查表；动态测试数仍只由 `docs/_facts.json` 维护。
+- CONTRIBUTING 清单增加维护者文档同步项。
+
+**验证**：
+- `readme:check`、旗标覆盖、`facts:check`、引用完整性、作废口径检查通过。
+- README 从 912 行 / 107175 字节降到 402 行 / 35483 字节；维护者内容未删除，只迁移。
+- `gate:fast` 17/17 通过（74.1s）；最终 readme/facts/index 定向复核通过。
+
+**边界**：TODO / CHANGELOG 的历史叙事未删；本轮只拆 README，不改代码能力与门禁判据。
+
+---
+
 ## 2026-11-26 批次 D330 · MCP 默认严格 SSRF，CLI 保持本机靶场能力
 
 **起点**：外部评价 P-3。文档笼统承诺「内网/回环默认拒绝」，但 CLI 默认放行，MCP 也继承同一宽松姿态。
