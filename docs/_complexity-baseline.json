@@ -902,15 +902,15 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/detect.js::<arrow@792>": {
-      "lines": 79,
-      "complexity": 28,
+    "server/src/engine/scan/detect.js::<arrow@883>": {
+      "lines": 57,
+      "complexity": 20,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/scan/detect.js::detectPhase": {
-      "lines": 442,
-      "complexity": 191,
+      "lines": 420,
+      "complexity": 183,
       "limitLines": 100,
       "limitComplexity": 15
     },

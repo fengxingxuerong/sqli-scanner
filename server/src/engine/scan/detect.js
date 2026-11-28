@@ -886,7 +886,7 @@ export async function detectPhase(run) {
               ...retryCtxBase,
               target,
               point,
-              dbms: point.dbms || dbms,
+              dbms: retryDbms(point, dbms, filterPlan),
               // [P1-FIX 2026-09-10] 与主流程 ctx 对齐：缺 dbmsVersion/scanId/session 会让重跑
               // 走与主轮不同的 payload 筛选与盲注缓存路径（过滤场景曾因此不命中）
               dbmsVersion: point.dbmsVersion || dbmsVersion || null,
@@ -904,36 +904,7 @@ export async function detectPhase(run) {
             const fastAll = sm.activeDetectors(retryConfig).filter((d) =>
               ['union', 'error', 'boolean'].includes(d.technique)
             );
-            // [A3-2026-09-25] 通道降级编排：画像若证明某通道在当前拦截形态下**无望**，
-            // 就不再为它发整包请求 —— 重跑阶段本来就要重发一遍，跳过即纯省请求，
-            // 且避免该通道在无效形态下白跑一遍再判 miss。
-            // 判据极保守（详见 channelPolicy.planChannels）：
-            //   ① 无画像 → 不决策；② 必需记号**整组**被拦 且 当前 tamper 链不消除其中
-            //   任一记号 才降级；③ 未知技术一律保留。
-            // 安全网：若降级后**一个通道都不剩**，回退全集 —— 编排不得把重跑降成空跑。
-            let fast = fastAll;
-            const channelDegrade = target.config?.wafEvasion?.channelDegrade !== false;
-            if (channelDegrade && blockedTokens.length && fastAll.length) {
-              const plan = planChannels({
-                techniques: fastAll.map((d) => d.technique),
-                blocked: blockedTokens,
-                covered: coveredTokens(plugins),
-              });
-              if (plan.skipped.length && plan.run.length) {
-                const skipSet = new Set(plan.skipped.map((x) => x.technique));
-                fast = fastAll.filter((d) => !skipSet.has(d.technique));
-                logger.info(
-                  `[channel-degrade] 画像被拦 [${blockedTokens.join(',')}] → 跳过通道 [${plan.skipped
-                    .map((x) => `${x.technique}(${x.deadTokens.join('|')})`)
-                    .join(', ')}]，重跑仅执行 [${plan.run.join(', ')}]`
-                );
-                eventBus.emit(scanId, 'waf_channel_degrade', {
-                  blocked: blockedTokens,
-                  skipped: plan.skipped.map((x) => ({ technique: x.technique, deadTokens: x.deadTokens })),
-                  run: plan.run,
-                });
-              }
-            }
+            const fast = selectRetryTechniques({ fastAll, plugins, blockedTokens, target, scanId });
             // [P0-FIX 2026-09-10 实战实测] 重跑前重探闭合前缀（boundary）。
             // 根因：主轮的 boundary 探测 payload **不带 tamper**，在 CRS 下被 942460 拦光 →
             // probeBoundary 回退空串 → 重跑时探针变成无闭合形态（`alice AND 1=1#` 落进字符串字面量
@@ -1001,6 +972,37 @@ export async function detectPhase(run) {
     oobUnavailable,
     wafAgg,
   };
+}
+
+/** @param {any} point @param {string|null} detectedDbms @param {any} filterPlan @returns {string|null} */
+function retryDbms(point, detectedDbms, filterPlan) {
+  if (point.dbms || detectedDbms) return point.dbms || detectedDbms || null;
+  // # 注释只有实测通过双写真假差分后才作为重跑语法提示，不改报告的 DBMS 结论。
+  return filterPlan?.triggered ? filterPlan.evidence?.dbmsHint || null : null;
+}
+
+/** @param {{fastAll:any[],plugins:string[],blockedTokens:string[],target:any,scanId:string}} options @returns {any[]} */
+function selectRetryTechniques({ fastAll, plugins, blockedTokens, target, scanId }) {
+  // 无画像不决策；降级后空集必须回退全集，未知技术由 planChannels 保留。
+  if (target.config?.wafEvasion?.channelDegrade === false || !blockedTokens.length || !fastAll.length) return fastAll;
+  const plan = planChannels({
+    techniques: fastAll.map((d) => d.technique),
+    blocked: blockedTokens,
+    covered: coveredTokens(plugins),
+  });
+  if (!plan.skipped.length || !plan.run.length) return fastAll;
+  const skipSet = new Set(plan.skipped.map((x) => x.technique));
+  logger.info(
+    `[channel-degrade] 画像被拦 [${blockedTokens.join(',')}] → 跳过通道 [${plan.skipped
+      .map((x) => `${x.technique}(${x.deadTokens.join('|')})`)
+      .join(', ')}]，重跑仅执行 [${plan.run.join(', ')}]`
+  );
+  eventBus.emit(scanId, 'waf_channel_degrade', {
+    blocked: blockedTokens,
+    skipped: plan.skipped.map((x) => ({ technique: x.technique, deadTokens: x.deadTokens })),
+    run: plan.run,
+  });
+  return fastAll.filter((d) => !skipSet.has(d.technique));
 }
 
 /**

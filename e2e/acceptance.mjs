@@ -350,7 +350,8 @@ const SUITES = [
     // 「FAIL　tests=null pass=null fail=null」，一眼看不出是没测到而不是测挂了。
     // 同一坑已在此前的 scripts/facts-sync.mjs 修过一次（还咬过 3d63b7 那轮回流解析），
     // 三处共同的前置修复应是给 run() 统一加 reporter/stdout 口径。
-    run: () => run('node', ['--test', '--test-reporter=tap', '--test-concurrency=1'], {}, 1200000, resolve(ROOT, 'server')),
+    // 单线程全量在 Windows + 并行负载下会撞 20 分钟上限；与 facts/全量测试统一为 3 并发。
+    run: () => run('node', ['--test', '--test-reporter=tap', '--test-concurrency=3'], {}, 1200000, resolve(ROOT, 'server')),
     // 事实：通过数、失败数与跳过数
     assert: (out) => {
       const tests = num(/# tests (\d+)/, out);
@@ -380,17 +381,21 @@ const SUITES = [
   },
   {
     id: 'pentest-lab',
-    title: '独立刁钻靶场（11 场景）',
+    title: '独立刁钻靶场（12 漏洞场景 + 静默过滤对照）',
     needs: ['mysql'],
     run: () => run('node', ['e2e/pentest-lab/verify.mjs'], { ...envDb, PENTEST_LAB_PORT: String(PORT_BASE) }),
     assert: (out) => {
       const vuln = num(/漏洞场景检出 (\d+)\/(\d+)/, out, 1);
       const total = num(/漏洞场景检出 (\d+)\/(\d+)/, out, 2);
       const fp = num(/安全场景误报 (\d+)/, out);
+      const ab = /静默过滤 A\/B：off=(\d+) off-adaptive=(\d+) on-boolean=(\d+) on-adaptive=(\d+) probe=(\d+)/.exec(out);
+      const abOk = !!ab && ab.slice(1).map(Number).every((n, i) => n === [0, 0, 1, 1, 1][i]);
       return {
-        facts: { 漏洞场景: `${vuln}/${total}`, 安全误报: fp },
-        pass: vuln != null && vuln === total && fp === 0,
-        reason: fp !== 0 ? `安全场景误报 ${fp} 次` : vuln !== total ? `漏检 ${total - vuln} 个场景` : null,
+        facts: { 漏洞场景: `${vuln}/${total}`, 安全误报: fp, 静默过滤A_B: abOk ? 'PASS' : 'FAIL' },
+        pass: vuln != null && vuln === total && fp === 0 && abOk,
+        reason: fp !== 0 ? `安全场景误报 ${fp} 次`
+          : !abOk ? '静默过滤 A/B 未满足 off=0 / on-boolean=1 / adaptive=1 / probe=1'
+            : vuln !== total ? `漏检 ${total - vuln} 个场景` : null,
       };
     },
   },
@@ -1122,7 +1127,14 @@ const SUITES = [
     title: 'AI 报告网关端到端（opt-in：本地网关 × 真报告 → 元数据头+脱敏+审阅+落盘全链路）',
     needs: [],
     optional: true, // 需本地 LLM 网关 + 对话模型（非本仓依赖）→ 未就绪 SKIP 并写明原因
-    run: () => run('node', ['e2e/ai-gateway-lab/run.mjs']),
+    // 0.5B reviewer 在整轮负载后会偶发空响应/超时；保留首次现场并仅整体重试一次，
+    // 两次仍执行同一严格断言，不放宽审阅、脱敏或实调判据。
+    run: async () => {
+      const first = await run('node', ['e2e/ai-gateway-lab/run.mjs']);
+      if (first.code === 0 || /\[SKIP\] AI 网关不可用/.test(first.out)) return first;
+      const second = await run('node', ['e2e/ai-gateway-lab/run.mjs']);
+      return { ...second, out: `${second.out}\n[AI gateway retry] 首次失败现场：\n${first.out}` };
+    },
     assert: (out) => {
       if (/\[SKIP\] AI 网关不可用/.test(out)) {
         return { facts: { AI网关: '跳过（网关/模型未就绪）' }, pass: false, skipped: true, reason: '本地 LLM 网关或对话模型未就绪（AI_GATEWAY_URL/AI_GATEWAY_MODEL 可注入）' };

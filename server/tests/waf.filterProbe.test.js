@@ -34,14 +34,57 @@ test('静默过滤探针：原始探针 5xx + 双写真假探针稳定显著不�
   assert.ok(out.similarity < 0.85);
 });
 
+test('静默过滤探针：普通闭合探测为空时自行验证并保存引号边界', async () => {
+  const unknownPoint = { ...point, id: 'silent', boundary: '' };
+  const values = [];
+  const httpClient = {
+    async request(opts) {
+      const value = new URL(opts.url).searchParams.get('k') || '';
+      values.push(value);
+      return makeClient().request(opts);
+    },
+  };
+  const out = await probeSilentKeywordFilter({ httpClient, target, point: unknownPoint, config: {} });
+  assert.equal(out.boundary, "'");
+  assert.equal(unknownPoint.boundary, "'");
+  assert.ok(values.some((value) => value.startsWith('Keyboard AND 1=1')));
+  assert.ok(values.some((value) => value.startsWith("Keyboard' AND 1=1")));
+  assert.ok(values.some((value) => value.includes('ANANDD 1=1#')));
+});
+
+test('静默过滤探针：未知方言下通用注释被删时，验证 # 形态并返回方言提示', async () => {
+  const unknownPoint = { ...point, id: 'silent', boundary: '', dbms: null };
+  const values = [];
+  const httpClient = {
+    async request(opts) {
+      const value = new URL(opts.url).searchParams.get('k') || '';
+      values.push(value);
+      return makeClient().request(opts);
+    },
+  };
+  const out = await probeSilentKeywordFilter({ httpClient, target, point: unknownPoint, config: {} });
+  assert.equal(out.boundary, "'");
+  assert.equal(out.dbmsHint, 'MySQL');
+  assert.ok(values.some((value) => value.includes('ANANDD 1=1-- ')));
+  assert.ok(values.some((value) => value.includes('ANANDD 1=1#')));
+});
+
 test('原始探针不是 5xx → 不触发静默过滤重跑', async () => {
   const out = await probeSilentKeywordFilter({ httpClient: makeClient({ rawStatus: 200 }), target, point, config: {} });
   assert.equal(out, null);
 });
 
 test('双写真假响应同形 → 不触发静默过滤重跑', async () => {
-  const out = await probeSilentKeywordFilter({ httpClient: makeClient({ sameBody: true }), target, point, config: {} });
+  let calls = 0;
+  const httpClient = {
+    async request(opts) {
+      calls += 1;
+      return makeClient({ sameBody: true }).request(opts);
+    },
+  };
+  const out = await probeSilentKeywordFilter({ httpClient, target, point, config: {} });
   assert.equal(out, null);
+  assert.equal(calls, 3);
 });
 
 test('planFilterAdaptive：无 error-only 命中时用探针补证据并只重跑该点', async () => {

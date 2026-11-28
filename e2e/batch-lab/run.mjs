@@ -397,7 +397,17 @@ const rateStats = (arr) => {
     '--level', '2', '--risk', '1', '--technique', 'boolean,error',
     '--rate', String(RATE), '--timeout', '60000',
   ]);
-  check(r.code === 0 || r.code === 2, `C3: 应正常退出（0 或 2），实得 ${r.code}`);
+  const c3Files = fs.existsSync(o) ? fs.readdirSync(o).filter((f) => f.endsWith('.json')) : [];
+  const c3Reports = c3Files.map((f) => JSON.parse(fs.readFileSync(path.join(o, f), 'utf8')));
+  const hasEmptyControl = c3Reports.some((report) => (report.points || []).length === 0 && report.summary?.verdict === 'inconclusive');
+  const hasRealHit = c3Reports.some((report) => (report.vulns || []).length > 0);
+  const reportsComplete = c3Reports.length > 0 && c3Reports.every((report) => report.finishedAt && !report.summary?.executionError);
+  // [D329] 批量模式里任一目标结论不可信即 exit 1；C3 的两个 /empty 是有意构造的 0 点对照，
+  // 因此只有「1 + 对照不可信 + 真目标检出 + 报告完整」才是预期，不能把执行失败也放行。
+  check(
+    r.code === 1 && hasEmptyControl && hasRealHit && reportsComplete,
+    `C3: D329 下空点对照必须 exit 1，且真目标检出、报告完整；实得 code=${r.code} empty=${hasEmptyControl} hit=${hasRealHit} complete=${reportsComplete}`,
+  );
   const numHits = target.hits.filter((h) => h.p === '/num');
   const st = rateStats(numHits);
   // 均分方案的硬上界是 RATE/CONC = 2 req/s ⇒ 峰值窗口取 3 即可证伪（>2），

@@ -71,33 +71,26 @@ function renderBlock(entries) {
 }
 
 /**
- * 把索引块替换进全文（只动两个标记之间）。
- * @param {string[]} lines CHANGELOG 全文
- * @param {string[]} block 新索引块
- * @returns {string[]} 替换后的全文
- */
-function spliceBlock(lines, block) {
-  const s = lines.indexOf(START);
-  const e = lines.indexOf(END);
-  if (s < 0 || e < 0 || e < s) throw new Error(`找不到索引标记（${START} / ${END}）`);
-  return [...lines.slice(0, s), ...block, ...lines.slice(e + 1)];
-}
-
-/**
  * 计算索引重写后的全文（纯函数，不碰磁盘）。
  * @param {string} text CHANGELOG 全文
  * @returns {{next:string, count:number}} 新全文与批次条数
  */
 function buildIndex(text) {
-  // [D220] CRLF 容忍：core.autocrlf=true 的 checkout 每次 `git touch` 都会把
-  // CHANGELOG.md 变回 CRLF，按 `'\n'` 切行后标记行带着 `\r`，indexOf 永远失配
-  // （实测：commit 后 working tree 必 CRLF ⇒ gate 的 --check 必红）。切行改按
-  // /\r?\n/，写回时按原文件的换行风格 join，正文一个字节不动。
-  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  // [D220] 切行容忍 CRLF；替换时只动索引块，正文保持原始字节。
+  // 旧实现按全文是否含 CRLF 选择 join 的 EOL，会把 LF 索引 + CRLF 正文整体改成 CRLF。
   const lines = text.split(/\r?\n/);
   const entries = parseEntries(lines);
   const block = renderBlock(entries);
-  return { next: spliceBlock(lines, block).join(eol), count: entries.length };
+  const start = text.indexOf(START);
+  const end = text.indexOf(END);
+  if (start < 0 || end < 0 || end < start) throw new Error(`找不到索引标记（${START} / ${END}）`);
+  const blockStart = text.lastIndexOf('\n', start) + 1;
+  const startLineEnd = text.indexOf('\n', start);
+  const endLineEnd = text.indexOf('\n', end);
+  const eol = startLineEnd >= 0 && text.slice(start, startLineEnd).endsWith('\r') ? '\r\n' : '\n';
+  const blockText = block.join(eol) + (endLineEnd >= 0 ? eol : '');
+  const next = text.slice(0, blockStart) + blockText + text.slice(endLineEnd >= 0 ? endLineEnd + 1 : text.length);
+  return { next, count: entries.length };
 }
 
 /**
@@ -175,6 +168,23 @@ function selftest() {
       ok(run(file, { write: true, quiet: true }) === 0, '空段 write 应成功');
       ok(run(file, { quiet: true }) === 0, '空段应一致（发版是正常路径，不该红）');
       ok(fs.readFileSync(file, 'utf8').includes('当前没有未发布批次'), '应写入占位说明');
+    });
+    t('⑥ 混合换行：只替换索引块，正文字节不变', () => {
+      const body = '### 2026-11-01 批次 D4 · 丁\r\n正文\r\n';
+      fs.writeFileSync(file, `## [Unreleased]\r\n\r\n${START}\n${END}\n\n${body}`);
+      run(file, { write: true, quiet: true });
+      const after = fs.readFileSync(file, 'utf8');
+      ok(after.includes(body), 'CRLF 正文被改写');
+      ok(after.includes(`${START}\n`), '原 LF 索引块被改成 CRLF');
+      ok(run(file, { quiet: true }) === 0, '写后应一致');
+    });
+    t('⑦ CRLF 索引块保持 CRLF，不夹入 LF', () => {
+      fs.writeFileSync(file, `## [Unreleased]\r\n${START}\r\n${END}\r\n### 2026-11-01 批次 D5 · 戊\r\n`);
+      run(file, { write: true, quiet: true });
+      const after = fs.readFileSync(file, 'utf8');
+      ok(!after.includes(`${START}\n`), '索引块被改成 LF');
+      ok(after.includes('### 2026-11-01 批次 D5 · 戊\r\n'), 'CRLF 正文被改写');
+      ok(run(file, { quiet: true }) === 0, '写后应一致');
     });
   } finally {
     try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* 夹具在 tmpdir */ }
