@@ -978,7 +978,7 @@ jobs:
           MYSQL_USER: root
           MYSQL_PASSWORD: root
           MYSQL_DATABASE: sqli_lab
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: acceptance-report
@@ -1100,7 +1100,7 @@ jobs:
           MODSEC_ANOMALY_INBOUND: "5"
       - name: 上传对拍报告
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: modsec-live-results
           path: e2e/waf-real/results/modsec-docker-*.md
@@ -1224,7 +1224,7 @@ jobs:
       # 测量产物必须能取回，否则这一步等于白跑。
       - name: 上传矩阵与 A/B 产物
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: tamper-waf-artifacts
           path: |
@@ -1345,7 +1345,7 @@ jobs:
         id: sidecar_diag_upload
         if: always()
         continue-on-error: true
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sidecar-build-diag
           path: sidecar-build-diag.txt
@@ -1416,7 +1416,7 @@ jobs:
         name: 组装免安装便携包（含 manifest.json 的逐文件 sha256）
       - run: npm run dist:portable:smoke
         name: 便携包干净解压冒烟（壳拉起 sidecar · 版本一致 · authEnabled=true）
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         name: 上传安装包与便携包
         with:
           name: desktop-package
@@ -1672,7 +1672,7 @@ jobs:
         timeout-minutes: 8
       - name: 上传 run-all 日志（失败时的唯一取证）
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-self-contained-runall-log
           path: run-all.log
