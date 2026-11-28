@@ -9,11 +9,25 @@
 // 断言 onChange 收到的 patch 键名与值形态；文案从 zh.json 取。
 // ============================================================================
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ScanConfigPanel from '../components/ScanConfigPanel';
+import AdvancedInjectionSection from '../components/scanConfig/AdvancedInjectionSection';
+import CrawlerSection from '../components/scanConfig/CrawlerSection';
+import EnumerationSection from '../components/scanConfig/EnumerationSection';
+import InjectionScopeSection from '../components/scanConfig/InjectionScopeSection';
+import NetworkAuthSection from '../components/scanConfig/NetworkAuthSection';
+import NoSqlSection from '../components/scanConfig/NoSqlSection';
+import OobSection from '../components/scanConfig/OobSection';
+import PayloadTuningSection from '../components/scanConfig/PayloadTuningSection';
+import RequestControlSection from '../components/scanConfig/RequestControlSection';
+import SafetyGuardSection from '../components/scanConfig/SafetyGuardSection';
+import ScopeSecuritySection from '../components/scanConfig/ScopeSecuritySection';
+import SecondOrderSection from '../components/scanConfig/SecondOrderSection';
+import SessionSection from '../components/scanConfig/SessionSection';
+import WafEvasionSection from '../components/scanConfig/WafEvasionSection';
 import { DEFAULT_CONFIG } from '../shared/constants';
-import type { ScanConfig, EngineType } from '../shared/types';
+import type { ScanConfig } from '../shared/types';
 import zh from '../i18n/zh.json';
 
 type OnChange = (patch: Partial<ScanConfig>) => void;
@@ -25,26 +39,31 @@ vi.mock('../shared/apiClient', () => ({
 // 键用 keyof 钉住（不存在的键编译期报错），返回值收窄成 string（该命名空间混有数组型文案）。
 const L = (k: keyof typeof zh.scanConfig) => zh.scanConfig[k] as string;
 
+type SectionComponent = ComponentType<{ config: ScanConfig; onChange: OnChange }>;
+
 function PanelHarness({
   initial,
-  mode = 'builtin',
+  Section,
   onChangeSpy,
 }: {
   initial: ScanConfig;
-  mode?: EngineType;
-  onChangeSpy: (patch: Partial<ScanConfig>) => void;
+  Section: SectionComponent;
+  onChangeSpy: OnChange;
 }) {
   const [config, setConfig] = useState<ScanConfig>(initial);
   return (
-    <ScanConfigPanel
+    <Section
       config={config}
-      mode={mode}
       onChange={(patch) => {
         onChangeSpy(patch);
         setConfig((c) => ({ ...c, ...patch }));
       }}
     />
   );
+}
+
+function FullPanel(props: { config: ScanConfig; onChange: OnChange }) {
+  return <ScanConfigPanel mode="builtin" {...props} />;
 }
 
 const makeConfig = (over: Partial<ScanConfig> = {}): ScanConfig => ({ ...DEFAULT_CONFIG, ...over }) as ScanConfig;
@@ -65,29 +84,26 @@ function selectTrigger(labelText: string): HTMLElement {
   return trigger;
 }
 
-describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', () => {
+describe('ScanConfigPanel 分段接线：OOB / 二阶', () => {
   let onChange: ReturnType<typeof vi.fn<OnChange>>;
 
   beforeEach(() => {
     onChange = vi.fn<OnChange>();
   });
 
-  const renderPanel = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    // 展开「高级设置」折叠面板：Collapse 收起时内容被 CSS 隐藏，
-    // getByRole 查不到（getByLabelText 不受影响）——Select 触发器的角色查询必须先展开。
-    fireEvent.click(screen.getByText(L('advanced')));
+  const renderPanel = (over: Partial<ScanConfig>, Section: SectionComponent) => {
+    render(<PanelHarness initial={makeConfig(over)} Section={Section} onChangeSpy={onChange} />);
   };
 
   // ── OOB 分段 ──────────────────────────────────────────────────────────────
   it('① OOB 总开关开 → patch 是嵌套对象 { oob: { enabled: true } }', () => {
-    renderPanel();
+    renderPanel({}, OobSection);
     fireEvent.click(screen.getByLabelText(L('oobEnable')));
     expect(onChange).toHaveBeenCalledWith({ oob: { enabled: true } });
   });
 
   it('② 回调地址写入 callbackBase；清空 → 键被删除（关闭态不留空串）', () => {
-    renderPanel({ oob: { enabled: true } });
+    renderPanel({ oob: { enabled: true } }, OobSection);
     const input = screen.getByLabelText(L('oobCallbackBase')) as HTMLInputElement;
     fireEvent.change(input, { target: { value: ' 127.0.0.1:8899 ' } });
     expect(onChange).toHaveBeenCalledWith({ oob: { enabled: true, callbackBase: '127.0.0.1:8899' } });
@@ -97,7 +113,7 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('③ dnsOob 打开后域名输入才出现；填入写 dnsDomain（DNS 通道的域名单独可配）', () => {
-    renderPanel({ oob: { enabled: true } });
+    renderPanel({ oob: { enabled: true } }, OobSection);
     expect(screen.queryByLabelText(L('oobDnsDomain'))).toBeNull();
     fireEvent.click(screen.getByLabelText(L('oobDnsEnable')));
     expect(onChange).toHaveBeenCalledWith({ oob: { enabled: true, dnsOob: true } });
@@ -108,13 +124,13 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
 
   // ── 二阶注入分段 ──────────────────────────────────────────────────────────
   it('④ 二阶总开关 → { secondOrder: { enabled: true } }', () => {
-    renderPanel();
+    renderPanel({}, SecondOrderSection);
     fireEvent.click(screen.getByLabelText(L('secondOrderEnable')));
     expect(onChange).toHaveBeenCalledWith({ secondOrder: { enabled: true } });
   });
 
   it('⑤ 触发页 textarea 多行 → string[]；清空 → 键删除（不发空数组让后端去猜）', () => {
-    renderPanel({ secondOrder: { enabled: true } });
+    renderPanel({ secondOrder: { enabled: true } }, SecondOrderSection);
     const ta = screen.getByLabelText(L('secondOrderTriggerUrls')) as HTMLTextAreaElement;
     fireEvent.change(ta, { target: { value: 'https://a.example.com/p\nhttps://b.example.com/x' } });
     expect(onChange).toHaveBeenCalledWith({
@@ -126,13 +142,13 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('⑥ allowWrites（写确认位）与 oobTrigger 开 → 各自进 patch', () => {
-    renderPanel({ secondOrder: { enabled: true } });
+    renderPanel({ secondOrder: { enabled: true } }, SecondOrderSection);
     fireEvent.click(screen.getByLabelText(L('secondOrderAllowWrites')));
     expect(onChange).toHaveBeenCalledWith({ secondOrder: { enabled: true, allowWrites: true } });
   });
 
   it('⑦ negativeControl 默认开（阴性对照），可显式关掉', () => {
-    renderPanel({ secondOrder: { enabled: true } });
+    renderPanel({ secondOrder: { enabled: true } }, SecondOrderSection);
     const sw = screen.getByLabelText(L('secondOrderNegativeControl')) as HTMLInputElement;
     expect(sw.checked).toBe(true);
     fireEvent.click(sw);
@@ -140,7 +156,7 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('⑧ secondUrl（读写分离读取页）写入；清空 → 键删除', () => {
-    renderPanel({ secondOrder: { enabled: true } });
+    renderPanel({ secondOrder: { enabled: true } }, SecondOrderSection);
     const input = screen.getByLabelText(L('secondOrderSecondUrl')) as HTMLInputElement;
     fireEvent.change(input, { target: { value: ' https://read.example.com/profile ' } });
     expect(onChange).toHaveBeenCalledWith({
@@ -152,23 +168,35 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('⑨ secondMethod 下拉选 POST → patch.secondOrder.secondMethod = "POST"', async () => {
-    renderPanel({ secondOrder: { enabled: true } });
+    renderPanel({ secondOrder: { enabled: true } }, SecondOrderSection);
     // MUI v5 的 Select 触发器 role=combobox；可访问名含「标签 + 选中值」→ 正则匹配标签前缀。
-    // 另：面板内容在 Collapse 里，须先展开（renderPanel 内已点「高级设置」）角色查询才可见。
     fireEvent.mouseDown(selectTrigger(L('secondOrderSecondMethod')));
     fireEvent.click(await screen.findByRole('option', { name: 'POST' }));
     expect(onChange).toHaveBeenCalledWith({ secondOrder: { enabled: true, secondMethod: 'POST' } });
   });
 
+});
+
+describe('ScanConfigPanel 分段接线：NoSQL / 枚举拖库', () => {
+  let onChange: ReturnType<typeof vi.fn<OnChange>>;
+
+  beforeEach(() => {
+    onChange = vi.fn<OnChange>();
+  });
+
+  const renderPanel = (over: Partial<ScanConfig>, Section: SectionComponent) => {
+    render(<PanelHarness initial={makeConfig(over)} Section={Section} onChangeSpy={onChange} />);
+  };
+
   // ── NoSQL 分段 ────────────────────────────────────────────────────────────
   it('⑩ NoSQL 总开关 → { noSql: { enabled: true } }', () => {
-    renderPanel();
+    renderPanel({}, NoSqlSection);
     fireEvent.click(screen.getByLabelText(L('noSqlEnable')));
     expect(onChange).toHaveBeenCalledWith({ noSql: { enabled: true } });
   });
 
   it('⑪ kinds 缺省 = 三类全选（与后端 ScanManager 的兜底同义）；取消一类 → 显式数组', () => {
-    renderPanel({ noSql: { enabled: true } });
+    renderPanel({ noSql: { enabled: true } }, NoSqlSection);
     const kinds = zh.scanConfig.noSqlKind as Record<string, string>;
     for (const k of ['nosql', 'graphql', 'ssti']) {
       expect((screen.getByLabelText(kinds[k]) as HTMLInputElement).checked).toBe(true);
@@ -179,7 +207,7 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
 
   // ── 枚举 / 拖库分段 ───────────────────────────────────────────────────────
   it('⑫ 选择 dbs 动作 → { extractScope: { mode: "dbs" } }（整键从空到有）', async () => {
-    renderPanel();
+    renderPanel({}, EnumerationSection);
     fireEvent.mouseDown(selectTrigger(L('extractScopeLabel')));
     fireEvent.click(await screen.findByRole('option', { name: zh.scanConfig.extractScopes.dbs }));
     expect(onChange).toHaveBeenCalledWith({ extractScope: { mode: 'dbs' } });
@@ -188,7 +216,7 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   it('⑬ tables 模式下：dbs 输入可用且写数组，keyword 输入禁用（needs 之外置灰 = 不可填）', () => {
     // 用 tables 动作（needs=['dbs']）验证「需要的输入可用、不需要的禁用」；
     // dbs 动作本身 needs=[]（自动枚举），所有输入都应禁用。
-    renderPanel({ extractScope: { mode: 'tables' } });
+    renderPanel({ extractScope: { mode: 'tables' } }, EnumerationSection);
     const dbs = screen.getByLabelText(L('extractScopeDbs')) as HTMLInputElement;
     const keyword = screen.getByLabelText(L('extractScopeKeyword')) as HTMLInputElement;
     expect(dbs.disabled).toBe(false);
@@ -198,14 +226,14 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('⑬b dbs 动作 needs=[] → 所有输入置灰（自动枚举不需要任何子输入）', () => {
-    renderPanel({ extractScope: { mode: 'dbs' } });
+    renderPanel({ extractScope: { mode: 'dbs' } }, EnumerationSection);
     for (const key of ['extractScopeDbs', 'extractScopeKeyword'] as const) {
       expect((screen.getByLabelText(L(key)) as HTMLInputElement).disabled).toBe(true);
     }
   });
 
   it('⑭ excludeSysdbs 默认开（!== false 语义），可显式关掉', () => {
-    renderPanel({ extractScope: { mode: 'dbs' } });
+    renderPanel({ extractScope: { mode: 'dbs' } }, EnumerationSection);
     const sw = screen.getByLabelText(L('extractScopeExcludeSys')) as HTMLInputElement;
     expect(sw.checked).toBe(true);
     fireEvent.click(sw);
@@ -213,7 +241,7 @@ describe('ScanConfigPanel 分段接线：OOB / 二阶 / NoSQL / 枚举拖库', (
   });
 
   it('⑮ 改选「不启用」→ 整键 undefined（关闭态在请求体里干脆没这个键）', async () => {
-    renderPanel({ extractScope: { mode: 'dbs', dbs: ['db1'] } });
+    renderPanel({ extractScope: { mode: 'dbs', dbs: ['db1'] } }, EnumerationSection);
     fireEvent.mouseDown(selectTrigger(L('extractScopeLabel')));
     fireEvent.click(await screen.findByRole('option', { name: L('extractScopeNone') }));
     expect(onChange).toHaveBeenCalledWith({ extractScope: undefined });
@@ -230,13 +258,12 @@ describe('ScanConfigPanel 分段分支收口', () => {
     onChange = vi.fn<OnChange>();
   });
 
-  const renderPanel = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+  const renderPanel = (over: Partial<ScanConfig>, Section: SectionComponent) => {
+    render(<PanelHarness initial={makeConfig(over)} Section={Section} onChangeSpy={onChange} />);
   };
 
   it('① 注入点范围：testPath / testHeaders 开关（默认 undefined → false）', () => {
-    renderPanel();
+    renderPanel({}, InjectionScopeSection);
     fireEvent.click(screen.getByLabelText(L('testPathLabel')));
     expect(onChange).toHaveBeenCalledWith({ testPath: true });
     fireEvent.click(screen.getByLabelText(L('testHeadersLabel')));
@@ -244,7 +271,7 @@ describe('ScanConfigPanel 分段分支收口', () => {
   });
 
   it('② 爬虫：crawlDepth=0 时 crawlForms 置灰；点击开启 → crawlDepth=2 且滑杆出现、crawlForms 解锁（默认配置 crawlDepth=1 开启）', () => {
-    renderPanel({ crawlDepth: 0 });
+    renderPanel({ crawlDepth: 0 }, CrawlerSection);
     expect((screen.getByLabelText(L('crawlFormsLabel')) as HTMLInputElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText(L('enableCrawler')));
     expect(onChange).toHaveBeenCalledWith({ crawlDepth: 2 });
@@ -253,7 +280,7 @@ describe('ScanConfigPanel 分段分支收口', () => {
   });
 
   it('③ maxReq 输入：正数写 maxReq，0/非法归 0（安全阀语义）', () => {
-    renderPanel();
+    renderPanel({}, RequestControlSection);
     const input = screen.getByLabelText(L('maxReqLabel')) as HTMLInputElement;
     fireEvent.change(input, { target: { value: '30' } });
     expect(onChange).toHaveBeenCalledWith({ maxReq: 30 });
@@ -263,7 +290,7 @@ describe('ScanConfigPanel 分段分支收口', () => {
   });
 
   it('④ prefix / suffix 闭合控制：写入走 handleText（空串删键语义）', () => {
-    renderPanel({ prefix: undefined, suffix: undefined });
+    renderPanel({ prefix: undefined, suffix: undefined }, RequestControlSection);
     fireEvent.change(screen.getByLabelText(L('prefixLabel')), { target: { value: "')" } });
     expect(onChange).toHaveBeenCalledWith({ prefix: "')" });
     fireEvent.change(screen.getByLabelText(L('suffixLabel')), { target: { value: '#' } });
@@ -271,24 +298,24 @@ describe('ScanConfigPanel 分段分支收口', () => {
   });
 
   it('⑤ 网络认证：auth 删到只剩一个子键时保留该键；全部删空 → auth null', () => {
-    renderPanel({ auth: { basic: { username: 'u', password: 'p' }, cookie: 'sid=1' } });
+    renderPanel({ auth: { basic: { username: 'u', password: 'p' }, cookie: 'sid=1' } }, NetworkAuthSection);
     const basic = screen.getByLabelText(L('basicAuthLabel')) as HTMLInputElement;
     fireEvent.change(basic, { target: { value: '' } });
     expect(onChange).toHaveBeenCalledWith({ auth: { cookie: 'sid=1' } });
   });
 
   it('⑥ 安全护栏：confirmDestructive=true 时高危警示可见（危险态必须显性）', () => {
-    renderPanel({ confirmDestructive: true });
+    renderPanel({ confirmDestructive: true }, SafetyGuardSection);
     expect(screen.getByText(L('confirmDestructiveWarning'))).toBeInTheDocument();
   });
 
   it('⑦ 传输安全：insecureTls=true 时警示可见', () => {
-    renderPanel({ insecureTls: true });
+    renderPanel({ insecureTls: true }, ScopeSecuritySection);
     expect(screen.getByText(L('insecureTlsWarning'))).toBeInTheDocument();
   });
 
   it('⑧ 枚举动作 search：keyword 输入启用且写入；清空删键（needs 语义正向用例）', () => {
-    renderPanel({ extractScope: { mode: 'search' } });
+    renderPanel({ extractScope: { mode: 'search' } }, EnumerationSection);
     const keyword = screen.getByLabelText(L('extractScopeKeyword')) as HTMLInputElement;
     expect(keyword.disabled).toBe(false);
     fireEvent.change(keyword, { target: { value: 'users' } });
@@ -299,14 +326,14 @@ describe('ScanConfigPanel 分段分支收口', () => {
   });
 
   it('⑨ NoSQL：kinds 显式给部分集合时按集合显示勾选态', () => {
-    renderPanel({ noSql: { enabled: true, kinds: ['nosql'] } });
+    renderPanel({ noSql: { enabled: true, kinds: ['nosql'] } }, NoSqlSection);
     const kinds = zh.scanConfig.noSqlKind as Record<string, string>;
     expect((screen.getByLabelText(kinds.nosql) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(kinds.graphql) as HTMLInputElement).checked).toBe(false);
   });
 
   it('⑩ OOB：dnsDomain 已配置时回显到输入框（受控值断言）', () => {
-    renderPanel({ oob: { enabled: true, dnsOob: true, dnsDomain: 'oob.example.com' } });
+    renderPanel({ oob: { enabled: true, dnsOob: true, dnsDomain: 'oob.example.com' } }, OobSection);
     expect((screen.getByLabelText(L('oobDnsDomain')) as HTMLInputElement).value).toBe('oob.example.com');
   });
 });
@@ -319,33 +346,32 @@ describe('ScanConfigPanel 分段回退分支（显式 undefined）', () => {
     onChange = vi.fn<OnChange>();
   });
 
-  const renderBare = (keys: string[], extra: Partial<ScanConfig> = {}) => {
+  const renderBare = (keys: string[], Section: SectionComponent, extra: Partial<ScanConfig> = {}) => {
     const bare = { ...DEFAULT_CONFIG } as Record<string, unknown>;
     for (const k of keys) bare[k] = undefined;
     Object.assign(bare, extra);
-    render(<PanelHarness initial={bare as unknown as ScanConfig} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+    render(<PanelHarness initial={bare as unknown as ScanConfig} Section={Section} onChangeSpy={onChange} />);
   };
 
   it('testPath / testHeaders 为 undefined → 开关按 false 渲染且可交互', () => {
-    renderBare(['testPath', 'testHeaders']);
+    renderBare(['testPath', 'testHeaders'], InjectionScopeSection);
     expect((screen.getByLabelText(L('testPathLabel')) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText(L('testPathLabel')));
     expect(onChange).toHaveBeenCalledWith({ testPath: true });
   });
 
   it('crawlDepth 为 undefined → 爬虫按「关」渲染，crawlForms 置灰', () => {
-    renderBare(['crawlDepth']);
+    renderBare(['crawlDepth'], CrawlerSection);
     expect((screen.getByLabelText(L('crawlFormsLabel')) as HTMLInputElement).disabled).toBe(true);
   });
 
   it('wafEvasion 为 undefined → WafTamperPanel 走缺省 tamper 形态（enabled=false）', () => {
-    renderBare(['wafEvasion']);
+    renderBare(['wafEvasion'], WafEvasionSection);
     expect(screen.getByText(L('wafEvasion'))).toBeInTheDocument();
   });
 
   it('noSql.kinds 为 undefined → 三类全选显示（与后端 kinds 缺省兜底同义）', () => {
-    renderBare(['noSql'], { noSql: { enabled: true } });
+    renderBare(['noSql'], NoSqlSection, { noSql: { enabled: true } });
     const kinds = zh.scanConfig.noSqlKind as Record<string, string>;
     for (const k of ['nosql', 'graphql', 'ssti']) {
       expect((screen.getByLabelText(kinds[k]) as HTMLInputElement).checked).toBe(true);
@@ -356,7 +382,7 @@ describe('ScanConfigPanel 分段回退分支（显式 undefined）', () => {
   });
 
   it('noSql.kinds 部分集合下点击未选类 → 加入集合（补集分支）', () => {
-    renderBare([], { noSql: { enabled: true, kinds: ['nosql'] } });
+    renderBare([], NoSqlSection, { noSql: { enabled: true, kinds: ['nosql'] } });
     const kinds = zh.scanConfig.noSqlKind as Record<string, string>;
     expect((screen.getByLabelText(kinds.graphql) as HTMLInputElement).checked).toBe(false);
     fireEvent.click(screen.getByLabelText(kinds.graphql));
@@ -374,9 +400,8 @@ describe('ScanConfigPanel 分段接线：CSRF 会话 / 保活 / HPP / 文本判�
     onChange = vi.fn<OnChange>();
   });
 
-  const renderPanel = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+  const renderPanel = (over: Partial<ScanConfig> = {}, Section: SectionComponent = SessionSection) => {
+    render(<PanelHarness initial={makeConfig(over)} Section={Section} onChangeSpy={onChange} />);
   };
 
   it('csrfUrl 写入；子字段未填时置灰（disabled），填后可交互', () => {
@@ -412,13 +437,13 @@ describe('ScanConfigPanel 分段接线：CSRF 会话 / 保活 / HPP / 文本判�
   });
 
   it('hpp 开 → { hpp: true }（请求控制分段，对标 --hpp）', () => {
-    renderPanel();
+    renderPanel({}, RequestControlSection);
     fireEvent.click(screen.getByLabelText(L('hppLabel')));
     expect(onChange).toHaveBeenCalledWith({ hpp: true });
   });
 
   it('matchText 开 → { matchText: true }（判定锚点族，对标 --text-only）', () => {
-    renderPanel();
+    renderPanel({}, PayloadTuningSection);
     fireEvent.click(screen.getByLabelText(L('matchTextLabel')));
     expect(onChange).toHaveBeenCalledWith({ matchText: true });
   });
@@ -435,8 +460,7 @@ describe('ScanConfigPanel 分段接线：高级注入面（noCast/hex/flushSessi
   });
 
   const renderPanel2 = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+    render(<PanelHarness initial={makeConfig(over)} Section={AdvancedInjectionSection} onChangeSpy={onChange} />);
   };
 
   it('noCast / hex / flushSession 三个严格布尔开关按引擎 `=== true` 口径写入', () => {
@@ -490,8 +514,7 @@ describe('ScanConfigPanel 分段接线：login 编排（自动登录 + 会话过
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+    render(<PanelHarness initial={makeConfig(over)} Section={NetworkAuthSection} onChangeSpy={onChange} />);
   };
 
   const urlInput = () => screen.getByLabelText(L('loginUrlLabel')) as HTMLInputElement;
@@ -547,8 +570,7 @@ describe('ScanConfigPanel 分段接线：bearerRefresh（Bearer 自动续期）'
   });
 
   const renderPanel = (over: Partial<ScanConfig> = {}) => {
-    render(<PanelHarness initial={makeConfig(over)} onChangeSpy={onChange} />);
-    fireEvent.click(screen.getByText(L('advanced')));
+    render(<PanelHarness initial={makeConfig(over)} Section={NetworkAuthSection} onChangeSpy={onChange} />);
   };
 
   const urlInput = () => screen.getByLabelText(L('refreshUrlLabel')) as HTMLInputElement;
@@ -592,5 +614,22 @@ describe('ScanConfigPanel 分段接线：bearerRefresh（Bearer 自动续期）'
     renderPanel({ bearerRefresh: { url: 'http://t.local/oauth/token', tokenField: 'access_token' } });
     fireEvent.change(fieldInput(), { target: { value: '   ' } });
     expect(onChange).toHaveBeenLastCalledWith({ bearerRefresh: { url: 'http://t.local/oauth/token' } });
+  });
+});
+
+describe('ScanConfigPanel 编排', () => {
+  it('折叠头支持点击与键盘展开/收起', () => {
+    const onChange = vi.fn<OnChange>();
+    render(<PanelHarness initial={makeConfig()} Section={FullPanel} onChangeSpy={onChange} />);
+    const header = screen.getByText(L('advanced')).closest('[role="button"]');
+    if (!header) throw new Error('找不到高级设置折叠头');
+
+    expect(screen.getByRole('button', { name: zh.common.expand })).toBeTruthy();
+    fireEvent.click(header);
+    expect(screen.getByRole('button', { name: zh.common.collapse })).toBeTruthy();
+    fireEvent.keyDown(header, { key: 'Enter' });
+    expect(screen.getByRole('button', { name: zh.common.expand })).toBeTruthy();
+    fireEvent.keyDown(header, { key: ' ' });
+    expect(screen.getByRole('button', { name: zh.common.collapse })).toBeTruthy();
   });
 });

@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5014%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5015%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -373,7 +373,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（590 个用例）
+# 前端测试（591 个用例）
 npm test
 
 # 服务端测试（4428 个用例）
@@ -388,7 +388,7 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 590/590 通过（覆盖率门禁 stmts 88.17 / branch 79.76 / func 84.50，阈值 88/77/67）
+- 前端测试: 591/591 通过（覆盖率门禁 stmts 88.17 / branch 79.76 / func 84.50，阈值 88/77/67）
 - 服务端测试: 4428 用例（4424 pass / 0 fail / 4 skip，并发口径 2026-11-28 复测；4 skip 为环境依赖显式跳过。覆盖率 lines 95.43 / branch 81.62 / func 89.56，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（对齐 sqlmap 官方 tamper 全集；形态差异与真机 A/B 边界见维护者指南）

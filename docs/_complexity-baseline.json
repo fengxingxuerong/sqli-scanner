@@ -1304,12 +1304,6 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "src/tests/scanConfigSections.bindings.test.tsx::<arrow@66>": {
-      "lines": 126,
-      "complexity": 3,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
     "src/tests/scanStore.test.ts::<arrow@34>": {
       "lines": 112,
       "complexity": 8,
