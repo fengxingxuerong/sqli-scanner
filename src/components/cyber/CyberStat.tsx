@@ -47,7 +47,7 @@ export default function CyberStat({ value, label, hint, icon, tone = 'cyan' }: C
       }}
     >
       <Box className="cyber-stat__bar" sx={{ background: `linear-gradient(180deg, ${color} 0%, var(--cy-violet) 100%)` }} />
-      <Stack direction="row" spacing={1.5} alignItems="flex-start">
+      <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-start" }}>
         {icon && (
           <Box
             sx={{
@@ -71,18 +71,19 @@ export default function CyberStat({ value, label, hint, icon, tone = 'cyan' }: C
         <Box sx={{ minWidth: 0 }}>
           <Typography
             variant="h4"
-            fontWeight={800}
-            lineHeight={1.1}
             className="mono"
-            sx={{ fontVariantNumeric: 'tabular-nums' }}
-          >
+            sx={{ fontWeight: 800, lineHeight: 1.1, fontVariantNumeric: 'tabular-nums' }}>
             {value}
           </Typography>
-          <Typography variant="body2" fontWeight={600} sx={{ mt: 0.25 }}>
+          <Typography
+            variant="body2"
+            sx={{ fontWeight: 600, mt: 0.25 }}>
             {label}
           </Typography>
           {hint && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: "text.secondary", display: 'block', mt: 0.25 }}>
               {hint}
             </Typography>
           )}

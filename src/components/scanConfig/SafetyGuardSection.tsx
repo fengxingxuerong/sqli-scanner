@@ -26,7 +26,7 @@ function GuardSwitch({ checked, onChange, labelKey, hintKey, warningKey, showWar
         control={<Switch checked={checked} onChange={onChange} />}
         label={t(`scanConfig.${labelKey}`)}
       />
-      <Typography variant="caption" color="text.disabled" className="block mt-1">
+      <Typography variant="caption" className="block mt-1" sx={{ color: "text.disabled" }}>
         {t(`scanConfig.${hintKey}`)}
       </Typography>
       {showWarning && (

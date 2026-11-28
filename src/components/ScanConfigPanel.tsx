@@ -110,7 +110,9 @@ export default function ScanConfigPanel({
         }}
       >
         <Settings fontSize="small" color="action" />
-        <Typography variant="subtitle2" color="text.secondary" sx={{ userSelect: 'none' }}>
+        <Typography
+          variant="subtitle2"
+          sx={{ color: "text.secondary", userSelect: 'none' }}>
           {t('scanConfig.advanced')}
         </Typography>
         {/* [2026-10-02 竞品吸收] 扫描预设（ZAP Attack Strength 思路）：常驻折叠头，

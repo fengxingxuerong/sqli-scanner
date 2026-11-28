@@ -64,7 +64,7 @@ export default function HomeStats({ history }: { history: HistoryRecord[] }) {
   return (
     <Grid container spacing={2} className="mb-4">
       {defs.map((d, i) => (
-        <Grid item xs={12} sm={6} md={3} key={d.label}>
+        <Grid size={{ xs: 12, sm: 6, md: 3 }} key={d.label}>
           <CyberStat value={values[i]} label={d.label} hint={d.hint} icon={d.icon} tone={d.tone} />
         </Grid>
       ))}

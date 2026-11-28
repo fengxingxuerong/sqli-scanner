@@ -52,7 +52,7 @@ export default function TopNav() {
               startIcon={it.icon}
               sx={active ? ACTIVE_SX : { opacity: 0.82, '&:hover': { opacity: 1 } }}
             >
-              <Typography component="span" variant="body2" fontWeight={active ? 700 : 500}>
+              <Typography component="span" variant="body2" sx={{ fontWeight: active ? 700 : 500 }}>
                 {t(it.key)}
               </Typography>
             </Button>

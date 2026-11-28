@@ -130,9 +130,7 @@ export default function TargetForm({ url, method, bodyText, cookieText, headerTe
           value={url}
           onChange={(e) => onChange({ url: e.target.value })}
           helperText={t('targetForm.urlHelper')}
-          InputProps={{
-            startAdornment: <InputAdornment position="start">🔗</InputAdornment>,
-          }}
+          slotProps={{ input: { startAdornment: <InputAdornment position="start">🔗</InputAdornment> } }}
         />
       </Box>
 
@@ -172,7 +170,9 @@ export default function TargetForm({ url, method, bodyText, cookieText, headerTe
         }}
       >
         <Add fontSize="small" color="action" />
-        <Typography variant="caption" color="text.secondary" sx={{ userSelect: 'none' }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", userSelect: 'none' }}>
           {openAdvanced ? t('targetForm.collapseParams') : t('targetForm.addParams')}
         </Typography>
         <IconButton size="small" aria-label={openAdvanced ? t('common.collapse') : t('common.expand')}>
@@ -224,7 +224,7 @@ export default function TargetForm({ url, method, bodyText, cookieText, headerTe
           <b>{marks.map((m) => `${m.location}.${m.param}`).join(t('targetForm.marksJoinSep'))}</b>
         </Alert>
       ) : (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('targetForm.marksHint')}
         </Typography>
       )}

@@ -9,7 +9,7 @@ import {
   IconButton,
 } from '@mui/material';
 import BugReportIcon from '@mui/icons-material/BugReport';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined';
 import WbSunnyIcon from '@mui/icons-material/WbSunny';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import SettingsBrightnessIcon from '@mui/icons-material/SettingsBrightness';
@@ -63,11 +63,9 @@ export default function TopBar() {
           </Box>
           <Typography
             variant="h6"
-            fontWeight={700}
             component={RouterLink}
             to="/"
-            sx={{ textDecoration: 'none', color: '#e2e8f0', cursor: 'pointer', letterSpacing: '-0.01em' }}
-          >
+            sx={{ fontWeight: 700, textDecoration: 'none', color: '#e2e8f0', cursor: 'pointer', letterSpacing: '-0.01em' }}>
             {t('app.title')}
           </Typography>
           {/* [D85] 版本角标：等宽字体 + 青色弱化，HUD 仪表盘惯例 */}

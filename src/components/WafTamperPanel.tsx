@@ -111,7 +111,7 @@ export default function WafTamperPanel({ value, onChange, suggestion }: Props) {
 
       {/* 强度三档 */}
       <Box>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('wafTamper.intensityTitle')}
         </Typography>
         <RadioGroup
@@ -132,17 +132,17 @@ export default function WafTamperPanel({ value, onChange, suggestion }: Props) {
 
       {/* 已选有序组合（顺序 = 链式顺序）+ 上移/下移/删除 */}
       <Box>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('wafTamper.selectedTitle')}
         </Typography>
         {plugins.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {t('wafTamper.noSelection')}
           </Typography>
         ) : (
           <Stack spacing={0.5} className="mt-1">
             {plugins.map((name, idx) => (
-              <Stack key={`${name}-${idx}`} direction="row" spacing={0.5} alignItems="center">
+              <Stack key={`${name}-${idx}`} direction="row" spacing={0.5} sx={{ alignItems: "center" }}>
                 <IconButton
                   size="small"
                   disabled={idx === 0}
@@ -181,7 +181,7 @@ export default function WafTamperPanel({ value, onChange, suggestion }: Props) {
       <Divider className="my-1" />
 
       {/* 多选清单（来自 /api/tampers，非硬编码） */}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         {t('wafTamper.listLabel')}（{loading ? t('wafTamper.loading') : t('wafTamper.listCount', { count: infos.length })}）
       </Typography>
       {loading && <CircularProgress size={18} />}
@@ -217,7 +217,7 @@ export default function WafTamperPanel({ value, onChange, suggestion }: Props) {
       {/* WAF 识别推荐区（仅推荐，不自动套用） */}
       {hasSuggestion && (
         <Box className="mt-2">
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>
             {t('wafTamper.suggestionTitle')}
           </Typography>
           <Stack spacing={1} className="mt-1">

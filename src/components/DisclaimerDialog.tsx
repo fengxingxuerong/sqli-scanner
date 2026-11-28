@@ -26,7 +26,7 @@ export default function DisclaimerDialog({
   const { t } = useTranslation();
 
   return (
-    <Dialog open={open} disableEscapeKeyDown onClose={() => {}}>
+    <Dialog open={open} onClose={() => {}}>
       <DialogTitle>{t('disclaimer.title')}</DialogTitle>
       <DialogContent>
         <DialogContentText component="div">

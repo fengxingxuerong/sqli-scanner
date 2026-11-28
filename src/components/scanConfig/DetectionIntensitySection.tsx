@@ -16,7 +16,7 @@ export default function DetectionIntensitySection({ config, onChange }: ScanConf
       <SectionTitle hintKey="detectionIntensity">{t('scanConfig.detectionIntensity')}</SectionTitle>
       <Stack spacing={3}>
         <Box>
-          <Typography variant="caption" color="text.secondary" gutterBottom>
+          <Typography variant="caption" gutterBottom sx={{ color: "text.secondary" }}>
             {t('scanConfig.levelLabel')} (Level): {config.level ?? 1}
           </Typography>
           <Slider
@@ -33,13 +33,13 @@ export default function DetectionIntensitySection({ config, onChange }: ScanConf
             onChange={handleNumber('level')}
             size="small"
           />
-          <Typography variant="caption" color="text.disabled">
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
             {t('scanConfig.levelHint')}
           </Typography>
         </Box>
 
         <Box>
-          <Typography variant="caption" color="text.secondary" gutterBottom>
+          <Typography variant="caption" gutterBottom sx={{ color: "text.secondary" }}>
             {t('scanConfig.riskLabel')} (Risk): {config.risk ?? 2}
           </Typography>
           <Slider
@@ -54,7 +54,7 @@ export default function DetectionIntensitySection({ config, onChange }: ScanConf
             onChange={handleNumber('risk')}
             size="small"
           />
-          <Typography variant="caption" color="text.disabled">
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
             {t('scanConfig.riskHint')}
           </Typography>
         </Box>
@@ -80,7 +80,7 @@ export default function DetectionIntensitySection({ config, onChange }: ScanConf
               </MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" color="text.disabled">
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
             {t('scanConfig.techniquesHint')}
           </Typography>
         </FormControl>

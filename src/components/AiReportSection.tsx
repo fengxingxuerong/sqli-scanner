@@ -22,12 +22,14 @@ function AiReportResult({ model, content, reviewNote, cached }: {
   const { t } = useTranslation();
   return (
     <Paper variant="outlined" sx={{ p: 2, mt: 1, maxHeight: 400, overflow: 'auto' }}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         {t('reportExport.aiModelLabel', { model })}
         {cached ? ` · ${t('reportExport.aiCached')}` : ''}
       </Typography>
       {reviewNote && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", display: 'block', mt: 0.5 }}>
           {reviewNote}
         </Typography>
       )}
@@ -83,7 +85,9 @@ export default function AiReportSection({ scanId }: { scanId: string | null }) {
 
   return (
     <>
-      <Typography variant="subtitle2" fontWeight={600} sx={{ mt: 2 }}>
+      <Typography
+        variant="subtitle2"
+        sx={{ fontWeight: 600, mt: 2 }}>
         {t('reportExport.aiTitle')}
       </Typography>
       <Box className="flex gap-2 items-center flex-wrap">

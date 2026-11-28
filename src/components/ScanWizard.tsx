@@ -115,7 +115,7 @@ function ScanWizardInner(props: ScanWizardProps) {
             onChange={(e) => handleUrlChange(e.target.value)}
             disabled={running}
             helperText={t('scan.urlHelper')}
-            InputProps={{ startAdornment: <InputAdornment position="start">🔗</InputAdornment> }}
+            slotProps={{ input: { startAdornment: <InputAdornment position="start">🔗</InputAdornment> } }}
           />
 
           {autoHint && (
@@ -144,12 +144,12 @@ function ScanWizardInner(props: ScanWizardProps) {
             onResume={onResume}
           />
 
-          <Stack direction="row" justifyContent="space-between" alignItems="center" className="mt-2">
+          <Stack direction="row" className="mt-2" sx={{ justifyContent: "space-between", alignItems: "center" }}>
             <Button size="small" onClick={() => setAdvancedOpen(!advancedOpen)}
               endIcon={advancedOpen ? <ExpandLess /> : <ExpandMore />}>
               {t('scan.advanced')}
             </Button>
-            <Typography variant="caption" color="text.secondary">{t('scan.advancedHint')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scan.advancedHint')}</Typography>
           </Stack>
 
           <Collapse in={advancedOpen}>

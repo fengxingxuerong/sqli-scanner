@@ -8,7 +8,7 @@ import {
   Box, Button, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import {
-  History, PauseCircleOutline, PlayArrow, PlayCircleOutline, Stop,
+  History, PauseCircleOutlined, PlayArrow, PlayCircleOutlined, Stop,
 } from '@mui/icons-material';
 import InfoHint from './InfoHint';
 import { SCAN_PRESETS, getScanPreset, type ScanPresetId } from '../shared/scanPresets';
@@ -17,14 +17,17 @@ export function ScanWizardHeader() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
-    <Stack direction="row" justifyContent="space-between" alignItems="center" className="mb-4">
+    <Stack
+      direction="row"
+      className="mb-4"
+      sx={{ justifyContent: "space-between", alignItems: "center" }}>
       <Box>
         <Box className="flex items-center">
-          <Typography variant="h5" fontWeight={700}>{t('scan.title')}</Typography>
+          <Typography variant="h5" sx={{ fontWeight: 700 }}>{t('scan.title')}</Typography>
           {/* [D85] 小白引导：标题旁一句话说明整页用法 */}
           <InfoHint text={t('configHints.wizard')} />
         </Box>
-        <Typography variant="body2" color="text.secondary">{t('scan.subtitle')}</Typography>
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>{t('scan.subtitle')}</Typography>
       </Box>
       <IconButton title={t('history.title')} aria-label={t('history.title')} onClick={() => navigate('/history')}>
         <History />
@@ -44,8 +47,8 @@ export function ScanIntensitySelector({ activePreset, running, onApplyPreset }: 
   const activeHintKey = activePreset ? getScanPreset(activePreset)?.hintKey : undefined;
   return (
     <Box className="mt-3">
-      <Stack direction="row" spacing={0.5} alignItems="center" className="mb-1">
-        <Typography variant="caption" className="cyber-tag" color="text.secondary">
+      <Stack direction="row" spacing={0.5} className="mb-1" sx={{ alignItems: "center" }}>
+        <Typography variant="caption" className="cyber-tag" sx={{ color: "text.secondary" }}>
           {t('scan.intensity')}
         </Typography>
         <InfoHint text={t('configHints.intensity')} />
@@ -79,7 +82,9 @@ export function ScanIntensitySelector({ activePreset, running, onApplyPreset }: 
           </ToggleButton>
         ))}
       </ToggleButtonGroup>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+      <Typography
+        variant="caption"
+        sx={{ color: "text.secondary", display: 'block', mt: 0.75 }}>
         {activeHintKey ? t(activeHintKey) : t('scan.intensityHint')}
       </Typography>
     </Box>
@@ -132,7 +137,7 @@ export function ScanActionButtons({
       {running && onPause && (
         <Button
           fullWidth size="large" variant="outlined" color="warning"
-          startIcon={<PauseCircleOutline />}
+          startIcon={<PauseCircleOutlined />}
           onClick={onPause}
           sx={{ mt: 1.2, py: 1.4, borderRadius: 2.5, fontSize: '1rem', fontWeight: 600 }}
         >
@@ -142,7 +147,7 @@ export function ScanActionButtons({
       {status === 'paused' && onResume && (
         <Button
           fullWidth size="large" variant="outlined" color="success"
-          startIcon={<PlayCircleOutline />}
+          startIcon={<PlayCircleOutlined />}
           onClick={onResume}
           sx={{ mt: 1.2, py: 1.4, borderRadius: 2.5, fontSize: '1rem', fontWeight: 600 }}
         >

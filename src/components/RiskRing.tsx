@@ -64,11 +64,17 @@ export default function RiskRing({
         </text>
       </svg>
       {/* 图例 */}
-      <Stack direction="row" spacing={1.5} justifyContent="center" className="mt-1" flexWrap="wrap">
+      <Stack
+        direction="row"
+        spacing={1.5}
+        className="mt-1"
+        sx={{ justifyContent: "center", flexWrap: "wrap" }}>
         {riskRing.map((seg) => (
           <Box key={seg.key} className="flex items-center" sx={{ gap: 0.5 }}>
             <Box sx={{ width: 10, height: 10, borderRadius: '2px', backgroundColor: seg.color, flexShrink: 0 }} />
-            <Typography variant="caption" color="text.secondary" sx={{ lineHeight: 1 }}>
+            <Typography
+              variant="caption"
+              sx={{ color: "text.secondary", lineHeight: 1 }}>
               {t(`risk.${RISK_LABEL_KEY[seg.key] || 'low'}`)} · {seg.count}
             </Typography>
           </Box>

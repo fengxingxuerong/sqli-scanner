@@ -96,6 +96,61 @@
 
 ---
 
+## 2026-11-27 批次 D336 · MUI 9 独立迁移与复杂度收口
+
+**起点**：D332 留下的 MUI 5→9 大版本升级。上次官方 codemod 虽通过类型与 583 条测试，但让 25 个组件
+突破复杂度基线，已完整回退；本批改为定向迁移，不再跑 `deprecations/all`。
+
+**改动**：
+- `@mui/material` / `@mui/icons-material` `5.15.20 → 9.6.0`，lockfile 同步。
+- 官方 `v9.0.0/system-props` 定向迁移到 `sx`；TextField 旧 props 迁移到 `slotProps`。
+- Grid v1 `item/xs/sm/md` 迁移到 v2 `size`；Dialog 移除已删除的 `disableEscapeKeyDown`。
+- Button 主题覆盖改用 class selector；`HelpOutline` / `PauseCircleOutline` / `PlayCircleOutline` 图标改名。
+- codemod 产生的 CRLF 与末尾换行噪声已恢复 LF；静态短 `sx` 压缩为可读单行，复杂度基线一行未改。
+- 新增共享 `ConfigToggle` / `ConfigTextField` / `ConfigNumberField`，收敛配置区重复结构；重复代码块 2916 → 2896，
+  低于 2906 基线，未改重复门禁基线。
+- `e2e/batch-lab/run.mjs` 的 C3 断言按 D329 契约收紧：exit 1 仅在「空点对照不可信 + 真目标检出 + 报告完整」
+  时成立，执行失败仍不放行；隔离复跑 PASS。
+
+**验证**：
+- 前端类型、测试类型、服务端类型全绿；前端 71 文件 / 591 用例全通过，覆盖 88.18 / 79.79 / 84.57 / 90.87。
+- lint 0 error / 4 既存 warning；生产构建成功；全量 npm audit 0 漏洞。
+- 事实台账重采：前端 591 / 服务端 4428（4424 pass / 0 fail / 4 skip），徽章 5015，源码指纹 589 文件。
+- complexity 与 duplication 门禁通过；D339 的分段直接渲染优化保留，慢文件 5.3s。
+- Playwright 生产包实测授权弹窗、扫描页高级配置、真实本地靶场扫描与历史页，`pageerror=0`。
+- 后端完整验收沿用 D338 精确树 22 PASS / 0 FAIL / 5 SKIP；MUI 9 本轮只替换前端依赖与组件。
+- `gate:close` 55/55 通过。
+
+**边界**：未提交、未推送；TypeScript 7 仍等待 lint 工具链支持，macOS/Linux 桌面验证仍不在本批范围。
+acceptance 生成物（`e2e/results/acceptance-report.md` 与 VulnLab 新结果）保留为本地现场，未混入源码提交。
+
+---
+
+## 2026-11-27 批次 D335 · P-5/P-6 发布风险与能力口径收紧
+
+**起点**：外部评价 P-5/P-6。项目已诚实披露证据边界，但 README headline 仍把 tamper 名称覆盖、
+WAF 指纹数量与可用证据并列，容易被读成行为等价或真机命中率。
+
+**改动**：
+- README 中英文与维护者指南明确：tamper 84/84 是**名字覆盖**；115 条上游示例字面比对 100 条一致、
+  15 条差异逐条登记，不等于行为等价；英文 README 残留的验收套数 25 同步修正为 27。
+- WAF 口径改为「62 家厂商 / 156 条 matcher」，并直接写明真机样本仅 ModSecurity 1/62；
+  台账 `waf-fingerprint-coverage` 维持 `unverified`，记录 D335 复核。
+- 维护者指南新增「外部采用与发布证据」：0 star/fork/watch 与 10 个 Dependabot PR 是 2026-11-26
+  快照，当前质量证据仍为自产自证；列出第三方使用记录、干净 Windows Release 闭环、独立公开基准三项关闭条件。
+- 记录 GitHub 仓库简介 228 与运行期 234 的发布元数据漂移，需有权限的维护者在发布前更新外部状态。
+
+**验证**：
+- `npm run tamper:examples` EXIT=0：84/84 名称覆盖；115 条字面比对 100 条一致、15 条已登记差异；复刻件 5/5。
+- `npm run sqlmap:parity` EXIT=0：分母 222（同名同义 128 / 等价异构 31 / 部分覆盖 9 / 缺口 22 / 明确不做 29）。
+- WAF 外部对拍与真机样本三组守卫 EXIT=0；readme 基线检查 EXIT=0。
+- 最终 `gate:fast` 17/17 通过（38.1s）；readme、facts、作废口径、引用完整性、CHANGELOG 索引与质量台账均 EXIT=0。
+
+**边界**：P-5 是采用与发布问题，不能由代码修改“修复”；本批不联网刷新 GitHub 指标、不改仓库简介、
+不提交、不推送。MUI 9、TypeScript 7 与 macOS/Linux 桌面验证仍按既定边界挂起。
+
+---
+
 ## 2026-11-27 批次 D334 · P-10 测试环境模板与快速开始补全
 
 **起点**：外部评价 P-10。`server/.env.test` 不入库，缺失时服务端测试在加载阶段 exit 9，

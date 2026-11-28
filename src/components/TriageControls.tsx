@@ -31,8 +31,10 @@ export default function TriageControls({
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <Typography variant="subtitle2" fontWeight={600}>{t('triage.title')}</Typography>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('triage.title')}</Typography>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{
+        alignItems: { sm: 'center' }
+      }}>
         <Select
           size="small"
           value={status}
@@ -49,14 +51,16 @@ export default function TriageControls({
           value={note}
           onChange={(e) => setNote(e.target.value)}
           placeholder={t('triage.notePlaceholder')}
-          inputProps={{ maxLength: 2000 }}
           sx={{ flex: 1, minWidth: 220 }}
+          slotProps={{
+            htmlInput: { maxLength: 2000 }
+          }}
         />
         <Button variant="contained" size="small" onClick={save} disabled={saving}>
           {saving ? t('triage.saving') : t('triage.save')}
         </Button>
       </Stack>
-      <Typography variant="caption" color="text.secondary">{t('triage.hint')}</Typography>
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('triage.hint')}</Typography>
       {saved && <Alert severity="success">{t('triage.saved')}</Alert>}
       {error && <Alert severity="error">{error}</Alert>}
     </Stack>

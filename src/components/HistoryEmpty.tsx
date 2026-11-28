@@ -16,13 +16,15 @@ export default function HistoryEmpty() {
       sx={{ border: 1, borderColor: 'divider', borderRadius: 2, maxWidth: 640, mx: 'auto' }}
     >
       <HistoryIcon sx={{ fontSize: 44, color: 'text.disabled', mb: 1.5 }} />
-      <Typography color="text.secondary" gutterBottom>
+      <Typography gutterBottom sx={{ color: "text.secondary" }}>
         {t('history.empty')}
       </Typography>
       <Button variant="contained" onClick={() => navigate('/scan')} className="mt-1">
         {t('history.firstScan')}
       </Button>
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+      <Typography
+        variant="caption"
+        sx={{ color: "text.secondary", display: 'block', mt: 2 }}>
         {t('history.emptyHint')}
       </Typography>
     </Box>

@@ -114,8 +114,10 @@ export default function ProgressView() {
       <PhaseAlert running={running} currentPhase={currentPhase} pct={pct} />
 
       {/* 进度条 + 统计 */}
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
-        <Typography variant="subtitle1" fontWeight={600}>{t('scan.progress')}</Typography>
+      <Stack
+        direction="row"
+        sx={{ justifyContent: "space-between", alignItems: "center" }}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{t('scan.progress')}</Typography>
         <Chip label={t(`status.${status}`)} color={STATUS_COLOR[status]} size="small" />
       </Stack>
       <LinearProgress
@@ -124,7 +126,7 @@ export default function ProgressView() {
         sx={{ height: 8, borderRadius: 4 }}
       />
       {running && pct != null && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('scan.pointsProcessed', { processed, total, pct: progressValue })}
         </Typography>
       )}
@@ -134,10 +136,8 @@ export default function ProgressView() {
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
           spacing={1.5}
-          alignItems="stretch"
           useFlexGap
-          sx={{ mt: 0.5 }}
-        >
+          sx={{ alignItems: "stretch", mt: 0.5 }}>
           <StageTimingBar stageTimings={stageTimings} maxStage={maxStage} />
           <EventBadges badges={badges} reqRate={reqRate} />
         </Stack>

@@ -18,8 +18,8 @@ interface SectionTitleProps {
 export default function SectionTitle({ hintKey, children }: SectionTitleProps) {
   const { t } = useTranslation();
   return (
-    <Stack direction="row" alignItems="center" className="mb-3">
-      <Typography variant="subtitle2" fontWeight={600}>{children}</Typography>
+    <Stack direction="row" className="mb-3" sx={{ alignItems: "center" }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{children}</Typography>
       <InfoHint rich title={children} text={t(`configHints.${hintKey}`)} />
     </Stack>
   );

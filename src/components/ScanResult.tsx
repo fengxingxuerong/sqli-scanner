@@ -33,12 +33,17 @@ export default function ScanResult({ report, status, navigate }: ScanResultProps
       <CardContent>
         <Stack
           direction={{ xs: 'column', sm: 'row' }}
-          justifyContent="space-between"
-          alignItems={{ xs: 'flex-start', sm: 'center' }}
           spacing={1.5}
-        >
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            <Typography variant="h6" fontWeight={700}>
+          sx={{
+            justifyContent: "space-between",
+            alignItems: { xs: 'flex-start', sm: 'center' }
+          }}>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ alignItems: "center", flexWrap: "wrap" }}>
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>
               {status === 'completed' ? t('scanResult.completed') : t('scanResult.stopped')}
             </Typography>
             <Chip
@@ -59,7 +64,7 @@ export default function ScanResult({ report, status, navigate }: ScanResultProps
             {t('scanResult.viewReport')}
           </Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary" className="mt-2">
+        <Typography variant="body2" className="mt-2" sx={{ color: "text.secondary" }}>
           {report.engine === 'sqlmap'
             ? t('scanResult.sqlmapStatus', {
                 status: report.sqlmap?.status ?? '-',

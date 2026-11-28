@@ -28,10 +28,14 @@ export default function HomeGuide() {
       <Stack
         direction={{ xs: 'column', md: 'row' }}
         spacing={{ xs: 1.5, md: 2 }}
-        alignItems="stretch"
+        sx={{ alignItems: "stretch" }}
       >
         {steps.map((s, i) => (
-          <Stack key={s.n} direction="row" spacing={1.5} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
+          <Stack
+            key={s.n}
+            direction="row"
+            spacing={1.5}
+            sx={{ alignItems: "flex-start", flex: 1, minWidth: 0 }}>
             <Box
               className="mono"
               sx={{
@@ -51,8 +55,10 @@ export default function HomeGuide() {
               {s.n}
             </Box>
             <Box sx={{ minWidth: 0 }}>
-              <Typography variant="subtitle2" fontWeight={700}>{s.title}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25, lineHeight: 1.6 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{s.title}</Typography>
+              <Typography
+                variant="caption"
+                sx={{ color: "text.secondary", display: 'block', mt: 0.25, lineHeight: 1.6 }}>
                 {s.desc}
               </Typography>
             </Box>

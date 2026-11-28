@@ -22,7 +22,7 @@ export default function CyberLed({ state, label }: CyberLedProps) {
     <Box component="span" className="flex items-center gap-1.5" sx={{ color: colorVar }}>
       <Box component="span" className={`cyber-led cyber-led--${state}`} aria-hidden="true" />
       {label && (
-        <Typography component="span" variant="caption" fontWeight={700} className="mono">
+        <Typography component="span" variant="caption" className="mono" sx={{ fontWeight: 700 }}>
           {label}
         </Typography>
       )}

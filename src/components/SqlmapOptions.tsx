@@ -47,22 +47,22 @@ export default function SqlmapOptions({
       </Alert>
 
       {/* 检测强度 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.detectionIntensity')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.detectionIntensity')}</Typography>
       <Stack spacing={2}>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('sqlmap.levelLabel', { level: config.level })}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('sqlmap.levelLabel', { level: config.level })}</Typography>
           <Slider size="small" min={1} max={5} step={1} value={config.level}
             aria-label={t('sqlmap.levelLabel', { level: config.level })}
             onChange={(_, v) => onChange({ level: v as number })} marks />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('sqlmap.riskLabel', { risk: config.risk })}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('sqlmap.riskLabel', { risk: config.risk })}</Typography>
           <Slider size="small" min={1} max={3} step={1} value={config.risk}
             aria-label={t('sqlmap.riskLabel', { risk: config.risk })}
             onChange={(_, v) => onChange({ risk: v as number })} marks />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('sqlmap.threadsLabel', { threads: config.threads })}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('sqlmap.threadsLabel', { threads: config.threads })}</Typography>
           <Slider size="small" min={1} max={10} step={1} value={config.threads}
             aria-label={t('sqlmap.threadsLabel', { threads: config.threads })}
             onChange={(_, v) => onChange({ threads: v as number })} marks />
@@ -72,7 +72,7 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* 目标数据库 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.targetDb')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.targetDb')}</Typography>
       <TextField select fullWidth size="small" label={t('sqlmap.dbmsLabel')}
         value={config.dbms ?? ''}
         onChange={(e) => onChange({ dbms: e.target.value || null })}>
@@ -85,7 +85,7 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* 请求控制 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.requestControl')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.requestControl')}</Typography>
       <Stack spacing={1.5}>
         <TextField size="small" label={t('sqlmap.proxyLabel')} placeholder="http://127.0.0.1:8080"
           value={config.proxy ?? ''}
@@ -107,7 +107,7 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* 检测技术 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.techniquesTitle')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.techniquesTitle')}</Typography>
       <FormGroup row>
         {SQLMAP_TECHNIQUES.map((tech) => (
           <FormControlLabel key={tech.letter}
@@ -120,7 +120,7 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* Tamper 脚本 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.tamperTitle')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.tamperTitle')}</Typography>
       <Box sx={{ maxHeight: 120, overflow: 'auto' }}>
         <FormGroup row>
           {tampers.map((name) => (
@@ -135,7 +135,7 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* 破坏性操作 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.destructiveTitle')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.destructiveTitle')}</Typography>
       <Stack spacing={1.5}>
         <Stack direction="row" spacing={2}>
           <FormControlLabel control={<Switch checked={config.dump}
@@ -156,28 +156,27 @@ export default function SqlmapOptions({
       <Divider />
 
       {/* 对标 sqlmap 高级参数 */}
-      <Typography variant="subtitle2" fontWeight={600}>{t('sqlmap.advancedParams')}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.advancedParams')}</Typography>
       <Stack spacing={1.5}>
         <Stack direction="row" spacing={2}>
           <TextField size="small" type="number" label="--time-sec" value={config.timeSec ?? ''}
             onChange={(e) => onChange({ timeSec: e.target.value ? Number(e.target.value) : null })}
-            sx={{ width: 100 }} inputProps={{ min: 1, max: 60 }} />
+            sx={{ width: 100 }} slotProps={{ htmlInput: { min: 1, max: 60 } }} />
           <TextField size="small" type="number" label="--ignore-code" value={config.ignoreCode ?? ''}
             onChange={(e) => onChange({ ignoreCode: e.target.value ? Number(e.target.value) : null })}
-            sx={{ width: 100 }} inputProps={{ min: 100, max: 599 }} />
+            sx={{ width: 100 }} slotProps={{ htmlInput: { min: 100, max: 599 } }} />
         </Stack>
         <Stack direction="row" spacing={2}>
           <TextField size="small" label="--union-cols" placeholder="1-15" value={config.unionCols ?? ''}
             onChange={(e) => onChange({ unionCols: e.target.value.trim() || null })} sx={{ width: 100 }} />
           <TextField size="small" type="number" label="-v (0-6)" value={config.verbose ?? ''}
             onChange={(e) => onChange({ verbose: e.target.value ? Number(e.target.value) : null })}
-            sx={{ width: 80 }} inputProps={{ min: 0, max: 6 }} />
+            sx={{ width: 80 }} slotProps={{ htmlInput: { min: 0, max: 6 } }} />
         </Stack>
         <Stack direction="row" spacing={2}>
-          <TextField size="small" label="--union-char" inputProps={{ maxLength: 1 }}
-            placeholder="NULL/N/A" value={config.unionChar ?? ''}
-            onChange={(e) => onChange({ unionChar: e.target.value.trim().slice(0, 1) || null })}
-            sx={{ width: 100 }} />
+          <TextField size="small" label="--union-char" placeholder="NULL/N/A"
+            value={config.unionChar ?? ''} onChange={(e) => onChange({ unionChar: e.target.value.trim().slice(0, 1) || null })}
+            sx={{ width: 100 }} slotProps={{ htmlInput: { maxLength: 1 } }} />
           <TextField size="small" label="--union-from" placeholder="information_schema.tables"
             value={config.unionFrom ?? ''}
             onChange={(e) => onChange({ unionFrom: e.target.value.trim() || null })}

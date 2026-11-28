@@ -47,16 +47,18 @@ export default function VulnCard({
       }}
     >
       <CardContent className="py-3">
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack
+          direction="row"
+          sx={{ justifyContent: "space-between", alignItems: "center" }}>
           <Box>
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {vuln.pointId}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
               {vuln.description || t('report.techniqueInjection', { technique: vuln.technique })}
             </Typography>
           </Box>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Chip
               label={vuln.technique}
               size="small"

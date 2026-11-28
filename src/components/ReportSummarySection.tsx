@@ -102,19 +102,21 @@ export default function ReportSummarySection({
       {/* 风险等级卡片 */}
       <Card className="mb-4" sx={{ borderLeft: `6px solid ${riskColor}` }}>
         <CardContent>
-          <Grid container spacing={3} alignItems="center">
-            <Grid item xs={12} md={3} className="text-center">
-              <Typography variant="h3" fontWeight={700} sx={{ color: riskColor }}>
+          <Grid container spacing={3} sx={{ alignItems: "center" }}>
+            <Grid size={{ xs: 12, md: 3 }} className="text-center">
+              <Typography
+                variant="h3"
+                sx={{ fontWeight: 700, color: riskColor }}>
                 {riskLevel}
               </Typography>
-              <Typography variant="caption" color="text.secondary">{t('report.riskLevel')}</Typography>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.riskLevel')}</Typography>
             </Grid>
-            <Grid item xs={12} md={9}>
+            <Grid size={{ xs: 12, md: 9 }}>
               <Stack spacing={1}>
-                <Typography variant="h6" fontWeight={600}>
+                <Typography variant="h6" sx={{ fontWeight: 600 }}>
                   {report.target?.baseUrl || t('report.unknownTarget')}
                 </Typography>
-                <Stack direction="row" spacing={2} flexWrap="wrap">
+                <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
                   <Chip
                     label={isSqlmap
                       ? t('report.vulnCountSqlmap', { count: effectiveVulnCount })
@@ -135,7 +137,7 @@ export default function ReportSummarySection({
       {/* 统计卡片 —— [D107] 换 CyberStat：数字等宽对齐，每级附一句话「意味着什么」，
           避免只给个 Critical/High 让非安全岗的人看不懂严重性差别 */}
       <Grid container spacing={2} className="mb-4">
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <CyberStat
             value={isSqlmap ? sqlmapVulns.length : riskCounts.critical}
             label={isSqlmap ? t('report.stat.hit') : t('risk.critical')}
@@ -143,7 +145,7 @@ export default function ReportSummarySection({
             tone="danger"
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <CyberStat
             value={isSqlmap ? 0 : riskCounts.high}
             label={t('risk.high')}
@@ -151,7 +153,7 @@ export default function ReportSummarySection({
             tone="warn"
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <CyberStat
             value={isSqlmap ? 0 : riskCounts.medium}
             label={t('risk.medium')}
@@ -159,7 +161,7 @@ export default function ReportSummarySection({
             tone="cyan"
           />
         </Grid>
-        <Grid item xs={6} md={3}>
+        <Grid size={{ xs: 6, md: 3 }}>
           <CyberStat
             value={isSqlmap ? 0 : riskCounts.low}
             label={t('risk.low')}
@@ -187,8 +189,8 @@ export default function ReportSummarySection({
         >
             <Grid container spacing={3}>
               {/* 漏洞技术分布条形图（可折叠） */}
-              <Grid item xs={12} md={7}>
-                <Typography variant="subtitle2" fontWeight={600} className="mb-2">
+              <Grid size={{ xs: 12, md: 7 }}>
+                <Typography variant="subtitle2" className="mb-2" sx={{ fontWeight: 600 }}>
                   {t('report.charts.techniqueDistribution')}
                 </Typography>
                 {!chartCollapsed && (
@@ -202,13 +204,7 @@ export default function ReportSummarySection({
                           {t(`technique.${tech}`, { defaultValue: tech })}
                         </Typography>
                         <Box
-                          sx={{
-                            flex: 1,
-                            height: 18,
-                            borderRadius: 1,
-                            backgroundColor: 'var(--cy-line)',
-                            overflow: 'hidden',
-                          }}
+                          sx={{ flex: 1, height: 18, borderRadius: 1, backgroundColor: 'var(--cy-line)', overflow: 'hidden', }}
                         >
                           <Box
                             sx={{
@@ -229,8 +225,8 @@ export default function ReportSummarySection({
               </Grid>
 
               {/* 风险等级环形图 */}
-              <Grid item xs={12} md={5}>
-                <Typography variant="subtitle2" fontWeight={600} align="center" className="mb-1">
+              <Grid size={{ xs: 12, md: 5 }}>
+                <Typography variant="subtitle2" align="center" className="mb-1" sx={{ fontWeight: 600 }}>
                   {t('report.charts.riskDistribution')}
                 </Typography>
                 <RiskRing

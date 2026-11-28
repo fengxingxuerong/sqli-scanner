@@ -5,11 +5,13 @@ import { useTranslation } from 'react-i18next';
 export default function PayloadViewer({ payloads }: { payloads: string[] }) {
   const { t } = useTranslation();
   if (!payloads || payloads.length === 0) {
-    return <Typography variant="body2" color="text.secondary">{t('common.noPayload')}</Typography>;
+    return (
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>{t('common.noPayload')}</Typography>
+    );
   }
   return (
     <Box className="space-y-2">
-      <Typography variant="subtitle2" fontWeight={600}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
         {t('common.payloadReadonly')}
       </Typography>
       {payloads.map((p, i) => (

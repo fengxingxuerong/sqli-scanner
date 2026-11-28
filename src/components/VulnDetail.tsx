@@ -117,12 +117,12 @@ function PocSection({ poc }: { poc: VulnPoc }) {
   const [rawOpen, setRawOpen] = useState(false);
   return (
     <Paper variant="outlined" className="p-3 bg-gray-50" data-testid="poc-section">
-      <Typography variant="subtitle2" fontWeight={600} className="mb-1">
+      <Typography variant="subtitle2" className="mb-1" sx={{ fontWeight: 600 }}>
         {t('vulnDetail.pocTitle')}
       </Typography>
       {poc.curl ? (
         <Box className="mb-1">
-          <Typography variant="caption" color="text.secondary">{t('vulnDetail.pocCurl')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('vulnDetail.pocCurl')}</Typography>
           <CopyBox text={poc.curl} ariaLabel={t('vulnDetail.copyCurl')} />
         </Box>
       ) : null}
@@ -149,7 +149,7 @@ function PocSection({ poc }: { poc: VulnPoc }) {
         </Box>
       ) : null}
       {(poc.note || poc.generatedAt) && (
-        <Typography variant="caption" color="text.secondary" className="mt-1">
+        <Typography variant="caption" className="mt-1" sx={{ color: "text.secondary" }}>
           {poc.note ? `${poc.note} · ` : ''}
           {poc.generatedAt ? t('vulnDetail.pocGenerated', { time: poc.generatedAt }) : ''}
         </Typography>
@@ -174,7 +174,7 @@ export default function VulnDetail({
 
   if (!vuln) {
     return (
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {t('vulnDetail.selectPrompt')}
       </Typography>
     );
@@ -226,7 +226,7 @@ export default function VulnDetail({
 
       {vuln.evidence && (
         <Paper variant="outlined" className="p-3 bg-gray-50">
-          <Typography variant="subtitle2" fontWeight={600} className="mb-1">
+          <Typography variant="subtitle2" className="mb-1" sx={{ fontWeight: 600 }}>
             {t('vulnDetail.evidenceTitle')}
           </Typography>
           <pre className="payload text-xs text-gray-700">{vuln.evidence}</pre>
@@ -235,7 +235,7 @@ export default function VulnDetail({
 
       {request && (
         <Paper variant="outlined" className="p-3 bg-gray-50">
-          <Typography variant="subtitle2" fontWeight={600} className="mb-1">
+          <Typography variant="subtitle2" className="mb-1" sx={{ fontWeight: 600 }}>
             {t('vulnDetail.requestTitle')}
           </Typography>
           <pre className="payload text-xs text-gray-700">

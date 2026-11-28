@@ -55,14 +55,14 @@ export default function EnumerationSection({ config, onChange }: ScanConfigSecti
 
         {config.extractScope && (
           <>
-            <Typography variant="caption" color="text.disabled">
+            <Typography variant="caption" sx={{ color: "text.disabled" }}>
               {t('scanConfig.extractScopeHint')}
             </Typography>
             {SCOPE_FIELDS.map((f) => {
               const need = scopeFieldsFor(config.extractScope!.mode).includes(f.key);
               return (
                 <Box key={f.key} sx={{ opacity: need ? 1 : 0.45 }}>
-                  <Typography variant="caption" color="text.secondary">{t(f.label)}</Typography>
+                  <Typography variant="caption" sx={{ color: "text.secondary" }}>{t(f.label)}</Typography>
                   <input
                     className="mt-1 w-full px-3 py-2 border rounded text-sm"
                     aria-label={t(f.label)}

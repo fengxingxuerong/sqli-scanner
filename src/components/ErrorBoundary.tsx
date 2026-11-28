@@ -38,15 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <Box
-          sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: '100vh',
-            gap: 2,
-            p: 3,
-          }}
+          sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 2, p: 3, }}
         >
           <Alert severity="error" variant="outlined" sx={{ maxWidth: 600 }}>
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>

@@ -36,7 +36,7 @@ function EngineGate({ ready, children }: { ready: boolean; children: ReactNode }
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 2 }}>
       <CircularProgress size={28} />
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {t('common.engineConnecting')}
       </Typography>
     </Box>
@@ -164,21 +164,17 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
       MuiPaper: { styleOverrides: { root: { borderRadius: 12 } } },
       MuiButton: {
         styleOverrides: {
-          root: { borderRadius: 8, textTransform: 'none', fontWeight: 600 },
-          containedPrimary: {
-            background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)',
-            color: '#0a0e16',
-            boxShadow: '0 0 20px rgba(0, 212, 255, 0.25)',
-            '&:hover': {
-              background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)',
-              boxShadow: '0 0 30px rgba(0, 212, 255, 0.4)',
+          root: {
+            borderRadius: 8,
+            textTransform: 'none',
+            fontWeight: 600,
+            '&.MuiButton-containedPrimary': {
+              background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)', color: '#0a0e16', boxShadow: '0 0 20px rgba(0, 212, 255, 0.25)',
+              '&:hover': { background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)', boxShadow: '0 0 30px rgba(0, 212, 255, 0.4)' },
             },
-          },
-          outlinedPrimary: {
-            borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(0, 212, 255, 0.5)',
-            '&:hover': {
-              borderColor: '#00d4ff',
-              bgcolor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.08)' : 'rgba(0, 212, 255, 0.04)',
+            '&.MuiButton-outlinedPrimary': {
+              borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(0, 212, 255, 0.5)',
+              '&:hover': { borderColor: '#00d4ff', bgcolor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.08)' : 'rgba(0, 212, 255, 0.04)' },
             },
           },
         },

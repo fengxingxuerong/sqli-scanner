@@ -33,7 +33,7 @@ function GuideTab() {
   const steps = useObjArray<{ title: string; desc: string }>('help.guideSteps');
   return (
     <Stack spacing={2.5}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>
         {t('help.guideIntro')}
       </Typography>
       <Alert severity="warning" icon={<ShieldIcon fontSize="small" />} variant="outlined">
@@ -41,10 +41,15 @@ function GuideTab() {
       </Alert>
       {steps.map((s) => (
         <Paper key={s.title} variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#00d4ff' }} gutterBottom>
+          <Typography
+            variant="subtitle2"
+            gutterBottom
+            sx={{ fontWeight: 700, color: '#00d4ff' }}>
             {s.title}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
+          <Typography
+            variant="body2"
+            sx={{ color: "text.secondary", lineHeight: 1.7 }}>
             {s.desc}
           </Typography>
         </Paper>
@@ -53,7 +58,7 @@ function GuideTab() {
       <Button variant="outlined" startIcon={<ReplayIcon />} onClick={replayOnboarding}>
         {t('help.replayTour')}
       </Button>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         {t('help.replayTourHint')}
       </Typography>
     </Stack>
@@ -70,28 +75,34 @@ function GlossaryTab() {
     : terms;
   return (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">{t('help.glossaryIntro')}</Typography>
+      <Typography variant="body2" sx={{ color: "text.secondary" }}>{t('help.glossaryIntro')}</Typography>
       <TextField
         size="small"
         fullWidth
         placeholder={t('help.tabGlossary')}
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        InputProps={{
-          startAdornment: (
-            <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
-          ),
+        slotProps={{
+          input: {
+            startAdornment: (
+              <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
+            ),
+          }
         }}
       />
       {shown.length === 0 && (
-        <Typography variant="body2" color="text.secondary">—</Typography>
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>—</Typography>
       )}
       {shown.map((g) => (
         <Box key={g.term}>
-          <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#00d4ff' }}>
+          <Typography
+            variant="subtitle2"
+            sx={{ fontWeight: 700, color: '#00d4ff' }}>
             {g.term}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
+          <Typography
+            variant="body2"
+            sx={{ color: "text.secondary", lineHeight: 1.7 }}>
             {g.def}
           </Typography>
         </Box>
@@ -104,19 +115,17 @@ function GlossaryTab() {
 function VerdictTable({ title, rows }: { title: string; rows: Array<{ code: string; desc: string }> }) {
   return (
     <Box>
-      <Typography variant="subtitle2" fontWeight={700} gutterBottom>{title}</Typography>
+      <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 700 }}>{title}</Typography>
       <Stack spacing={0.75}>
         {rows.map((r) => (
-          <Stack key={r.code} direction="row" spacing={1.5} alignItems="baseline">
+          <Stack key={r.code} direction="row" spacing={1.5} sx={{ alignItems: "baseline" }}>
             <Typography
               variant="body2"
-              fontWeight={700}
               className="mono"
-              sx={{ color: '#00d4ff', minWidth: 170, flexShrink: 0 }}
-            >
+              sx={{ fontWeight: 700, color: '#00d4ff', minWidth: 170, flexShrink: 0 }}>
               {r.code}
             </Typography>
-            <Typography variant="body2" color="text.secondary">{r.desc}</Typography>
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>{r.desc}</Typography>
           </Stack>
         ))}
       </Stack>
@@ -159,18 +168,20 @@ export default function HelpCenter({ open, onClose }: HelpCenterProps) {
         {/* 头部：标题 + 副标题 + 关闭 */}
         <Stack
           direction="row"
-          alignItems="flex-start"
           sx={{
-            px: 2.5, py: 2,
+            alignItems: "flex-start",
+            px: 2.5,
+            py: 2,
             borderBottom: '1px solid rgba(0, 212, 255, 0.15)',
-            background: 'linear-gradient(90deg, #0a0e16 0%, #111827 100%)',
-          }}
-        >
+            background: 'linear-gradient(90deg, #0a0e16 0%, #111827 100%)'
+          }}>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="h6" fontWeight={700} sx={{ color: '#00d4ff' }}>
+            <Typography
+              variant="h6"
+              sx={{ fontWeight: 700, color: '#00d4ff' }}>
               {t('help.title')}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
               {t('help.subtitle')}
             </Typography>
           </Box>

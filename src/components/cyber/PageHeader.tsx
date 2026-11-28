@@ -22,13 +22,18 @@ export default function PageHeader({ icon, title, desc, actions }: PageHeaderPro
   return (
     <Stack
       direction="row"
-      alignItems={{ xs: 'flex-start', sm: 'center' }}
-      justifyContent="space-between"
       spacing={2}
       className="mb-4"
-      sx={{ position: 'relative', pb: 2 }}
-    >
-      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
+      sx={{
+        alignItems: { xs: 'flex-start', sm: 'center' },
+        justifyContent: "space-between",
+        position: 'relative',
+        pb: 2
+      }}>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        sx={{ alignItems: "center", minWidth: 0 }}>
         {icon && (
           <Box
             sx={{
@@ -49,18 +54,23 @@ export default function PageHeader({ icon, title, desc, actions }: PageHeaderPro
           </Box>
         )}
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h5" fontWeight={800} sx={{ letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+          <Typography
+            variant="h5"
+            sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
             {title}
           </Typography>
           {desc && (
-            <Typography variant="body2" color="text.secondary" className="mt-0.5">
+            <Typography variant="body2" className="mt-0.5" sx={{ color: "text.secondary" }}>
               {desc}
             </Typography>
           )}
         </Box>
       </Stack>
       {actions && (
-        <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ alignItems: "center", flexShrink: 0 }}>
           {actions}
         </Stack>
       )}

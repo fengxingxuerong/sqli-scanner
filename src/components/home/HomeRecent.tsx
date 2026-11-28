@@ -66,7 +66,7 @@ export default function HomeRecent({ rows, hasHistory }: HomeRecentProps) {
       {!hasHistory ? (
         <Box sx={{ p: 3, textAlign: 'center' }}>
           <HistoryIcon sx={{ fontSize: 40, color: 'text.disabled', mb: 1 }} />
-          <Typography color="text.secondary">{t('home.empty')}</Typography>
+          <Typography sx={{ color: "text.secondary" }}>{t('home.empty')}</Typography>
         </Box>
       ) : (
         <Box>
@@ -105,14 +105,17 @@ export default function HomeRecent({ rows, hasHistory }: HomeRecentProps) {
                   }}
                 >
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body1" noWrap fontWeight={600}>
+                    <Typography variant="body1" noWrap sx={{ fontWeight: 600 }}>
                       {targetUrl}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" className="mono">
+                    <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
                       {h.scanId} · {formatTime(h.finishedAt)}
                     </Typography>
                   </Box>
-                  <Stack direction="row" spacing={1} alignItems="center" flexShrink={0}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    sx={{ alignItems: "center", flexShrink: 0 }}>
                     {h.report?.engine === 'sqlmap' && (
                       <Chip label="sqlmap" size="small" color="secondary" variant="outlined" />
                     )}

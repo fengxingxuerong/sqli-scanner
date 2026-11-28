@@ -18,7 +18,7 @@ export default function CrawlerSection({ config, onChange }: ScanConfigSectionPr
       />
       {(config.crawlDepth ?? 0) > 0 && (
         <Box className="mt-2">
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.crawlDepth')}: {config.crawlDepth}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.crawlDepth')}: {config.crawlDepth}</Typography>
           <Slider value={config.crawlDepth ?? 2} min={1} max={3} step={1} aria-label={t('scanConfig.crawlDepth')} marks onChange={handleNumber('crawlDepth')} size="small" />
         </Box>
       )}
@@ -37,7 +37,7 @@ export default function CrawlerSection({ config, onChange }: ScanConfigSectionPr
           }
           label={t('scanConfig.crawlFormsLabel')}
         />
-        <Typography variant="caption" color="text.disabled" className="block">
+        <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
           {t('scanConfig.crawlFormsHint')}
         </Typography>
       </Box>
@@ -51,7 +51,7 @@ export default function CrawlerSection({ config, onChange }: ScanConfigSectionPr
           }
           label={t('scanConfig.crawlBrowserLabel')}
         />
-        <Typography variant="caption" color="text.disabled" className="block">
+        <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
           {t('scanConfig.crawlBrowserHint')}
         </Typography>
       </Box>
@@ -64,7 +64,7 @@ export default function CrawlerSection({ config, onChange }: ScanConfigSectionPr
           }
           label={t('scanConfig.paramMineLabel')}
         />
-        <Typography variant="caption" color="text.disabled" className="block">
+        <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
           {t('scanConfig.paramMineHint')}
         </Typography>
       </Box>

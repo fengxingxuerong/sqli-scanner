@@ -21,7 +21,7 @@ export default function LogActions({ eventsLength, onCopyLogs, onDownloadLogs, d
         <Button size="small" variant="outlined" disabled={!eventsLength} onClick={onDownloadLogs}>
           {t('scan.downloadLogs')}
         </Button>
-        <Typography variant="caption" color="text.secondary">{t('scan.eventsCount', { count: eventsLength })}</Typography>
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scan.eventsCount', { count: eventsLength })}</Typography>
       </Box>
       {downloadError && <Alert severity="error" variant="outlined">{downloadError}</Alert>}
     </>

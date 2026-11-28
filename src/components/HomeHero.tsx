@@ -43,7 +43,9 @@ export default function HomeHero() {
         },
       }}
     >
-      <Stack spacing={1.5} alignItems="flex-start" sx={{ position: 'relative', zIndex: 1 }}>
+      <Stack
+        spacing={1.5}
+        sx={{ alignItems: "flex-start", position: 'relative', zIndex: 1 }}>
         <Chip
           icon={<SecurityIcon />}
           label={t('app.title')}
@@ -59,17 +61,16 @@ export default function HomeHero() {
         />
         <Typography
           component="h1"
-          fontWeight={800}
           sx={{
+            fontWeight: 800,
             fontSize: { xs: 28, md: 44 },
             letterSpacing: '-0.03em',
             lineHeight: 1.1,
             background: heroGradient,
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-          }}
-        >
+            backgroundClip: 'text'
+          }}>
           {t('home.hero')}
         </Typography>
         {/* [D85] 终端风副标题：等宽字体 + 行首提示符 + 结尾闪烁光标 */}

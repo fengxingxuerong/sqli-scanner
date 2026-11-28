@@ -14,7 +14,7 @@ export default function StageTimingBar({ stageTimings, maxStage }: StageTimingBa
   if (stageTimings.length === 0) return null;
   return (
     <Box sx={{ flex: 1, minWidth: 200 }}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         {t('progress.stageTiming')}
       </Typography>
       <Box sx={{ mt: 0.5 }}>
@@ -27,13 +27,7 @@ export default function StageTimingBar({ stageTimings, maxStage }: StageTimingBa
               {t(s.label)}
             </Typography>
             <Box
-              sx={{
-                flex: 1,
-                height: 10,
-                bgcolor: 'rgba(0,0,0,0.06)',
-                borderRadius: 5,
-                overflow: 'hidden',
-              }}
+              sx={{ flex: 1, height: 10, bgcolor: 'rgba(0,0,0,0.06)', borderRadius: 5, overflow: 'hidden', }}
             >
               <Box
                 sx={{

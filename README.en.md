@@ -157,9 +157,13 @@ Target authentication: Basic, Digest, NTLM (self-implemented DES, no legacy Open
 
 ## WAF handling
 
-- A tamper plugin library covering **sqlmap's entire upstream tamper set**. Parity against the
-  upstream tag is enforced by `npm run tamper:parity`, so the claim cannot silently rot.
-- A WAF fingerprint library that recommends tamper chains for the detected product.
+- A tamper plugin library whose **names cover sqlmap's entire upstream tamper set** (84/84 against
+  tag 1.10.10). This is name parity, not behavioral equivalence: 100 of 115 upstream examples
+  match literally, while 15 differences are explicitly registered. `npm run tamper:parity`
+  guards the name set and `npm run tamper:examples` guards the example drift.
+- A WAF fingerprint library with **62 vendors / 156 matchers** that recommends tamper chains for
+  the detected product. Constructed-sample parity is not a commercial-cloud WAF hit rate; only
+  ModSecurity has a real sample (1/62 vendors).
 - An in-repo CRS rule executor, pinned against the **official CRS regression corpus** —
   fidelity is a gated number, not an assertion.
 
@@ -189,7 +193,7 @@ a command.
 ```bash
 npm test                                   # frontend suite
 cd server && npm test                      # backend suite
-npm run acceptance                         # 25-suite end-to-end gate
+npm run acceptance                         # 27-suite end-to-end gate
 npm run mutation                           # mutation gate: does a broken mutant make a test fail?
 npm run perf:budget                        # request-cost measurement, no network needed
 npm run facts:check                        # README figures vs. freshly collected facts

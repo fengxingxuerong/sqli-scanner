@@ -9,10 +9,12 @@ import type { BlindTrace, BlindSamplePoint } from '../shared/types';
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <Paper variant="outlined" className="px-2 py-1 text-center bg-gray-50">
-      <Typography variant="caption" color="text.secondary" display="block">
+      <Typography
+        variant="caption"
+        sx={{ color: "text.secondary", display: "block" }}>
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={600}>
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
         {value}
       </Typography>
     </Paper>
@@ -30,7 +32,7 @@ export default function BlindTraceTimeline({ trace }: { trace: BlindTrace }) {
   return (
     <Box className="mt-3">
       <Box className="flex items-center gap-2 mb-2">
-        <Typography variant="subtitle2" fontWeight={600}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           {t('blindTrace.title')}
         </Typography>
         <Chip
@@ -68,7 +70,7 @@ export default function BlindTraceTimeline({ trace }: { trace: BlindTrace }) {
       </Box>
 
       {/* 基线采样 */}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: "text.secondary" }}>
         {t('blindTrace.baselineSamples', { count: trace.baselineSamples.length })}
       </Typography>
       <Stack direction="row" spacing={1} className="flex-wrap mb-3">
@@ -101,7 +103,7 @@ export default function BlindTraceTimeline({ trace }: { trace: BlindTrace }) {
               </Typography>
             </AccordionSummary>
             <AccordionDetails>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {t('blindTrace.trueSamples', { count: p.trueSamples.length })}
               </Typography>
               <Stack direction="row" spacing={1} className="flex-wrap mb-2">
@@ -115,7 +117,7 @@ export default function BlindTraceTimeline({ trace }: { trace: BlindTrace }) {
                   />
                 ))}
               </Stack>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {t('blindTrace.falseSamples', { count: p.falseSamples.length })}
               </Typography>
               <Stack direction="row" spacing={1} className="flex-wrap mb-2">
@@ -130,7 +132,7 @@ export default function BlindTraceTimeline({ trace }: { trace: BlindTrace }) {
                 ))}
               </Stack>
               {/* 逐采样真假差异：审计"到底差在哪" */}
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {t('blindTrace.trueFalseDiff', { count: p.diffs?.length ?? 0 })}
               </Typography>
               <Stack spacing={1} className="mt-1">

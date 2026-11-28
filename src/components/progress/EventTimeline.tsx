@@ -46,7 +46,7 @@ export default function EventTimeline({ events, running = false }: EventTimeline
 
   return (
     <>
-      <Stack direction="row" alignItems="center" spacing={1} className="mb-1">
+      <Stack direction="row" spacing={1} className="mb-1" sx={{ alignItems: "center" }}>
         {running && (
           <Box
             aria-label="live"
@@ -54,10 +54,10 @@ export default function EventTimeline({ events, running = false }: EventTimeline
             sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: '#22c55e', flexShrink: 0 }}
           />
         )}
-        <Typography variant="subtitle2" fontWeight={600}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
           {t('scan.events')}
         </Typography>
-        <Typography variant="caption" color="text.secondary" className="mono">
+        <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
           {events.length}
         </Typography>
         {!autoFollow && (
@@ -80,7 +80,7 @@ export default function EventTimeline({ events, running = false }: EventTimeline
         }}
       >
         {events.length === 0 && (
-          <Typography variant="caption" color="text.secondary" className="mono">
+          <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
             {t('scan.noEvents')}
           </Typography>
         )}

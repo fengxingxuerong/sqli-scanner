@@ -23,7 +23,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             后端 isSafeSessionPath 只收「工作目录下的文件名」或系统临时目录内路径，
             绝对路径与 .. 逃逸一律拒绝 —— 提示里要写清，否则用户填绝对路径会拿到 400。 */}
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.sessionFileLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.sessionFileLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             aria-label={t('scanConfig.sessionFileLabel')}
@@ -31,7 +31,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             value={config.sessionFile ?? ''}
             onChange={handleText('sessionFile')}
           />
-          <Typography variant="caption" color="text.disabled">{t('scanConfig.sessionFileHint')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>{t('scanConfig.sessionFileHint')}</Typography>
         </Box>
 
         {/* [2026-09-29 UI-REACH] CSRF 会话层。子字段（token 名/方法/刷新频率）只在 csrfUrl
@@ -39,7 +39,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             后端口径：csrfMethod 只认 GET/POST；csrfRefreshFreq 取 1-10000；
             csrfUrl 非 http(s) 或越出授权范围（scope）会被静默丢弃（logger.warn）。 */}
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.csrfUrlLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.csrfUrlLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder="http://target/login"
@@ -47,11 +47,11 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             value={config.csrfUrl ?? ''}
             onChange={handleText('csrfUrl')}
           />
-          <Typography variant="caption" color="text.disabled">{t('scanConfig.csrfHint')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>{t('scanConfig.csrfHint')}</Typography>
         </Box>
         <Box className={`grid grid-cols-3 gap-2 ${config.csrfUrl ? '' : 'opacity-60'}`}>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('scanConfig.csrfTokenNameLabel')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.csrfTokenNameLabel')}</Typography>
             <input
               className="mt-1 w-full px-3 py-2 border rounded text-sm"
               placeholder="csrf_token"
@@ -62,7 +62,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             />
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('scanConfig.csrfMethodLabel')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.csrfMethodLabel')}</Typography>
             <select
               className="mt-1 w-full px-3 py-2 border rounded text-sm"
               aria-label={t('scanConfig.csrfMethodLabel')}
@@ -75,7 +75,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             </select>
           </Box>
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('scanConfig.csrfFreqLabel')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.csrfFreqLabel')}</Typography>
             <input
               className="mt-1 w-full px-3 py-2 border rounded text-sm"
               type="number"
@@ -95,7 +95,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
         {/* [2026-09-29 UI-REACH] 会话保活（对标 --safe-url/--safe-freq）。safeFreq 依赖
             safeUrl（后端只在 safeUrl 合法时才读 safeFreq），故未填 safeUrl 时置灰。 */}
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.safeUrlLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.safeUrlLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder="http://target/health"
@@ -103,10 +103,10 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
             value={config.safeUrl ?? ''}
             onChange={handleText('safeUrl')}
           />
-          <Typography variant="caption" color="text.disabled">{t('scanConfig.safeUrlHint')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>{t('scanConfig.safeUrlHint')}</Typography>
         </Box>
         <Box className={config.safeUrl ? '' : 'opacity-60'}>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.safeFreqLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.safeFreqLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             type="number"
@@ -120,7 +120,7 @@ export default function SessionSection({ config, onChange }: ScanConfigSectionPr
               onChange({ safeFreq: Number.isFinite(n) && n >= 1 ? Math.floor(n) : undefined });
             }}
           />
-          <Typography variant="caption" color="text.disabled">{t('scanConfig.safeFreqHint')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>{t('scanConfig.safeFreqHint')}</Typography>
         </Box>
       </Stack>
     </Box>

@@ -84,17 +84,17 @@ export default function HistoryRowCard({
       }}
     >
       <CardContent className="py-3">
-        <Grid container alignItems="center" spacing={2}>
-          <Grid item xs={12} sm={6}>
-            <Typography variant="subtitle2" fontWeight={600} noWrap>
+        <Grid container spacing={2} sx={{ alignItems: "center" }}>
+          <Grid size={{ xs: 12, sm: 6 }}>
+            <Typography variant="subtitle2" noWrap sx={{ fontWeight: 600 }}>
               {targetUrl}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>
               {row.scanId.slice(0, 8)} · {formatTime(row.finishedAt)}
             </Typography>
           </Grid>
-          <Grid item xs={6} sm={3}>
-            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
               {risk ? (
                 <Chip
                   label={t('history.risk', { level: t(`risk.${risk.toLowerCase()}`) })}
@@ -109,12 +109,12 @@ export default function HistoryRowCard({
               <Chip label={t(meta.key)} size="small" color={meta.color} variant="outlined" />
               {isSqlmap && <Chip label="sqlmap" size="small" color="secondary" variant="outlined" />}
             </Stack>
-            <Typography variant="caption" color="text.secondary" className="mt-1">
+            <Typography variant="caption" className="mt-1" sx={{ color: "text.secondary" }}>
               {row.vulns > 0 ? t('history.vulns', { count: row.vulns }) : t('history.noVulns')}
             </Typography>
           </Grid>
-          <Grid item xs={6} sm={3}>
-            <Stack direction="row" spacing={1} justifyContent="flex-end">
+          <Grid size={{ xs: 6, sm: 3 }}>
+            <Stack direction="row" spacing={1} sx={{ justifyContent: "flex-end" }}>
               {canResume(row.local) && (
                 <Button
                   size="small"

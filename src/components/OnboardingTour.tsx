@@ -69,7 +69,7 @@ export default function OnboardingTour() {
       </DialogTitle>
       <DialogContent>
         <Stack spacing={3}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: "text.secondary" }}>
             {t('onboarding.welcomeDesc')}
           </Typography>
 
@@ -83,7 +83,7 @@ export default function OnboardingTour() {
           </Stepper>
 
           {/* 当前步内容：图标 + 标题 + 说明 */}
-          <Stack direction="row" spacing={2} alignItems="flex-start">
+          <Stack direction="row" spacing={2} sx={{ alignItems: "flex-start" }}>
             <Box
               sx={{
                 width: 48, height: 48, borderRadius: 2, flexShrink: 0,
@@ -96,16 +96,18 @@ export default function OnboardingTour() {
               {STEP_ICONS[step]}
             </Box>
             <Box>
-              <Typography variant="subtitle1" fontWeight={700} gutterBottom>
+              <Typography variant="subtitle1" gutterBottom sx={{ fontWeight: 700 }}>
                 {current.title}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.7 }}>
+              <Typography
+                variant="body2"
+                sx={{ color: "text.secondary", lineHeight: 1.7 }}>
                 {current.desc}
               </Typography>
             </Box>
           </Stack>
 
-          <Typography variant="caption" color="text.secondary" className="mono">
+          <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
             {t('onboarding.stepOf', { current: step + 1, total })}
           </Typography>
         </Stack>

@@ -71,8 +71,8 @@ export default function ValidityBanner({ report, className }: Props) {
         sx={{ alignItems: 'flex-start' }}
         aria-labelledby="validity-inconclusive-title"
       >
-        <Stack direction="row" spacing={1} alignItems="center" className="mb-1" flexWrap="wrap" useFlexGap>
-          <Typography id="validity-inconclusive-title" variant="subtitle2" fontWeight={700}>
+        <Stack direction="row" spacing={1} className="mb-1" useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
+          <Typography id="validity-inconclusive-title" variant="subtitle2" sx={{ fontWeight: 700 }}>
             {t('report.validity.inconclusiveTitle')}
           </Typography>
           {validity && (
@@ -85,7 +85,7 @@ export default function ValidityBanner({ report, className }: Props) {
             <Typography variant="body2">
               {t('report.validity.inconclusivePoints', { count: validity.inconclusivePoints?.length ?? 0 })}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: "text.secondary" }}>
               {t('report.validity.advicePrefix')}{validity.advice}
             </Typography>
           </Box>
@@ -98,9 +98,9 @@ export default function ValidityBanner({ report, className }: Props) {
   if (mode === 'negative') {
     return (
       <Alert severity="info" variant="outlined" className={className}>
-        <Typography variant="body2" fontWeight={600}>{t('report.validity.negativeReliable')}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('report.validity.negativeReliable')}</Typography>
         {validity && (
-          <Typography variant="caption" color="text.secondary">{validity.reason}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{validity.reason}</Typography>
         )}
       </Alert>
     );
@@ -113,7 +113,7 @@ export default function ValidityBanner({ report, className }: Props) {
         {t('report.validity.reliableWithVulns', { total: validity?.counts?.total ?? 0 })}
       </Typography>
       {validity?.suggestBackoffMs != null && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('report.validity.suggestBackoff', { ms: validity.suggestBackoffMs })}
         </Typography>
       )}

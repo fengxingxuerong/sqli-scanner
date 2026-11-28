@@ -233,10 +233,10 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
   if (!data || model.length === 0) {
     return (
       <Box className="space-y-1" role="tree" aria-label={t('dbTree.treeLabel')}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
           {t('dbTree.noData')}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('dbTree.emptyHint')}
         </Typography>
       </Box>
@@ -258,7 +258,7 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
 
   return (
     <Box className="space-y-2" role="tree" aria-label={t('dbTree.treeLabel')}>
-      <Typography variant="subtitle2" fontWeight={600}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
         {t('dbTree.treeLabel')}
       </Typography>
       {/* 快速搜索过滤 */}
@@ -276,7 +276,7 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
         </Alert>
       )}
       {filtered.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: "text.secondary" }}>
           {t('dbTree.noMatch')}
         </Typography>
       )}
@@ -325,8 +325,8 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
                       <Typography
                         component="span"
                         variant="caption"
-                        color="text.secondary"
                         className="!ml-1"
+                        sx={{ color: "text.secondary" }}
                       >
                         {t('dbTree.exportRowCount', { count: rows.length })}
                       </Typography>
@@ -338,7 +338,7 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
                     {/* 数据预览列：列名下方显示前 2 行（逗号分隔） */}
                     {rows.length > 0 && (
                       <Box className="mt-1">
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{ color: "text.secondary" }}>
                           {t('dbTree.previewRowsLabel')}
                         </Typography>
                         {rows.slice(0, 2).map((r, ri) => (
@@ -371,7 +371,7 @@ export default function DbTree({ data }: { data: ExtractedData | null }) {
         );
       })}
       <Paper variant="outlined" className="p-2">
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {/* [E2-FIX 2026-09-29] 直拖模式下 databases 为空数组，摘要按推导出的库清单计数 */}
           {t('dbTree.summary', { count: model.length })}
         </Typography>

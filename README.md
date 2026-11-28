@@ -187,8 +187,8 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **9 种检测技术** | union / error / boolean / time / stacked / oob / second_order / inline / nosql |
 | **18 种数据库** | MySQL / PostgreSQL / SQL Server / Oracle / SQLite / MariaDB / TiDB / DM8 / ClickHouse / DB2 / Sybase / Firebird / Informix / H2 / Access / HSQLDB / Derby / MonetDB | **6 种真实引擎全链路验证 + 3 种部分通道验证 + 9 种模板适配**（分层见下） |
 | **1968 条 payload 模板** | 主库 1817 + 子句 137 + OOB 14（含跨库/技术重复）+ 686 条声明式注册表 |
-| **234 个 tamper 插件** | 覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；语义与真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
-| **62 WAF 指纹** | 自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率 |
+| **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
+| **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
 | **原生 MCP** | `node server/bin/cli.js mcp`，9 个工具；默认严格 SSRF，授权内网目标需显式放行 |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
 
@@ -388,11 +388,11 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 591/591 通过（覆盖率门禁 stmts 88.17 / branch 79.76 / func 84.50，阈值 88/77/67）
+- 前端测试: 591/591 通过（覆盖率门禁 stmts 88.18 / branch 79.79 / func 84.57，阈值 88/77/67）
 - 服务端测试: 4428 用例（4424 pass / 0 fail / 4 skip，并发口径 2026-11-28 复测；4 skip 为环境依赖显式跳过。覆盖率 lines 95.43 / branch 81.62 / func 89.56，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
-- Tamper 插件: 234 个（对齐 sqlmap 官方 tamper 全集；形态差异与真机 A/B 边界见维护者指南）
-- WAF 识别: 62 条指纹；真实商业云 WAF 命中率仍未验证
+- Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
+- WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证
 
 ## 验证与边界
 

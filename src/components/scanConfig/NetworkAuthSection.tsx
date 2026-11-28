@@ -47,7 +47,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
       <SectionTitle hintKey="networkAuth">{t('scanConfig.networkAuth')}</SectionTitle>
       <Stack spacing={2}>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.proxyLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.proxyLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.proxyPlaceholder')}
@@ -57,7 +57,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.basicAuthLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.basicAuthLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.basicAuthPlaceholder')}
@@ -81,7 +81,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.cookieLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.cookieLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.cookiePlaceholder')}
@@ -98,7 +98,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.headersLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.headersLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.headersPlaceholder')}
@@ -126,7 +126,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
         {/* [批次14 实战 P1-6] 登录编排最小版：url 有值即启用（username 建议同填，
             后端包装门按 username 存在与否判定）。字段名默认由登录页自动探测。 */}
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.loginUrlLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.loginUrlLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.loginUrlPlaceholder')}
@@ -134,13 +134,13 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
             value={config.login?.url ?? ''}
             onChange={(e) => setLoginField(config, onChange, 'url', e.target.value)}
           />
-          <Typography variant="caption" color="text.disabled" className="block">
+          <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
             {t('scanConfig.loginUrlHint')}
           </Typography>
         </Box>
         {(config.login?.url ?? '') !== '' && (
           <Box>
-            <Typography variant="caption" color="text.secondary">{t('scanConfig.loginCredLabel')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.loginCredLabel')}</Typography>
             <input
               className="mt-1 w-full px-3 py-2 border rounded text-sm"
               placeholder={t('scanConfig.loginCredPlaceholder')}
@@ -168,7 +168,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
             url 有值即启用；tokenField 留空则按常见字段名自动探测，探测不到时报告会写明
             「试过哪些字段 + 响应顶层有哪些键」。 */}
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.refreshUrlLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.refreshUrlLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.refreshUrlPlaceholder')}
@@ -176,14 +176,14 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
             value={config.bearerRefresh?.url ?? ''}
             onChange={(e) => setRefreshField(config, onChange, 'url', e.target.value)}
           />
-          <Typography variant="caption" color="text.disabled" className="block">
+          <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
             {t('scanConfig.refreshUrlHint')}
           </Typography>
         </Box>
         {(config.bearerRefresh?.url ?? '') !== '' && (
           <Box className="grid grid-cols-2 gap-2">
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('scanConfig.refreshTokenFieldLabel')}</Typography>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.refreshTokenFieldLabel')}</Typography>
               <input
                 className="mt-1 w-full px-3 py-2 border rounded text-sm"
                 placeholder="data.access_token"
@@ -193,7 +193,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
               />
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">{t('scanConfig.refreshTokenLabel')}</Typography>
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.refreshTokenLabel')}</Typography>
               <input
                 className="mt-1 w-full px-3 py-2 border rounded text-sm"
                 placeholder={t('scanConfig.refreshTokenPlaceholder')}
@@ -201,7 +201,7 @@ export default function NetworkAuthSection({ config, onChange }: ScanConfigSecti
                 value={config.bearerRefresh?.refreshToken ?? ''}
                 onChange={(e) => setRefreshField(config, onChange, 'refreshToken', e.target.value)}
               />
-              <Typography variant="caption" color="text.disabled" className="block">
+              <Typography variant="caption" className="block" sx={{ color: "text.disabled" }}>
                 {t('scanConfig.refreshTokenHint')}
               </Typography>
             </Box>

@@ -61,7 +61,7 @@ export default function ReportExport() {
 
   return (
     <Box className="space-y-2">
-      <Typography variant="subtitle2" fontWeight={600}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
         {t('reportExport.title')}
       </Typography>
       <Box className="flex gap-2 flex-wrap">
@@ -88,7 +88,7 @@ export default function ReportExport() {
         </Button>
       </Box>
 
-      <Typography variant="subtitle2" fontWeight={600} sx={{ mt: 1 }}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 600, mt: 1 }}>
         {t('reportExport.dumpTitle')}
       </Typography>
       <Box className="flex gap-2 flex-wrap">
@@ -119,7 +119,7 @@ export default function ReportExport() {
         </Button>
       </Box>
       {!canExportDump && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('reportExport.noDumpData')}
         </Typography>
       )}

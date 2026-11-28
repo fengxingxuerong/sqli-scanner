@@ -65,21 +65,21 @@ function SqlmapVulnCard({ v }: { v: SqlmapVulnEntry }) {
       }}
     >
       <CardContent className="py-3">
-        <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
           <Box>
-            <Typography variant="subtitle2" fontWeight={600}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
               {v.param ? t('report.sqlmapVuln.param', { param: v.param }) : t('report.sqlmapVuln.unknownParam')}
             </Typography>
-            <Typography variant="caption" color="text.secondary">{t('report.sqlmapVuln.confirmedInjection')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.confirmedInjection')}</Typography>
           </Box>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Chip label={v.technique} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
             <Chip label={t('risk.critical')} size="small" sx={{ backgroundColor: '#d32f2f', color: '#fff' }} />
           </Stack>
         </Stack>
         {open && (
           <Box className="mt-3 pt-3 border-t border-gray-200">
-            <Typography variant="caption" color="text.secondary">{t('report.sqlmapVuln.rawHitLine')}</Typography>
+            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.rawHitLine')}</Typography>
             {/* [D107] 原为硬编码白底 #f5f5f5，暗色主题下是一大块刺眼白斑 */}
             <Box
               component="pre"
@@ -142,7 +142,7 @@ export default function ReportPage() {
       <Container maxWidth="md" className="py-6">
         <Box className="text-center py-10">
           <LinearProgress className="mb-4" />
-          <Typography color="text.secondary">{t('report.loading')}</Typography>
+          <Typography sx={{ color: "text.secondary" }}>{t('report.loading')}</Typography>
         </Box>
       </Container>
     );
@@ -186,7 +186,7 @@ export default function ReportPage() {
   return (
     <Container maxWidth="lg" className="py-6">
       {/* 操作栏：返回 / 刷新 / 续跑 / 导出（D107：统一按钮外形，带图标与文字） */}
-      <Stack direction="row" spacing={2} className="mb-4" alignItems="center">
+      <Stack direction="row" spacing={2} className="mb-4" sx={{ alignItems: "center" }}>
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">{t('report.back')}</Button>
         <Button
           startIcon={<Refresh />}
@@ -213,7 +213,6 @@ export default function ReportPage() {
         chartCollapsed={chartCollapsed}
         onToggleCharts={() => setChartCollapsed((c) => !c)}
       />
-
 
       {/* 标签页 */}
       <Paper variant="outlined" className="mb-4">
@@ -275,22 +274,22 @@ export default function ReportPage() {
         <TabPanel value={tab} index={2}>
           <Stack spacing={2}>
             <Box>
-              <Typography variant="subtitle2" fontWeight={600}>{t('report.scanTarget')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.scanTarget')}</Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 {report.target?.baseUrl || '-'}
               </Typography>
             </Box>
             <Divider />
             <Box>
-              <Typography variant="subtitle2" fontWeight={600}>{t('report.scanDbms')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.scanDbms')}</Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 {report.dbms || t('report.dbmsUnidentified')}
               </Typography>
             </Box>
             <Divider />
             <Box>
-              <Typography variant="subtitle2" fontWeight={600}>{t('report.injectionPointCountLabel')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.injectionPointCountLabel')}</Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 {t('report.itemCount', { count: report.points?.length || 0 })}
               </Typography>
             </Box>
@@ -300,10 +299,10 @@ export default function ReportPage() {
               <>
                 <Divider />
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={600}>{t('report.pointList')}</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.pointList')}</Typography>
                   <Stack spacing={0.5} className="mt-1">
                     {(report.points ?? []).map((p) => (
-                      <Stack key={p.id} direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                      <Stack key={p.id} direction="row" spacing={1} useFlexGap sx={{ alignItems: "center", flexWrap: "wrap" }}>
                         <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
                           {p.location}.{p.param}
                         </Typography>
@@ -324,8 +323,8 @@ export default function ReportPage() {
             )}
             <Divider />
             <Box>
-              <Typography variant="subtitle2" fontWeight={600}>{t('report.scanTime')}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.scanTime')}</Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>
                 {fmtDate(report.startedAt)}
                 {report.finishedAt ? ` → ${fmtDate(report.finishedAt)}` : ''}
               </Typography>
@@ -334,7 +333,7 @@ export default function ReportPage() {
               <>
                 <Divider />
                 <Box>
-                  <Typography variant="subtitle2" fontWeight={600}>{t('report.wafDetection')}</Typography>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('report.wafDetection')}</Typography>
                   <Stack direction="row" spacing={1} className="mt-1">
                     {report.summary.wafDetected.map((w, i) => (
                       <Chip key={i} label={`${w.vendor} (${Math.round(w.confidence * 100)}%)`} size="small" color="warning" variant="outlined" />

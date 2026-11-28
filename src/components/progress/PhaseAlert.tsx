@@ -19,7 +19,7 @@ export default function PhaseAlert({ running, currentPhase, pct }: PhaseAlertPro
         </Alert>
       )}
       {running && pct == null && currentPhase && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('progress.phasePreparing')}
         </Typography>
       )}

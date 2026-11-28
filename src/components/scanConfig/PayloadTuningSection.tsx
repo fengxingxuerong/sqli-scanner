@@ -25,7 +25,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           control={<Switch checked={config.prefilter !== false} onChange={handleToggle('prefilter')} />}
           label={t('scanConfig.prefilterLabel')}
         />
-        <Typography variant="caption" color="text.disabled">
+        <Typography variant="caption" sx={{ color: "text.disabled" }}>
           {t('scanConfig.prefilterHint')}
         </Typography>
         <FormControlLabel
@@ -44,7 +44,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           label={t('scanConfig.useRegistryLabel')}
         />
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.testFilterLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.testFilterLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.testFilterPlaceholder')}
@@ -54,7 +54,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.testSkipLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.testSkipLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.testSkipPlaceholder')}
@@ -83,7 +83,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
               <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>
             ))}
           </Select>
-          <Typography variant="caption" color="text.disabled">
+          <Typography variant="caption" sx={{ color: "text.disabled" }}>
             {t('scanConfig.dbmsHint')}
           </Typography>
         </FormControl>
@@ -91,7 +91,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
         <Divider />
 
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.matchStringLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.matchStringLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.matchStringPlaceholder')}
@@ -101,7 +101,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.notStringLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.notStringLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.notStringPlaceholder')}
@@ -110,7 +110,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
             onChange={handleText('notString')}
           />
         </Box>
-        <Typography variant="caption" color="text.disabled">
+        <Typography variant="caption" sx={{ color: "text.disabled" }}>
           {t('scanConfig.anchorHint')}
         </Typography>
 
@@ -131,11 +131,11 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           control={<Switch checked={config.matchText ?? false} onChange={handleToggle('matchText')} />}
           label={t('scanConfig.matchTextLabel')}
         />
-        <Typography variant="caption" color="text.disabled">
+        <Typography variant="caption" sx={{ color: "text.disabled" }}>
           {t('scanConfig.matchTextHint')}
         </Typography>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.matchCodeLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.matchCodeLabel')}</Typography>
           <Stack direction="row" spacing={1} className="mt-1">
             <input
               className="w-full px-3 py-2 border rounded text-sm"
@@ -160,7 +160,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           </Stack>
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.matchRegexpLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.matchRegexpLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.matchRegexpPlaceholder')}
@@ -170,7 +170,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.trueRegexpLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.trueRegexpLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.trueRegexpPlaceholder')}
@@ -180,7 +180,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
           />
         </Box>
         <Box>
-          <Typography variant="caption" color="text.secondary">{t('scanConfig.falseRegexpLabel')}</Typography>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('scanConfig.falseRegexpLabel')}</Typography>
           <input
             className="mt-1 w-full px-3 py-2 border rounded text-sm"
             placeholder={t('scanConfig.falseRegexpPlaceholder')}
@@ -189,7 +189,7 @@ export default function PayloadTuningSection({ config, onChange }: ScanConfigSec
             onChange={handleText('falseRegexp')}
           />
         </Box>
-        <Typography variant="caption" color="text.disabled">
+        <Typography variant="caption" sx={{ color: "text.disabled" }}>
           {t('scanConfig.anchorFamilyHint')}
         </Typography>
       </Stack>

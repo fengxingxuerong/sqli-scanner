@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { IconButton, Popover, Tooltip, Typography } from '@mui/material';
-import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutlineOutlined';
 
 interface InfoHintProps {
   /** 提示文案。短形态为单行短句；rich 形态为可换行的长说明 */
@@ -75,7 +75,9 @@ export default function InfoHint({ text, rich = false, title }: InfoHintProps) {
         }}
       >
         {title && (
-          <Typography variant="subtitle2" fontWeight={700} sx={{ color: '#00d4ff', mb: 0.5 }}>
+          <Typography
+            variant="subtitle2"
+            sx={{ fontWeight: 700, color: '#00d4ff', mb: 0.5 }}>
             {title}
           </Typography>
         )}

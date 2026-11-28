@@ -77,18 +77,24 @@ export default function CyberPanel({
           )}
           <Box sx={{ minWidth: 0 }}>
             {title && (
-              <Typography variant="subtitle2" fontWeight={700} className="cyber-tag" sx={{ color: accent }}>
+              <Typography
+                variant="subtitle2"
+                className="cyber-tag"
+                sx={{ fontWeight: 700, color: accent }}>
                 {title}
               </Typography>
             )}
             {desc && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: "text.secondary" }}>
                 {desc}
               </Typography>
             )}
           </Box>
           {actions && (
-            <Stack direction="row" spacing={1} alignItems="center" sx={{ ml: 'auto' }}>
+            <Stack
+              direction="row"
+              spacing={1}
+              sx={{ alignItems: "center", ml: 'auto' }}>
               {actions}
             </Stack>
           )}

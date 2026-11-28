@@ -4,10 +4,11 @@
 // 关闭态语义：布尔关 = 发 false（引擎 `=== true` 严格判定，false 即关）；
 // 字符串留空 = 整个省键（与 handleText 既有口径一致，引擎走 falsy 兜底）。
 import { useTranslation } from 'react-i18next';
-import { Box, Typography, Switch, Stack, FormControlLabel, TextField } from '@mui/material';
+import { Box, Stack } from '@mui/material';
 import { createScanConfigActions } from './scanConfigActions';
 import type { ScanConfigSectionProps } from './sectionProps';
 import SectionTitle from './SectionTitle';
+import { ConfigTextField, ConfigToggle } from './ConfigControls';
 
 export default function AdvancedInjectionSection({ config, onChange }: ScanConfigSectionProps) {
   const { t } = useTranslation();
@@ -17,69 +18,48 @@ export default function AdvancedInjectionSection({ config, onChange }: ScanConfi
     <Box>
       <SectionTitle hintKey="advancedInjection">{t('scanConfig.advancedInjection')}</SectionTitle>
       <Stack spacing={2}>
-        {/* ── 三个严格布尔位（引擎 `config.x === true` 判定，false 也如实发送）── */}
-        <FormControlLabel
-          control={<Switch checked={config.noCast ?? false} onChange={handleToggle('noCast')} />}
+        <ConfigToggle
+          checked={config.noCast ?? false}
+          onChange={handleToggle('noCast')}
           label={t('scanConfig.noCastLabel')}
+          hint={t('scanConfig.noCastHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.noCastHint')}
-        </Typography>
-        <FormControlLabel
-          control={<Switch checked={config.hex ?? false} onChange={handleToggle('hex')} />}
+        <ConfigToggle
+          checked={config.hex ?? false}
+          onChange={handleToggle('hex')}
           label={t('scanConfig.hexLabel')}
+          hint={t('scanConfig.hexHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.hexHint')}
-        </Typography>
-        <FormControlLabel
-          control={<Switch checked={config.flushSession ?? false} onChange={handleToggle('flushSession')} />}
+        <ConfigToggle
+          checked={config.flushSession ?? false}
+          onChange={handleToggle('flushSession')}
           label={t('scanConfig.flushSessionLabel')}
+          hint={t('scanConfig.flushSessionHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.flushSessionHint')}
-        </Typography>
-        {/* ── 四个字符串旋钮（留空 = 关闭态，请求体省键）── */}
-        <TextField
-          size="small"
+        <ConfigTextField
           label={t('scanConfig.unionFromLabel')}
           value={config.unionFrom ?? ''}
           onChange={handleText('unionFrom')}
-          inputProps={{ 'aria-label': t('scanConfig.unionFromLabel') }}
+          hint={t('scanConfig.unionFromHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.unionFromHint')}
-        </Typography>
-        <TextField
-          size="small"
+        <ConfigTextField
           label={t('scanConfig.unionColsLabel')}
           value={config.unionCols ?? ''}
           onChange={handleText('unionCols')}
-          inputProps={{ 'aria-label': t('scanConfig.unionColsLabel') }}
+          hint={t('scanConfig.unionColsHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.unionColsHint')}
-        </Typography>
-        <TextField
-          size="small"
+        <ConfigTextField
           label={t('scanConfig.paramDelLabel')}
           value={config.paramDel ?? ''}
           onChange={handleText('paramDel')}
-          inputProps={{ 'aria-label': t('scanConfig.paramDelLabel') }}
+          hint={t('scanConfig.paramDelHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.paramDelHint')}
-        </Typography>
-        <TextField
-          size="small"
+        <ConfigTextField
           label={t('scanConfig.dumpWhereLabel')}
           value={config.dumpWhere ?? ''}
           onChange={handleText('dumpWhere')}
-          inputProps={{ 'aria-label': t('scanConfig.dumpWhereLabel') }}
+          hint={t('scanConfig.dumpWhereHint')}
         />
-        <Typography variant="caption" color="text.disabled">
-          {t('scanConfig.dumpWhereHint')}
-        </Typography>
       </Stack>
     </Box>
   );

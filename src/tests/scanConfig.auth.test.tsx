@@ -130,4 +130,3 @@ describe('ScanConfigPanel 网络与认证区', () => {
     expect(screen.getByLabelText(/启用断点续跑/)).toBeInTheDocument();
   });
 });
-

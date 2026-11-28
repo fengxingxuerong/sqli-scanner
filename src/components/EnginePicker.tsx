@@ -33,8 +33,12 @@ export default function EnginePicker({ engine, running, onEngineChange }: Engine
 
   return (
     <>
-      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-        <Typography variant="subtitle2" color="text.secondary">{t('scan.engine')}</Typography>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ alignItems: "center", flexWrap: "wrap" }}>
+        <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>{t('scan.engine')}</Typography>
         {/* [D85] 小白引导：两种引擎怎么选，一句话讲清 */}
         <InfoHint rich title={t('scan.engine')} text={t('configHints.enginePick')} />
         <Chip label={t('scan.engineBuiltin')} size="small"

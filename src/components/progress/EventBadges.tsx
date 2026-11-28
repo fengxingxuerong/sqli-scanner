@@ -14,7 +14,7 @@ export default function EventBadges({ badges, reqRate }: EventBadgesProps) {
   if (badges.length === 0 && reqRate == null) return null;
   return (
     <Box sx={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
-      <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
+      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: "wrap" }}>
         {badges.map((b) => (
           <Box
             key={b.label}

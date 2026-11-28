@@ -22,19 +22,11 @@ export default function ScanSidebar() {
       >
         <Stack spacing={1.25}>
           {[t('scan.sidebar.scopeSameOrigin'), t('scan.sidebar.scopeRedirect'), t('scan.sidebar.scopeSsrf')].map((line) => (
-            <Stack key={line} direction="row" spacing={1.25} alignItems="flex-start">
+            <Stack key={line} direction="row" spacing={1.25} sx={{ alignItems: "flex-start" }}>
               <Box
-                sx={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: '1px',
-                  bgcolor: 'var(--cy-cyan)',
-                  mt: 0.9,
-                  flexShrink: 0,
-                  boxShadow: '0 0 6px rgba(0, 212, 255, 0.6)',
-                }}
+                sx={{ width: 6, height: 6, borderRadius: '1px', bgcolor: 'var(--cy-cyan)', mt: 0.9, flexShrink: 0, boxShadow: '0 0 6px rgba(0, 212, 255, 0.6)', }}
               />
-              <Typography variant="body2" color="text.secondary">{line}</Typography>
+              <Typography variant="body2" sx={{ color: "text.secondary" }}>{line}</Typography>
             </Stack>
           ))}
         </Stack>
@@ -47,11 +39,19 @@ export default function ScanSidebar() {
         dense
       >
         <Stack spacing={0.75}>
-          <Typography variant="body2" color="success.main" fontWeight={600}>{t('scan.sidebar.exit0')}</Typography>
-          <Typography variant="body2" color="error.main" fontWeight={600}>{t('scan.sidebar.exit2')}</Typography>
-          <Typography variant="body2" color="text.secondary" fontWeight={600}>{t('scan.sidebar.exit1')}</Typography>
+          <Typography
+            variant="body2"
+            sx={{ color: "success.main", fontWeight: 600 }}>{t('scan.sidebar.exit0')}</Typography>
+          <Typography
+            variant="body2"
+            sx={{ color: "error.main", fontWeight: 600 }}>{t('scan.sidebar.exit2')}</Typography>
+          <Typography
+            variant="body2"
+            sx={{ color: "text.secondary", fontWeight: 600 }}>{t('scan.sidebar.exit1')}</Typography>
         </Stack>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+        <Typography
+          variant="caption"
+          sx={{ color: "text.secondary", display: 'block', mt: 1.25 }}>
           {t('scan.sidebar.exitDiff')}
         </Typography>
       </CyberPanel>

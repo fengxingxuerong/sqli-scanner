@@ -18,7 +18,13 @@ import { hasDumpData, dumpToCsv, dumpToJson, tableToCsv, tableToJson } from '../
 import type { ExtractedData } from '../shared/types';
 
 const data = (o: Partial<ExtractedData>): ExtractedData =>
-  ({ databases: [], tables: {}, columns: {}, rows: {}, ...o }) as ExtractedData;
+  (({
+    databases: [],
+    tables: {},
+    columns: {},
+    rows: {},
+    ...o
+  }) as ExtractedData);
 
 describe('hasDumpData：有没有拖库数据', () => {
   it('null / undefined / 全空 → false（不能让「没拖到」显示出导出按钮）', () => {
