@@ -24,6 +24,14 @@ export const OR_TRUTH_MIN_DELTA = 1000;
 // [D325] 动态数值归一化 / 空白判定的实现与判据注释已迁至
 // detectorSupport/booleanResponse.js（纯搬移，方法论不变）。
 
+/** @param {any} detector @param {any} ctx @param {any} target @param {any} point @param {string} payload @returns {Promise<any>} */
+async function sendUsableClauseProbe(detector, ctx, target, point, payload) {
+  const request = detector.buildRequest(target, point, payload);
+  let response = await detector.send(ctx.httpClient, ctx, request, ctx);
+  if (detector.unusableOf(response)) response = await detector.send(ctx.httpClient, ctx, request, ctx);
+  return response;
+}
+
 // 布尔盲注检测器
 // 思路：构造真假条件（AND 1=1 / AND 1=2），比对两次响应差异判定注入
 export class BooleanBlindDetector extends Detector {
@@ -457,14 +465,14 @@ export class BooleanBlindDetector extends Detector {
   // —— 子句位置布尔轮：真假对覆盖 ORDER BY（逗号拼接）/ GROUP BY（HAVING 追加）/ HAVING / LIMIT（表达式）——
   // 判定与 legacy 一致：真≈基线 且 假≠基线 且 真假有意义差异（显式匹配指标配置时改用 matchMetrics）。
   async _clauseRound(ctx, result) {
-    const { httpClient, target, point, dbms } = ctx;
+    const { target, point, dbms } = ctx;
     const orig = point.originalValue || '1';
     const pairs = buildClausePairs(dbms && PAYLOADS[dbms] ? dbms : 'MySQL', { orig }, { maxTotal: 6 });
     if (!pairs.length) return result;
     // 基线 2 次（与 legacy 同参），供「真≈基线 / 假≠基线」判定
     const baselines = [];
     for (let i = 0; i < 2; i++) {
-      const r = await this.send(httpClient, ctx, this.buildRequest(target, point, orig), ctx);
+      const r = await sendUsableClauseProbe(this, ctx, target, point, orig);
       // [FIX 2026-09-21] 空/失败的 body 不得进动态块学习（详见 _robustDetect 里的同名注释）：
       // 本分支只采样 2 次，混入 1 个空串时 pairs=1、diffCount=1 → 1/1 > 0.5 →
       // 全部块判成动态块 → 判定恒"相似" → boolean 漏报。比 5 次采样的分支更脆。
@@ -475,8 +483,8 @@ export class BooleanBlindDetector extends Detector {
     for (const pair of pairs) {
       const truePayload = this.obfuscateValue(ctx, pair.truePayload);
       const falsePayload = this.obfuscateValue(ctx, pair.falsePayload);
-      const rTrue = await this.send(httpClient, ctx, this.buildRequest(target, point, truePayload), ctx);
-      const rFalse = await this.send(httpClient, ctx, this.buildRequest(target, point, falsePayload), ctx);
+      const rTrue = await sendUsableClauseProbe(this, ctx, target, point, truePayload);
+      const rFalse = await sendUsableClauseProbe(this, ctx, target, point, falsePayload);
       if (explicit) {
         if (this.matchMetrics(rTrue, rFalse, ctx.config) === true) {
           this._markClauseHit(result, point, dbms, pair, truePayload, falsePayload, `响应匹配多指标（${this._metricLabels(ctx.config)}）`);
@@ -507,8 +515,8 @@ export class BooleanBlindDetector extends Detector {
           const fBodies = [fBody];
           let usable = !(this.unusableOf(rTrue) || this.unusableOf(rFalse));
           for (let s = 1; s < n && usable; s++) {
-            const rrT = await this.send(httpClient, ctx, this.buildRequest(target, point, truePayload), ctx);
-            const rrF = await this.send(httpClient, ctx, this.buildRequest(target, point, falsePayload), ctx);
+            const rrT = await sendUsableClauseProbe(this, ctx, target, point, truePayload);
+            const rrF = await sendUsableClauseProbe(this, ctx, target, point, falsePayload);
             if (this.unusableOf(rrT) || this.unusableOf(rrF)) { usable = false; break; }
             tBodies.push(String(rrT?.data ?? ''));
             fBodies.push(String(rrF?.data ?? ''));

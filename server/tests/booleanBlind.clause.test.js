@@ -5,6 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BooleanBlindDetector } from '../src/engine/detectors/BooleanBlindDetector.js';
+import { netFailureResponse } from '../src/engine/egressOpts.js';
 
 // 捕获客户端：记录每个请求的注入值（query q 参数），可通过数据集判定子句轮是否发出 ORDER BY 变体
 function captureClient() {
@@ -74,4 +75,24 @@ test('G3: useRegistry=true + level=3 → 主轮仅 where 子句条目（不含�
     }
   }
   assert.ok(pairs.some((p) => p.id), 'useRegistry 路径应从注册表取到 where 条目');
+});
+
+test('子句轮：首次探针网络失败时重试一次，不把瞬时失败写成未命中', async () => {
+  const detector = new BooleanBlindDetector();
+  const normal = { status: 200, headers: {}, data: '<p>基准页面</p>' };
+  const falsePage = { status: 500, headers: {}, data: '<p>Subquery returns more than 1 row</p>' };
+  let trueCalls = 0;
+  detector.send = async (_httpClient, _ctx, request) => {
+    const value = extractQuery(request.url);
+    if (value === '1') return normal;
+    if (value.includes('(SELECT 1)')) {
+      trueCalls += 1;
+      return trueCalls === 1 ? netFailureResponse(new Error('timeout')) : normal;
+    }
+    if (value.includes('UNION SELECT 2')) return falsePage;
+    return normal;
+  };
+  const result = await detector._clauseRound(buildCtx({}, { useRegistry: true, level: 2 }), { vulnerable: false });
+  assert.equal(result.vulnerable, true);
+  assert.ok(trueCalls >= 2, '首次失败的真条件探针应被重试');
 });
