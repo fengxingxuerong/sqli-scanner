@@ -1,0 +1,161 @@
+<section id="sqli-progress" class="viz" aria-labelledby="sqli-progress-title">
+  <style>
+    #sqli-progress{--ink:#17211b;--muted2:#5d6a61;--paper:#f6f8f5;--line:#dce3dc;--green:#19734a;--greenbg:#e7f4ec;--amber:#935b09;--amberbg:#fff3da;--red:#b42318;--redbg:#fff0ed;color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+    #sqli-progress *{box-sizing:border-box}
+    #sqli-progress .head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;padding:4px 0 18px;border-bottom:1px solid var(--line)}
+    #sqli-progress .eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;color:var(--green);margin-bottom:6px}
+    #sqli-progress h2{font-size:23px;line-height:1.3;margin:0 0 6px;letter-spacing:-.02em}
+    #sqli-progress .sub{color:var(--muted2);font-size:13px;line-height:1.65;margin:0}
+    #sqli-progress .stamp{white-space:nowrap;font-size:12px;color:var(--muted2);padding-top:4px}
+    #sqli-progress .hero{margin-top:16px;padding:18px;border:1px solid #ead3a9;background:var(--amberbg);border-radius:12px;display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start}
+    #sqli-progress .hero-mark{width:34px;height:34px;border-radius:50%;background:#fff9ed;display:grid;place-items:center;color:var(--amber);font-weight:800;border:1px solid #edd5a7}
+    #sqli-progress .hero h3{font-size:16px;margin:0 0 5px}
+    #sqli-progress .hero p{font-size:13px;line-height:1.65;margin:0;color:#684b1d}
+    #sqli-progress .metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:14px 0 20px}
+    #sqli-progress .metric{border:1px solid var(--line);border-radius:10px;padding:13px 14px;background:var(--background)}
+    #sqli-progress .metric-label{font-size:12px;color:var(--muted2);margin-bottom:5px}
+    #sqli-progress .metric-value{font-size:20px;font-weight:750;line-height:1.25;font-variant-numeric:tabular-nums}
+    #sqli-progress .metric-note{font-size:11px;color:var(--muted2);margin-top:5px;line-height:1.45}
+    #sqli-progress .section{margin-top:20px}
+    #sqli-progress .section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:10px}
+    #sqli-progress h3{font-size:16px;margin:0}
+    #sqli-progress .section-note{font-size:12px;color:var(--muted2);margin:3px 0 0;line-height:1.5}
+    #sqli-progress .count{font-size:12px;color:var(--muted2);white-space:nowrap}
+    #sqli-progress .filters{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+    #sqli-progress .filter{border:1px solid var(--line);background:var(--background);color:var(--muted2);border-radius:999px;padding:6px 11px;font:inherit;font-size:12px;cursor:pointer}
+    #sqli-progress .filter[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+    #sqli-progress .filter:focus-visible,#sqli-progress summary:focus-visible{outline:3px solid #79b99a;outline-offset:2px}
+    #sqli-progress .batch-list,#sqli-progress .action-list{display:grid;gap:8px}
+    #sqli-progress .batch{border:1px solid var(--line);border-radius:10px;background:var(--background);overflow:hidden}
+    #sqli-progress .batch[hidden],#sqli-progress .action[hidden]{display:none}
+    #sqli-progress .batch.current{border-color:#d8bd86}
+    #sqli-progress summary{cursor:pointer;list-style:none;padding:12px 14px;display:grid;grid-template-columns:54px minmax(0,1fr) auto;gap:10px;align-items:center}
+    #sqli-progress summary::-webkit-details-marker{display:none}
+    #sqli-progress .batch-id{font-size:12px;font-weight:800;font-variant-numeric:tabular-nums}
+    #sqli-progress .batch-title{font-size:13px;font-weight:650;line-height:1.5}
+    #sqli-progress .batch-date{display:block;font-size:11px;font-weight:400;color:var(--muted2);margin-top:2px}
+    #sqli-progress .badge{display:inline-flex;align-items:center;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:650;white-space:nowrap}
+    #sqli-progress .done{background:var(--greenbg);color:var(--green)}
+    #sqli-progress .working{background:var(--amberbg);color:var(--amber)}
+    #sqli-progress .blocked{background:var(--redbg);color:var(--red)}
+    #sqli-progress .pending{background:#eef1ee;color:#526057}
+    #sqli-progress .detail{border-top:1px solid var(--line);padding:12px 14px 14px 78px;font-size:12px;line-height:1.7;color:var(--muted2)}
+    #sqli-progress .detail p{margin:0 0 6px}
+    #sqli-progress .detail p:last-child{margin-bottom:0}
+    #sqli-progress .detail strong{color:var(--ink)}
+    #sqli-progress .quality-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    #sqli-progress .quality-card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--background)}
+    #sqli-progress .quality-card h4{font-size:13px;margin:0 0 10px}
+    #sqli-progress .qrow{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid #edf0ed;font-size:12px;line-height:1.45}
+    #sqli-progress .qrow span{color:var(--muted2)}
+    #sqli-progress .qrow strong{text-align:right;font-variant-numeric:tabular-nums}
+    #sqli-progress .action{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:start;border-bottom:1px solid var(--line);padding:11px 2px}
+    #sqli-progress .action:last-child{border-bottom:0}
+    #sqli-progress .priority{font-size:11px;font-weight:800;color:var(--muted2);padding-top:2px}
+    #sqli-progress .action-title{font-size:13px;font-weight:650;line-height:1.45}
+    #sqli-progress .action-desc{font-size:12px;color:var(--muted2);line-height:1.55;margin-top:3px}
+    #sqli-progress .empty{padding:16px;border:1px dashed var(--line);border-radius:10px;text-align:center;color:var(--muted2);font-size:13px}
+    #sqli-progress .foot{margin-top:18px;padding-top:12px;border-top:1px solid var(--line);font-size:11px;color:var(--muted2);line-height:1.7}
+    @media(max-width:650px){#sqli-progress .head{display:block}#sqli-progress .stamp{margin-top:6px}#sqli-progress .metrics{grid-template-columns:1fr 1fr}#sqli-progress .quality-grid{grid-template-columns:1fr}#sqli-progress .detail{padding-left:14px}#sqli-progress summary{grid-template-columns:46px minmax(0,1fr);gap:8px}#sqli-progress summary .badge{grid-column:2;justify-self:start}#sqli-progress .action{grid-template-columns:25px minmax(0,1fr)}#sqli-progress .action .badge{grid-column:2;justify-self:start}}
+    @media(prefers-reduced-motion:no-preference){#sqli-progress .batch,#sqli-progress .filter{transition:border-color .15s,background-color .15s}}
+  </style>
+
+  <header class="head">
+    <div><div class="eyebrow">SQLI-SCANNER · 项目快照</div><h2 id="sqli-progress-title">从功能完善，转向交付与可信度收口</h2><p class="sub">源码版本 v1.4.1 · 当前批次 D318 · 本地与远端 master 同步至 D317</p></div>
+    <div class="stamp">核验日期<br><strong>2026-11-24</strong></div>
+  </header>
+
+  <div class="hero" role="status">
+    <div class="hero-mark" aria-hidden="true">!</div>
+    <div><h3>当前关键路径：先修 D318 复杂度门禁，再完成收口与提交</h3><p>本轮实测 gate:fast 在 complexity 步停止，useEvents 的函数行数与圈复杂度共 8 项超过基线。核心聚焦测试和类型检查已通过，但尚不能判定本批可提交。</p></div>
+  </div>
+
+  <div class="metrics" aria-label="关键状态">
+    <div class="metric"><div class="metric-label">最新公开 Release</div><div class="metric-value">v1.4.0</div><div class="metric-note">v1.4.1 有本地 tag，公开最新版仍落后源码</div></div>
+    <div class="metric"><div class="metric-label">本轮聚焦测试</div><div class="metric-value">44 / 44</div><div class="metric-note">服务端 24 + 前端 20，全部通过</div></div>
+    <div class="metric"><div class="metric-label">当前快门禁</div><div class="metric-value" style="color:var(--red)">未通过</div><div class="metric-note">22 步计划在第 3 步终止，复杂度 8 项违规</div></div>
+    <div class="metric"><div class="metric-label">待处理依赖 PR</div><div class="metric-value">16</div><div class="metric-note">远端实时读取；含多项大版本升级</div></div>
+  </div>
+
+  <section class="section" aria-labelledby="batch-heading">
+    <div class="section-head"><div><h3 id="batch-heading">近期批次</h3><p class="section-note">展开查看每批成果、验证证据与边界</p></div><span class="count" id="batch-count"></span></div>
+    <div class="filters" role="group" aria-label="按提交状态筛选批次">
+      <button type="button" class="filter" data-batch-filter="all" aria-pressed="true">全部</button>
+      <button type="button" class="filter" data-batch-filter="committed" aria-pressed="false">已提交并推送</button>
+      <button type="button" class="filter" data-batch-filter="local" aria-pressed="false">本地未提交</button>
+    </div>
+    <div class="batch-list" id="batch-list"></div>
+    <div class="empty" id="batch-empty" hidden>当前筛选没有批次；请切换上方筛选条件。</div>
+  </section>
+
+  <section class="section" aria-labelledby="quality-heading">
+    <div class="section-head"><div><h3 id="quality-heading">质量基线与外部验证</h3><p class="section-note">历史实测记录，不等同于本轮全量重跑</p></div></div>
+    <div class="quality-grid">
+      <article class="quality-card"><h4>D317 已提交基线</h4><div class="qrow"><span>收口门禁</span><strong>55 / 55</strong></div><div class="qrow"><span>验收套件</span><strong>25 PASS · 0 FAIL · 2 SKIP</strong></div><div class="qrow"><span>服务端用例（11-22 台账）</span><strong>4,377</strong></div><div class="qrow"><span>前端用例（11-22 台账）</span><strong>581</strong></div><div class="qrow"><span>行 / 分支 / 函数覆盖率</span><strong>95.34% / 81.54% / 89.44%</strong></div></article>
+      <article class="quality-card"><h4>D315 五裁判本机复跑（11-22）</h4><div class="qrow"><span>Juice Shop / VAmPI / DVWA</span><strong>2/2 · 2/2 · 5/5</strong></div><div class="qrow"><span>VulnLab</span><strong>2 / 2</strong></div><div class="qrow"><span>Benchmark 三份清单</span><strong>187 / 187 真值</strong></div><div class="qrow"><span>Benchmark 安全对照</span><strong>0 / 157 误报</strong></div><div class="qrow"><span>证据边界</span><strong>合成靶场，不外推通用检出率</strong></div></article>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="action-heading">
+    <div class="section-head"><div><h3 id="action-heading">下一步工作</h3><p class="section-note">按当前阻塞与交付收益排序</p></div><span class="count" id="action-count"></span></div>
+    <div class="filters" role="group" aria-label="按工作类型筛选待办">
+      <button type="button" class="filter" data-action-filter="all" aria-pressed="true">全部</button>
+      <button type="button" class="filter" data-action-filter="delivery" aria-pressed="false">交付收口</button>
+      <button type="button" class="filter" data-action-filter="engineering" aria-pressed="false">工程优化</button>
+      <button type="button" class="filter" data-action-filter="evidence" aria-pressed="false">能力证据</button>
+    </div>
+    <div class="action-list" id="action-list"></div>
+    <div class="empty" id="action-empty" hidden>该分类暂无待办；可切换查看其他工作。</div>
+  </section>
+
+  <footer class="foot">口径：本地 Git / 文件与 2026-11-24 实测；远端 GitHub Release、Actions 与开放 PR 实时读取。CI #491（push）失败，同提交 #492（schedule）成功；二者不可互相替代。D315/D317 的测试数字为历史证据，本轮仅复跑了 D318 聚焦测试、类型检查与 gate:fast。</footer>
+
+  <script>
+    (() => {
+      const root = document.getElementById('sqli-progress');
+      const batches = [
+        {id:'D318',date:'2026-11-23',status:'local',badge:'本地 · 门禁红',title:'终态 SSE 事件瘦身',summary:'scan_completed 仅保留终态元数据，报告本体改由前端经 REST 拉取，统一历史落库与重连对账的数据源。',verify:'本轮复测：服务端 24/24、前端 20/20、两端类型检查通过。',edge:'gate:fast 未通过：useEvents 函数行数与圈复杂度共 8 项超基线；全量收口与验收未在本轮重跑。'},
+        {id:'D317',date:'2026-11-23',status:'committed',badge:'已提交并推送',title:'coverage 与真网解耦 + SSE 单次序列化 + 时序行为表',summary:'消除覆盖率测试的真实 DNS 依赖；同一 SSE 事件仅序列化一次；固化跨平台时序判据口径。',verify:'提交记录：gate:fast 20/20、gate:close 55/55、acceptance 25 PASS / 0 FAIL / 2 SKIP。',edge:'对应 push CI #491 失败；同提交 schedule CI #492 成功，push 发版链仍需单独核销。'},
+        {id:'D316',date:'2026-11-23',status:'committed',badge:'已提交并推送',title:'两条 CI flake 根修 + 裁判退出码 + 台账快门禁',summary:'修复事件循环监测与 REALISTIC 档时序抖动；五个裁判脚本统一留退出码；台账一致性进入 gate:fast 恒跑组。',verify:'相关测试修后分别 20/20、3/3；gate-fast 自证通过。',edge:'发版解卡仍需有效 push CI 与 Release 链结果，不能以定时任务全绿替代。'},
+        {id:'D315',date:'2026-11-22',status:'committed',badge:'已提交并推送',title:'五裁判复跑 + Benchmark 超时崩溃修复',summary:'五类外部裁判本机实测；修复单个 Benchmark 用例超时导致整轮 TypeError 的裁判脚本缺陷。',verify:'Benchmark 三份清单合计 187/187 真值、0/157 误报、证据不足 0；其余裁判结果见质量区。',edge:'未在该批跑 27 套 acceptance 全量；Benchmark 为合成靶场，不能外推真实世界检出率。'},
+        {id:'D314',date:'2026-11-21',status:'committed',badge:'已提交并推送',title:'四方言定库补齐 + 方言覆盖双向守卫',summary:'为 SAP MaxDB、Vertica、CUBRID、Presto 补上报错识别、自动定库与检测门，加入覆盖双向守卫。',verify:'守卫修前 10 红 2 绿，修后 14/14；相关定库与高频测试 84/84。',edge:'四方言仍未经真机验证；本批只证明静态移植与函数级链路。'},
+        {id:'D313',date:'2026-11-21',status:'committed',badge:'已提交并推送',title:'sqlmap 官方 tests / 报错语料对账',summary:'修复宽泛报错词抢先匹配导致 Firebird、Informix 定库误判的问题，改为精确方言优先。',verify:'新增守卫 4/4；相关定库、高频与守卫测试 70/70。',edge:'本机缺少 Firebird / Informix 真库，只做真函数级对账与单测守卫。'}
+      ];
+      const actions = [
+        {p:'01',type:'delivery',status:'blocked',badge:'阻塞中',title:'拆分 useEvents 终态处理，恢复复杂度门禁',desc:'保持 D318 行为与测试口径不变，完成 gate:fast、gate:close、acceptance 后再提交。'},
+        {p:'02',type:'delivery',status:'pending',badge:'待处理',title:'核销 push CI #491，打通 v1.4.1 Release',desc:'最新公开 Release 仍为 v1.4.0（6 个资产）；以有效 push CI 和 Release 资产为完成口径。'},
+        {p:'03',type:'delivery',status:'pending',badge:'待处理',title:'分批清理 16 个 Dependabot PR',desc:'先核验 minor/patch，再将 React、MUI、TypeScript、Vite、Express 等大版本升级分批回归。'},
+        {p:'04',type:'engineering',status:'pending',badge:'待处理',title:'治理 O(n) 审计重写、logs 增长与贴线大文件',desc:'覆盖 findingTriage / authAudit / scanLedger；主动拆分 BooleanBlindDetector 等大文件。'},
+        {p:'05',type:'evidence',status:'pending',badge:'待补证据',title:'补 WAF 与四方言真机验证',desc:'WAF 62 条指纹仍是台账唯一 unverified；四方言目前只打通报错到定库链路。'},
+        {p:'06',type:'evidence',status:'pending',badge:'待处理',title:'DVGA 自动化与 acceptance 27/27',desc:'将 GraphQL 参考靶场升级为回归判据，并消除 Benchmark 与 AI 网关两项 SKIP。'}
+      ];
+      const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const batchList = root.querySelector('#batch-list');
+      batchList.innerHTML = batches.map(b => `<details class="batch ${b.status === 'local' ? 'current' : ''}" data-status="${b.status}" ${b.status === 'local' ? 'open' : ''}><summary><span class="batch-id">${b.id}</span><span class="batch-title">${esc(b.title)}<span class="batch-date">${b.date}</span></span><span class="badge ${b.status === 'local' ? 'working' : 'done'}">${b.badge}</span></summary><div class="detail"><p>${esc(b.summary)}</p><p><strong>验证：</strong>${esc(b.verify)}</p><p><strong>边界：</strong>${esc(b.edge)}</p></div></details>`).join('');
+      const actionList = root.querySelector('#action-list');
+      actionList.innerHTML = actions.map(a => `<article class="action" data-type="${a.type}"><span class="priority">${a.p}</span><div><div class="action-title">${esc(a.title)}</div><div class="action-desc">${esc(a.desc)}</div></div><span class="badge ${a.status}">${a.badge}</span></article>`).join('');
+      function bindFilter(kind) {
+        const isBatch = kind === 'batch';
+        const buttons = [...root.querySelectorAll(`[data-${kind}-filter]`)];
+        const items = [...root.querySelectorAll(isBatch ? '.batch' : '.action')];
+        const count = root.querySelector(`#${kind}-count`);
+        const empty = root.querySelector(`#${kind}-empty`);
+        const apply = filter => {
+          let visible = 0;
+          items.forEach(item => {
+            const show = filter === 'all' || item.dataset[isBatch ? 'status' : 'type'] === filter;
+            item.hidden = !show;
+            if (show) visible += 1;
+          });
+          buttons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset[`${kind}Filter`] === filter)));
+          count.textContent = `显示 ${visible} / ${items.length} 项`;
+          empty.hidden = visible !== 0;
+        };
+        buttons.forEach(button => button.addEventListener('click', () => apply(button.dataset[`${kind}Filter`])));
+        apply('all');
+      }
+      bindFilter('batch');
+      bindFilter('action');
+    })();
+  </script>
+</section>

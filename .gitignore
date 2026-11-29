@@ -271,3 +271,7 @@ ai-report/
 #   .dsh-vision-router/ —— 视觉路由工具的截图缓存（artifacts/*.png，非本仓产物）
 /data/
 .dsh-vision-router/
+
+# [D341 2026-11-30] 根级 output/ 是批次排障日志的临时落点（首例：D329 的 d329-*.log）。
+# 同 reports/、logs/ 策略：运行/排障产物不入库，磁盘文件保留；要留证的手工搬到 logs/test-evidence/ 或 docs/。
+/output/

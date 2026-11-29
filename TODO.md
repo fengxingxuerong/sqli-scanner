@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-11-30 批次 D341 · 证据回填与评价报告入库（零代码）
+
+**起点**：11-26→11-29 的重采证据（检测回归 19/19、全量验收 25 PASS / 1 FAIL / 1 SKIP、WAF / OOB
+时间戳）与两份 VulnLab 外部裁判（11-27、11-28）留在工作树未入库；独立评价报告（2026-11-26）与
+进度看板（2026-11-24）一直未跟踪；`output/` 是 D329 排障日志残留，`gate:fast` 报「无自动映射」。
+
+**改动**：
+- 回填 4 份证据：detection-report（11-29 重跑 19/19，D340 修复后）、acceptance-report（11-28 全量，
+  FAIL=检测回归 orderby，由 D340 修复并 3 轮 19/19 复验）、oob-real-report、waf-real-report。
+- 新增 vulnlab-lab external-judge 2026-11-27 / 11-28 两份。
+- 项目评价报告-2026-11-26.md 与 项目进度看板-2026-11-24.html 入库（沿根级按日期命名的
+  评价/交付报告既有惯例，同 `下一步进步空间-2026-11-23.md`）。
+- `.gitignore` 补 `/output/`（运行/排障产物不入库，同 `reports/` 策略；磁盘文件保留）。
+
+**验证**：改动前基线 `gate:fast` 16/16（33.2s）；改动后复跑全绿；`changelog-index --check`、
+`facts:check`、`quality-ledger --check` 通过。
+
+**边界**：零代码改动；acceptance-report 里的 1 FAIL 是 11-28 时点事实，不回改历史结论，
+修复证据见 D340 与 detection-report 的 11-29 重跑。
+
+---
+
 ## 2026-11-29 批次 D340 · ORDER BY 子句探针瞬时失败重试
 
 **起点**：最终单轮验收的 `orderby` 只检出 time、漏掉预期 boolean；隔离复跑 30/30 通过，
