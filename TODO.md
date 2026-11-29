@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-30 批次 D343 · perf 请求预算基线钉住 + sqlmap 导出 minify
+
+**起点**：《下一步进步空间》登记的「perf:budget 只打印不落基线」与 11-01 卡死报告
+量化路径的残余——性能数字「测了但不钉住」，请求预算上涨无人守。sqlmapRoutes 的
+pretty 序列化是 P2-1 在 MCP 面（D235）之外最后一处。
+
+**改动**：
+- 探针三模式：`--write`（确定性请求数落盘 `docs/_perf-budget.json`，耗时/CPU 不入基线）、
+  `--check`（上涨=回归 exit 1 / 下降=改善放行 / 键缺失或抛错=结构漂移 exit 2）、
+  `--selftest`（超/平/降/缺四态自证）；默认打印输出逐字不变。
+- 三向接线：gate-list 55→57 项 + gate-close must 表 + ci.yml/ci-local 各两步
+  （e2e/perf 入口走 D276 e2e 入口型核对口径）。
+- sqlmapRoutes 导出 JSON minify（对齐 D235）。
+
+**验证**：--selftest 绿；基线落盘（检测 96 + 提取 35，与 2026-10-03 量级一致）；
+压低基线实测 exit 1、恢复绿；gateListWiring 三向核对绿；quality-ledger 重生成。
+
+**边界**：time/stacked/oob 慢通道与完整拖库路径仍未采样；有意改预算须复跑 --write 并说明。
+
+---
+
 ## 2026-11-30 批次 D342 · 主目标 DNS 假红测试修复 + 11-29 证据回填
 
 **起点**：11-29 全量验收服务端单测 fail=5。定位：[D329]「主目标 DNS 预检失败立即终止」后，

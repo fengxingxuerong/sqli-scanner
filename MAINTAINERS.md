@@ -187,7 +187,15 @@ npm run artifact:drift   # 入库的 e2e 基线产物必须等于当前代码跑
 
 ```bash
 npm run perf:budget    # 打印分检测器明细（含 CPU 时间）+ 提取阶段直连路径 + 跨检测器重复请求 + 未采样通道清单
+node e2e/perf/request-budget.probe.mjs --write    # [D343] 请求数落盘 docs/_perf-budget.json 基线（耗时/CPU 是波动量不入基线）
+node e2e/perf/request-budget.probe.mjs --check    # 与基线比对：上涨=回归 exit 1；下降=改善放行（建议 --write 收紧）；键缺失/探针抛错=结构漂移 exit 2
+node e2e/perf/request-budget.probe.mjs --selftest # 比对判据自证（超/平/降/缺四态都有牙）
 ```
+
+> [D343] 起 `--check` 进收口清单与 CI/ci-local（perf-budget + 自证两项）：请求数是
+> 确定性数字（stub 响应恒定 ⇒ 同引擎代码必得同请求数），所以可以精确钉住——
+> 请求预算悄悄上涨（多探测、多重发、误加循环）在收口就红，不再依赖有人记得跑
+> perf:budget 看打印。有意改动请求预算的批次：复跑 `--write` 并在 CHANGELOG 说明原因。
 
 > ⚠️ 本节**刻意不写死数字**：探针结果随 `level/risk/technique` 与目标响应形态变化，
 > 写进文档就会漂移（本仓已多次踩「文档现状段过期」）。要数字就跑上面那条命令。

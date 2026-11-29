@@ -178,7 +178,10 @@ sqlmapRoutes.get(
     if (FORMAT_EXT[rawFormat] === 'json') {
       res.setHeader('content-type', 'application/json; charset=utf-8');
       res.setHeader('content-disposition', `attachment; filename="sqlmap-${safeId}.json"`);
-      return res.send(JSON.stringify(report, null, 2));
+      // [D343] minify：对齐 D235 MCP 面（get_report）的先例——消费方是工具/代理，
+      // pretty 序列化的空白让同一份报告多耗传输体积，无解析收益
+      // （jq / 各语言 JSON 解析器对空白不敏感）。
+      return res.send(JSON.stringify(report));
     }
     res.setHeader('content-type', 'text/markdown; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="sqlmap-${safeId}.md"`);

@@ -397,7 +397,7 @@ npm run test:all
 ## 验证与边界
 
 - 质量门禁、测试覆盖率与结论台账：[docs/质量台账.md](docs/质量台账.md)
-- 性能请求预算：`npm run perf:budget`（不写死随配置漂移的数字）
+- 性能请求预算：`npm run perf:budget`（打印口径，不写死随配置漂移的数字）；基线门禁 `node e2e/perf/request-budget.probe.mjs --check`（确定性请求数落盘 [docs/_perf-budget.json](docs/_perf-budget.json)，**只许持平或下降**，[D343] 起进收口清单）
 - 架构、评测证据、历史推翻链与维护命令：[MAINTAINERS.md](MAINTAINERS.md)
 - 文档导航：[docs/INDEX.md](docs/INDEX.md)
 

@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 22 个批次（D321–D342，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
+**本段覆盖 23 个批次（D321–D343，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D343 | 11-30 | perf 请求预算基线钉住 + sqlmap 导出 minify |
 | D342 | 11-30 | 主目标 DNS 假红测试修复 + 11-29 证据回填 |
 | D341 | 11-30 | 证据回填与评价报告入库 |
 | D340 | 11-29 | ORDER BY 子句探针瞬时失败重试 |
@@ -37,6 +38,31 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-11-30 批次 D343 · perf 请求预算基线钉住 + sqlmap 导出 minify
+
+**起点**：11-26 评价遗留项复核后仅存的「测了但不钉住」——`perf:budget`（[D237] 建的离线
+stub 探针）打印完数字就散：不落基线、不进门禁，请求预算悄悄上涨（多探测、多重发、误加
+循环）没人知道。同批收 P2-1 残留：sqlmap 导出 JSON 的 pretty 序列化（[D235] 只收了 MCP 面）。
+
+**改动**：
+- `e2e/perf/request-budget.probe.mjs`：顶层计数逻辑收拢为 `collectMetrics`；新增
+  `--write`（请求数落盘 `docs/_perf-budget.json`；耗时/CPU 是波动量不入基线）、`--check`
+  （上涨=回归 exit 1；下降=改善放行并提示收紧；键缺失或探针抛错=结构漂移 exit 2；基线
+  缺失 exit 2）、`--selftest`（比对判据「超/平/降/缺」四态自证）。默认打印模式输出逐字不变。
+- 门禁三向接线：`scripts/lib/gate-list.mjs` 增 `perf-budget` + 自证（55→57 项）、
+  `scripts/gate-close.mjs` must 表补名、ci.yml 与 ci-local.mjs 各两步——探针在 `e2e/perf/`，
+  按 [D276] 的 e2e 入口型三向核对口径接线。
+- `server/src/api/sqlmapRoutes.js` 导出 JSON minify（对齐 [D235] MCP 面先例）。
+
+**验证**：`--selftest` 绿；`--write` 落盘（检测 96 + 提取 35 请求、跨检测器重复 1 条，
+与 2026-10-03 参考量级一致）；端到端有牙实测——压低基线 1 后 `--check` exit 1 带回归明细，
+恢复后绿；`gateListWiring.guard` 三向核对绿；quality-ledger 重生成。
+
+**边界**：基线只含确定性请求数，不含耗时/CPU；time/stacked/oob 慢通道与完整拖库路径
+仍未采样（探针头注释明示）；有意改请求预算的批次需复跑 `--write` 并在 CHANGELOG 说明。
+
+---
 
 ### 2026-11-30 批次 D342 · 主目标 DNS 假红测试修复 + 11-29 证据回填
 

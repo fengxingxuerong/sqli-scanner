@@ -199,6 +199,10 @@ const GATES = [
     // [D232 2026-11-02] 正则 ReDoS 面：检测器正则跑在目标可控的响应体上
     ['ReDoS 审计判据自证（危险样本必须判出/安全样本不得误报）', 'node scripts/redos-audit.mjs --selftest'],
     ['ReDoS 审计（静态候选 + worker 限时动态探测）', 'node scripts/redos-audit.mjs'],
+    // [D343 2026-11-30] perf 请求预算基线（与 ci.yml 同步接线；gateListWiring 三向核对要求）：
+    // e2e/perf 探针的确定性请求数落盘 docs/_perf-budget.json，只许持平或下降。
+    ['perf 请求预算基线（请求只许持平或下降）', 'node e2e/perf/request-budget.probe.mjs --check'],
+    ['perf 请求预算判据自证（超基线必须红）', 'node e2e/perf/request-budget.probe.mjs --selftest'],
     // [D234 2026-11-02] 已作废口径不得复述回当前文档（D130 漏扫 e2e/ 的历史教训）
     ['作废口径复述检测自证（构造样本必须红）', 'node scripts/stale-claim-check.mjs --selftest'],
     ['作废口径复述检测（README 类当前文档）', 'node scripts/stale-claim-check.mjs'],
