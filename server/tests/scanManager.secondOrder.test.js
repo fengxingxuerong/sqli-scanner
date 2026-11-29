@@ -13,9 +13,13 @@ import {
 import * as eventBus from '../src/core/eventBus.js';
 
 // 构造带二阶配置的目标（缺省走 defaults.secondOrder）
+// [D342 2026-11-30] 主目标 host 从 `mock` 改字面回环 IP（端口 9 不可达）：hostname 会走
+// 真实 DNS，D329 起「主目标 DNS 预检失败立即终止」后解析失败会在 discover 预检抛
+// AppError(1003)，两个「完整 _run」用例假红（2026-11-30 本机 NXDOMAIN 实测）。字面 IP
+// 无 DNS 依赖；二阶检测器/解析器在本文件全是桩，没有任何组件会真连 9 端口。
 function makeTarget(secondOrder) {
   const config = secondOrder === undefined ? {} : { techniques: ['union', 'error', 'boolean', 'time'], secondOrder };
-  return createTarget({ url: 'http://mock/page', method: 'GET', config });
+  return createTarget({ url: 'http://127.0.0.1:9/page', method: 'GET', config });
 }
 
 // 构造一个潜在存储点（POST 表单点）或非存储点
@@ -186,7 +190,8 @@ test('完整 _run：二阶默认关闭时不写入、不新增漏洞', async () 
   };
 
   // 不传 secondOrder → 走 defaults（enabled:false）
-  const target = createTarget({ url: 'http://mock/page', method: 'GET', config: { techniques: ['union', 'error', 'boolean', 'time'] } });
+  // [D342 2026-11-30] 同 makeTarget：字面回环 IP，避免 hostname 走真实 DNS 被 D329 预检拒绝
+  const target = createTarget({ url: 'http://127.0.0.1:9/page', method: 'GET', config: { techniques: ['union', 'error', 'boolean', 'time'] } });
   const scanId = 'so-full-2';
   sm.scans.set(scanId, { target, report: createReport(scanId, target), status: 'running', cancelled: false });
   eventBus.create(scanId);

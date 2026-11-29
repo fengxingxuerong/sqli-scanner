@@ -42,7 +42,14 @@ function makeManager(plan) {
 
 async function runScan(sm, config) {
   const scanId = await sm.start({
-    url: 'http://x.test/?id=1',
+    // [D342 2026-11-30] 主目标改字面回环 IP（端口 9 不可达）。原 `x.test` 是保留 TLD，
+    // 是否能解析完全取决于本机 DNS 路径——D329 起「主目标 DNS 预检失败立即终止」后，
+    // 解析失败会在预检就杀掉扫描，检测器 0 调用，5 个调度断言假红（2026-11-30 本机
+    // NXDOMAIN 实测；此前全绿只是当时的 DNS 路径碰巧把它解析出来了）。
+    // 本文件是纯调度编排测试（检测器/指纹/提取器全桩，parser 对纯 query URL 离线），
+    // 字面 IP 无 DNS 查询、也无任何桩外组件会真连 9 端口；D329 的 fail-closed 语义
+    // 有自己的专用测试，这里不放宽任何断言。
+    url: 'http://127.0.0.1:9/?id=1',
     config: { concurrency: 1, ratePerSec: 100, techniques: (config && config.techniques) || TECHNIQUE_TYPES, ...config },
   });
   // 等待 _run 完成（轮询状态）

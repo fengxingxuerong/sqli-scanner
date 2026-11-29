@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 21 个批次（D321–D341，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
+**本段覆盖 22 个批次（D321–D342，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D342 | 11-30 | 主目标 DNS 假红测试修复 + 11-29 证据回填 |
 | D341 | 11-30 | 证据回填与评价报告入库 |
 | D340 | 11-29 | ORDER BY 子句探针瞬时失败重试 |
 | D339 | 11-28 | 前端分段接线测试性能收口 |
@@ -36,6 +37,32 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-11-30 批次 D342 · 主目标 DNS 假红测试修复 + 11-29 证据回填
+
+**起点**：11-29 全量验收（工作区 clean @ 6f8ca140）服务端单测 fail=5；定位为 [D329] 起
+「主目标 DNS 预检失败立即终止」后，调度/二阶两类**纯编排测试**用保留 TLD（`x.test`）与
+`mock` 主机名当主目标——本机 NXDOMAIN 路径下扫描在预检即被杀，检测器 0 调用，断言假红
+（此前长期全绿只是当时的 DNS 路径碰巧把它解析出来了，属环境性 flake，非检测逻辑回归）。
+
+**改动**：
+- `server/tests/scanManager.scheduling.test.js` / `scanManager.secondOrder.test.js` 主目标改
+  字面回环 IP（`127.0.0.1:9` 不可达端口）：这两处检测器/指纹/提取器全桩、parser 对纯 query
+  URL 离线，字面 IP 无 DNS 查询、也无桩外组件会真连 9 端口；**不放宽任何断言**。D329 的
+  fail-closed 语义由 `scanTargetPreflight.guard.test.js` 等专用测试钉住，不受影响。
+- 回填 11-29 证据：detection-report（19/19 复验）、acceptance-report（27/27 断言全跑出；
+  服务端单测 fail=5 即本批修复对象；OWASP Benchmark 裁判环境就绪后首转 PASS，真值 43/43、
+  安全对照 0/24 误报）、oob-real-report、waf-real-report 时间戳重生成；VulnLab 外部裁判
+  11-29 一份（low/medium 档全检出 + high 参数化档零误报）入库。
+
+**验证**：两文件 10/10 通过（修复前 NXDOMAIN 下假红）；服务端全量 `npm test` 干净复跑
+4429 用例（4423 pass / **0 fail** / 6 skip，skip 为环境依赖显式跳过）；`gate:fast`、
+`changelog-index --check`、`facts:check` 通过。
+
+**边界**：只改测试主目标写法与证据回填；不触碰检测逻辑与 D329 语义；acceptance-report
+里 fail=5 是 11-29 时点事实，修复证据以本批测试文件与复跑记录为准。
+
+---
 
 ### 2026-11-30 批次 D341 · 证据回填与评价报告入库
 
