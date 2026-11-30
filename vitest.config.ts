@@ -32,18 +32,20 @@ export default defineConfig({
     env: { NODE_ENV: 'test' },
     setupFiles: ['./vitest.setup.ts'],
     include: ['src/tests/**/*.{test,spec}.{ts,tsx}'],
-    // 单文件串行执行：本机 jsdom + 多个测试文件并行时偶发挂起（进程不退），
-    // 关闭文件级并行避免挂起；单文件内部用例仍按默认并行运行。
-    // CI 环境恢复并行以缩短流水线耗时（需排除偶发挂起已解决的环境）。
-    fileParallelism: IS_CI,
-    // 线程池单线程：默认 forks 池在本机偶发 worker 子进程意外退出（tinypool
-    // "Worker exited unexpectedly"）导致整轮崩溃；threads+singleThread 稳定通过。
-    // CI 使用默认 forks 池（多 worker 并行），本地保持单线程稳定。
+    // [D346 2026-11-30] 本地恢复并行：Node 24.22.1 + vitest 5.1.2 下三轮全量实测
+    //（63.2s / 53.6s / 49.9s，71 文件 591 用例全绿；串行基线 303.5s）——2026-09-13
+    // 记录的两个历史问题在当前环境均未复现：① 本地多文件并行偶发挂起（进程不退）；
+    // ② forks 池 tinypool "Worker exited unexpectedly"。历史问题为「偶发」型，
+    // 三轮绿不能证明永不复发 ⇒ 留逃生阀：VITEST_SERIAL=1 回到串行（threads 单线程
+    // + 关文件并行，即旧姿态），复发时不必改配置。
+    // CI 不受影响（GITHUB_ACTIONS 下本就并行，forks 池）。
+    fileParallelism: process.env.VITEST_SERIAL === '1' ? false : true,
+    // 线程池：本地 threads 多线程；CI 用默认 forks 池（多 worker 并行）。
     pool: IS_CI ? 'forks' : 'threads',
     poolOptions: IS_CI
       ? {}
       : {
-          threads: { singleThread: true },
+          threads: { singleThread: process.env.VITEST_SERIAL === '1' },
         },
     // [FLAKY-FIX 2026-10-04] 单用例超时 5s → 15s：CI runner 上**重渲染型**用例实测比本机慢
     // 2–3 倍 —— `src/tests/scanPage.test.tsx` 的「显式关闭 enableExtract」在 CI（run #137）
