@@ -8,7 +8,7 @@
 // 用法：node scripts/gen-docs-index.mjs
 // ============================================================================
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -54,5 +54,33 @@ for (const [cat, items] of groups) {
   for (const it of items) lines.push(`- [${it.file}](./${encodeURIComponent(it.file)}) — ${it.title}`);
   lines.push('');
 }
+
+// [D345] 归档段：docs/archive/** 的历史评价/交付报告（时点快照）。归档不是删除——
+// 报告的「时点快照、不外推为现行口径」属性靠本段这句话守住；stale-claim-check
+// 仍按命名惯例扫描这些文件（D285 判据跟命名走，不跟目录走）。
+const ARCHIVE = resolve(DOCS, 'archive');
+const archiveFiles = [];
+const walkArchive = (dir) => {
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const ent of entries) {
+    const p = resolve(dir, ent.name);
+    if (ent.isDirectory()) walkArchive(p);
+    else if (ent.name.endsWith('.md')) archiveFiles.push(p);
+  }
+};
+walkArchive(ARCHIVE);
+if (archiveFiles.length) {
+  lines.push(`## 归档（历史评价/交付报告——时点快照，不外推为现行口径）（${archiveFiles.length}）`, '');
+  for (const p of archiveFiles.sort()) {
+    const rel = relative(DOCS, p).replace(/\\/g, '/');
+    const raw = readFileSync(p, 'utf8');
+    const h1 = (raw.match(/^# (.+)$/m) || [])[1] || rel.replace(/\.md$/, '');
+    const title = h1.length > 60 ? `${h1.slice(0, 57)}…` : h1;
+    lines.push(`- [${rel}](./${encodeURIComponent(rel)}) — ${title}`);
+  }
+  lines.push('');
+}
+
 writeFileSync(resolve(DOCS, 'INDEX.md'), lines.join('\n'), 'utf8');
-console.log(`[docs-index] ${files.length} 篇 → ${groups.size} 类 → docs/INDEX.md`);
+console.log(`[docs-index] ${files.length} 篇 → ${groups.size} 类 → docs/INDEX.md（另归档 ${archiveFiles.length} 篇）`);

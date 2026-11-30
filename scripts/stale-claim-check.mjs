@@ -94,6 +94,26 @@ const RULES = [
   },
 ];
 
+/**
+ * [D345] 收集 docs/archive/** 下按交付命名惯例的 .md。
+ * 交付/审计报告自根目录迁入 docs/archive/evals-2026/ 后仍须留在扫描集合：
+ * D285 的判据对象是**命名惯例**而非「所在目录」——历史时点文档里的作废结论
+ * 不因归档而变成现行口径（11-01《交付状态报告》的过期结论存活 11 天的教训）。
+ * @param {string[]} out 命中文件追加进该列表（调用方的收集数组）
+ */
+function archivedDeliveryReports(out) {
+  const collect = (dir) => {
+    let entries;
+    try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const ent of entries) {
+      const p = join(dir, ent.name);
+      if (ent.isDirectory()) collect(p);
+      else if (DELIVERY_REPORT_RE.test(ent.name)) out.push(p);
+    }
+  };
+  collect(join(ROOT, 'docs', 'archive'));
+}
+
 /** 只扫这些文件（README 类当前文档） */
 function targetFiles() {
   const out = [join(ROOT, 'README.md'), join(ROOT, 'AGENTS.md')];
@@ -121,6 +141,9 @@ function targetFiles() {
   for (const ent of rootEntries) {
     if (ent.isFile() && DELIVERY_REPORT_RE.test(ent.name)) out.push(join(ROOT, ent.name));
   }
+  // [D345] 交付/审计报告自根目录迁入 docs/archive/evals-2026/ 后仍须留在扫描集合
+  //（判据跟命名惯例走，不跟目录走；理由见 archivedDeliveryReports）。
+  archivedDeliveryReports(out);
   return [...new Set(out)].filter((p) => {
     try { return statSync(p).isFile(); } catch { return false; }
   });
@@ -205,6 +228,8 @@ function selftest() {
     // 新报告同样在扫描集合内：把死口径当本轮结论复述（无 allow 词）必须红
     [DELIVERY_NEW, '本轮全量验收 27/27 全断言，交付判定达成'],
     [DELIVERY_NEW, '本轮收口 gate:close 39/39 全绿'],
+    // [D345] 报告迁入 docs/archive/evals-2026/ 后 scope 仍命中——判据跟命名惯例走，不跟目录走
+    ['docs/archive/evals-2026/交付状态报告-2026-11-01.md', '| 判定 | **27 PASS / 0 BLOCKED / 0 FAIL / 0 SKIP**（27/27 跑出断言，EXIT=0） |'],
   ];
   const d285Good = [
     // 横幅豁免：同一行死口径，文档头部带 ⛔ 口径作废横幅 ⇒ 整份按历史留痕放过
@@ -258,7 +283,7 @@ function main() {
     return process.exit(1);
   }
   console.log(
-    `✔ 未检出已作废口径的复述（扫描 ${files.length} 个 README 类文档 + 根目录交付报告，${RULES.length} 条规则` +
+    `✔ 未检出已作废口径的复述（扫描 ${files.length} 个 README 类文档 + 交付/审计报告（根目录与 docs/archive/），${RULES.length} 条规则` +
       (bannerDocs ? `；${bannerDocs} 份带作废横幅按历史留痕豁免` : '') +
       '）'
   );

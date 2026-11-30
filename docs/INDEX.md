@@ -1,17 +1,25 @@
 # docs 导航索引
 
-> 由 `node scripts/gen-docs-index.mjs` 生成（2026-10-26），
-> 覆盖 docs/ 下 50 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
+> 由 `node scripts/gen-docs-index.mjs` 生成（2026-11-30），
+> 覆盖 docs/ 下 61 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
 
-## 其它（专题笔记与过程记录）（10）
+## 其它（专题笔记与过程记录）（18）
 
+- [AI-网关-runbook.md](./AI-%E7%BD%91%E5%85%B3-runbook.md) — AI 报告网关 Runbook（本地 LLM 网关 × ReportAI 流水线）
 - [Bearer令牌续期.md](./Bearer%E4%BB%A4%E7%89%8C%E7%BB%AD%E6%9C%9F.md) — Bearer/Token 自动续期（长扫描的会话维持）
 - [CI-集成.md](./CI-%E9%9B%86%E6%88%90.md) — 在 CI 里用 sqli-scanner 当 SQLi 门禁
+- [ReDoS-审计-2026-11-02.md](./ReDoS-%E5%AE%A1%E8%AE%A1-2026-11-02.md) — ReDoS 审计 —— 检测器正则的灾难性回溯面（D232）
 - [agent-装载.md](./agent-%E8%A3%85%E8%BD%BD.md) — 在 AI 代理宿主里装载 sqli-scanner（D175）
 - [blackbox-lab-已知问题与修复记录.md](./blackbox-lab-%E5%B7%B2%E7%9F%A5%E9%97%AE%E9%A2%98%E4%B8%8E%E4%BF%AE%E5%A4%8D%E8%AE%B0%E5%BD%95.md) — 黑盒评测：已知问题与修复记录
+- [ci-439-upload-evidence-2026-11-15.md](./ci-439-upload-evidence-2026-11-15.md) — #439 / #445 CI 日志取证 · 2026-11-15
+- [ci-456-benchmark-diagnosis-2026-11-18.md](./ci-456-benchmark-diagnosis-2026-11-18.md) — CI #456 Benchmark 接线首跑失败 · 诊断记录（2026-11-18）
 - [优化底账-2026-10-18.md](./%E4%BC%98%E5%8C%96%E5%BA%95%E8%B4%A6-2026-10-18.md) — 优化底账 · sqli-scanner（2026-10-18 建账）
+- [平台时序行为表.md](./%E5%B9%B3%E5%8F%B0%E6%97%B6%E5%BA%8F%E8%A1%8C%E4%B8%BA%E8%A1%A8.md) — 平台时序行为表（判据标定依据）
+- [方言声明化-D256.md](./%E6%96%B9%E8%A8%80%E5%A3%B0%E6%98%8E%E5%8C%96-D256.md) — D256 · 方言声明化（2026-11-06）
 - [服务端类型化.md](./%E6%9C%8D%E5%8A%A1%E7%AB%AF%E7%B1%BB%E5%9E%8B%E5%8C%96.md) — 服务端类型化档案（checkJs → strictNullChecks）
+- [检测器统一契约-D257.md](./%E6%A3%80%E6%B5%8B%E5%99%A8%E7%BB%9F%E4%B8%80%E5%A5%91%E7%BA%A6-D257.md) — 检测器统一契约（D257）
 - [自定义检测条目.md](./%E8%87%AA%E5%AE%9A%E4%B9%89%E6%A3%80%E6%B5%8B%E6%9D%A1%E7%9B%AE.md) — 自定义检测条目（`--payload-file`）
+- [覆盖率门禁接线-D260.md](./%E8%A6%86%E7%9B%96%E7%8E%87%E9%97%A8%E7%A6%81%E6%8E%A5%E7%BA%BF-D260.md) — D260 · 服务端覆盖率门禁的确定性收口
 - [请求变换脚本.md](./%E8%AF%B7%E6%B1%82%E5%8F%98%E6%8D%A2%E8%84%9A%E6%9C%AC.md) — 自定义请求变换脚本（签名 / 加密参数接口）
 - [质量台账.md](./%E8%B4%A8%E9%87%8F%E5%8F%B0%E8%B4%A6.md) — 质量台账（自动生成）
 - [配方包规范.md](./%E9%85%8D%E6%96%B9%E5%8C%85%E8%A7%84%E8%8C%83.md) — 配方包规范（CVE 定向检测）
@@ -52,10 +60,13 @@
 - [release-process.md](./release-process.md) — 发布流程（Release process）
 - [user-guide.md](./user-guide.md) — sqli-scanner 用户手册
 
-## 对标与竞品分析（sqlmap / Arjun / ZAP）（5）
+## 对标与竞品分析（sqlmap / Arjun / ZAP）（8）
 
 - [nuclei模板生态可行性调研-2026-10-25.md](./nuclei%E6%A8%A1%E6%9D%BF%E7%94%9F%E6%80%81%E5%8F%AF%E8%A1%8C%E6%80%A7%E8%B0%83%E7%A0%94-2026-10-25.md) — nuclei 式模板生态 · 可行性调研（2026-10-25，W43 对标排队项收口）
+- [sqlmap-对标底账.md](./sqlmap-%E5%AF%B9%E6%A0%87%E5%BA%95%E8%B4%A6.md) — sqlmap 对标底账（自动生成，勿手改）
 - [technique_inline_oob_tradeoff.md](./technique_inline_oob_tradeoff.md) — 检测技术取舍说明：Inline Queries（sqlmap `Q`）与 OOB 替代决策
+- [外部测试集对账-sqlmap官方tests-2026-11-21.md](./%E5%A4%96%E9%83%A8%E6%B5%8B%E8%AF%95%E9%9B%86%E5%AF%B9%E8%B4%A6-sqlmap%E5%AE%98%E6%96%B9tests-2026-11-21.md) — 外部测试集对账：sqlmap 官方 tests / 报错语料（2026-11-21，D313）
+- [架构对标-GitHub-SQLi-项目-2026-11-06.md](./%E6%9E%B6%E6%9E%84%E5%AF%B9%E6%A0%87-GitHub-SQLi-%E9%A1%B9%E7%9B%AE-2026-11-06.md) — 架构对标：sqli-scanner vs GitHub SQLi 类开源项目（2026-11-06）
 - [竞品对标-2026W43.md](./%E7%AB%9E%E5%93%81%E5%AF%B9%E6%A0%87-2026W43.md) — 竞品对标 · 2026-W43（10-19 ~ 10-25）
 - [竞品对标-2026W44.md](./%E7%AB%9E%E5%93%81%E5%AF%B9%E6%A0%87-2026W44.md) — 竞品对标 · 2026-10-26（滚动窗口 10-19 ~ 10-26，补 W43 未评的一层：agent 分发…
 - [竞品对标分析-2026-10-03.md](./%E7%AB%9E%E5%93%81%E5%AF%B9%E6%A0%87%E5%88%86%E6%9E%90-2026-10-03.md) — 竞品对标分析：sqli-scanner vs GitHub 同类精品（2026-10-03）
@@ -76,3 +87,59 @@
 ## 批次纪要与推进记录（按时间序的战报）（1）
 
 - [竞品吸收-tamper语义对上游-2026-10-06.md](./%E7%AB%9E%E5%93%81%E5%90%B8%E6%94%B6-tamper%E8%AF%AD%E4%B9%89%E5%AF%B9%E4%B8%8A%E6%B8%B8-2026-10-06.md) — 竞品吸收批次 D7 · tamper 语义反测上游官方 doctest（2026-10-06）
+
+## 归档（历史评价/交付报告——时点快照，不外推为现行口径）（53）
+
+- [archive/INDEX.md](./archive%2FINDEX.md) — docs/archive —— 一次性快照归档区
+- [archive/P2-dialect-probe-2026-09-22.md](./archive%2FP2-dialect-probe-2026-09-22.md) — P2 方言审计取证：H2 / HSQLDB / Derby 真引擎实测（2026-09-22）
+- [archive/WAF-真机对拍-2026-09-27.md](./archive%2FWAF-%E7%9C%9F%E6%9C%BA%E5%AF%B9%E6%8B%8D-2026-09-27.md) — 真机 ModSecurity 对拍（首次）—— 2026-09-27
+- [archive/api-audit.md](./archive%2Fapi-audit.md) — API 审计报告
+- [archive/dbms-验证复核-2026-09-12.md](./archive%2Fdbms-%E9%AA%8C%E8%AF%81%E5%A4%8D%E6%A0%B8-2026-09-12.md) — DBMS 支持验证等级 —— 复核记录（2026-09-12）
+- [archive/evals-2026/下一步进步空间-2026-11-23.md](./archive%2Fevals-2026%2F%E4%B8%8B%E4%B8%80%E6%AD%A5%E8%BF%9B%E6%AD%A5%E7%A9%BA%E9%97%B4-2026-11-23.md) — 下一步进步空间 · 2026-11-23
+- [archive/evals-2026/交付状态报告-2026-11-01.md](./archive%2Fevals-2026%2F%E4%BA%A4%E4%BB%98%E7%8A%B6%E6%80%81%E6%8A%A5%E5%91%8A-2026-11-01.md) — 交付状态报告 —— sqli-scanner 交付判定与剩余项
+- [archive/evals-2026/交付结项报告-2026-11-12.md](./archive%2Fevals-2026%2F%E4%BA%A4%E4%BB%98%E7%BB%93%E9%A1%B9%E6%8A%A5%E5%91%8A-2026-11-12.md) — sqli-scanner 全面交付结项报告 · 2026-11-12
+- [archive/evals-2026/交付门禁实跑记录-2026-11-12.md](./archive%2Fevals-2026%2F%E4%BA%A4%E4%BB%98%E9%97%A8%E7%A6%81%E5%AE%9E%E8%B7%91%E8%AE%B0%E5%BD%95-2026-11-12.md) — 交付门禁实跑记录 · 2026-11-12
+- [archive/evals-2026/全方面测试审计与本地LLM网关外部靶场实测-2026-11-01.md](./archive%2Fevals-2026%2F%E5%85%A8%E6%96%B9%E9%9D%A2%E6%B5%8B%E8%AF%95%E5%AE%A1%E8%AE%A1%E4%B8%8E%E6%9C%AC%E5%9C%B0LLM%E7%BD%91%E5%85%B3%E5%A4%96%E9%83%A8%E9%9D%B6%E5%9C%BA%E5%AE%9E%E6%B5%8B-2026-11-01.md) — 全方面测试审计 + 本地 LLM 网关 × 外部靶场实测 —— sqli-scanner
+- [archive/evals-2026/卡死风险与优化短板-2026-11-01.md](./archive%2Fevals-2026%2F%E5%8D%A1%E6%AD%BB%E9%A3%8E%E9%99%A9%E4%B8%8E%E4%BC%98%E5%8C%96%E7%9F%AD%E6%9D%BF-2026-11-01.md) — 卡死/冻结风险与优化短板全景 —— sqli-scanner
+- [archive/evals-2026/工程架构质量评估-2026-11-01.md](./archive%2Fevals-2026%2F%E5%B7%A5%E7%A8%8B%E6%9E%B6%E6%9E%84%E8%B4%A8%E9%87%8F%E8%AF%84%E4%BC%B0-2026-11-01.md) — sqli-scanner 工程架构质量评估
+- [archive/evals-2026/测试审计与外部靶场能力-2026-11-01.md](./archive%2Fevals-2026%2F%E6%B5%8B%E8%AF%95%E5%AE%A1%E8%AE%A1%E4%B8%8E%E5%A4%96%E9%83%A8%E9%9D%B6%E5%9C%BA%E8%83%BD%E5%8A%9B-2026-11-01.md) — 全方面测试审计 × 本地 LLM 网关 × 外部靶场能力实测
+- [archive/evals-2026/综合评价报告-2026-11-22.md](./archive%2Fevals-2026%2F%E7%BB%BC%E5%90%88%E8%AF%84%E4%BB%B7%E6%8A%A5%E5%91%8A-2026-11-22.md) — sqli-scanner 综合评价报告 · 2026-11-22
+- [archive/evals-2026/项目评价报告-2026-11-26.md](./archive%2Fevals-2026%2F%E9%A1%B9%E7%9B%AE%E8%AF%84%E4%BB%B7%E6%8A%A5%E5%91%8A-2026-11-26.md) — 项目评价报告 · 2026-11-26
+- [archive/optimization-report-2026-08-25.md](./archive%2Foptimization-report-2026-08-25.md) — sqli-scanner 全面优化分析报告（2026-08-25）
+- [archive/release-notes-v1.1.0-2026-09-18.md](./archive%2Frelease-notes-v1.1.0-2026-09-18.md) — sqli-scanner v1.1.0
+- [archive/runScanLoop-拆分方案-2026-09-12.md](./archive%2FrunScanLoop-%E6%8B%86%E5%88%86%E6%96%B9%E6%A1%88-2026-09-12.md) — runScanLoop 拆分方案（2026-09-12）
+- [archive/交付文档-2026-10-02.md](./archive%2F%E4%BA%A4%E4%BB%98%E6%96%87%E6%A1%A3-2026-10-02.md) — sqli-scanner 交付文档
+- [archive/优化任务清单-渗透实战视角-2026-09-08.md](./archive%2F%E4%BC%98%E5%8C%96%E4%BB%BB%E5%8A%A1%E6%B8%85%E5%8D%95-%E6%B8%97%E9%80%8F%E5%AE%9E%E6%88%98%E8%A7%86%E8%A7%92-2026-09-08.md) — sqli-scanner 优化任务清单（渗透实战视角 → 全栈开发执行版）
+- [archive/优化推进-批次纪要-2026-09-29.md](./archive%2F%E4%BC%98%E5%8C%96%E6%8E%A8%E8%BF%9B-%E6%89%B9%E6%AC%A1%E7%BA%AA%E8%A6%81-2026-09-29.md) — 优化推进批次纪要（2026-09-29）
+- [archive/优化推进-批次纪要-2026-10-01.md](./archive%2F%E4%BC%98%E5%8C%96%E6%8E%A8%E8%BF%9B-%E6%89%B9%E6%AC%A1%E7%BA%AA%E8%A6%81-2026-10-01.md) — 优化推进批次纪要（2026-10-01）
+- [archive/优化推进-批次纪要-2026-10-02-第五批.md](./archive%2F%E4%BC%98%E5%8C%96%E6%8E%A8%E8%BF%9B-%E6%89%B9%E6%AC%A1%E7%BA%AA%E8%A6%81-2026-10-02-%E7%AC%AC%E4%BA%94%E6%89%B9.md) — 优化推进 · 批次纪要（2026-10-02 第五批 · 登录编排收口）
+- [archive/优化推进-批次纪要-2026-10-02.md](./archive%2F%E4%BC%98%E5%8C%96%E6%8E%A8%E8%BF%9B-%E6%89%B9%E6%AC%A1%E7%BA%AA%E8%A6%81-2026-10-02.md) — 优化推进 · 批次纪要（2026-10-02）
+- [archive/优化推进-批次纪要-2026-10-03.md](./archive%2F%E4%BC%98%E5%8C%96%E6%8E%A8%E8%BF%9B-%E6%89%B9%E6%AC%A1%E7%BA%AA%E8%A6%81-2026-10-03.md) — 优化推进 · 批次纪要（2026-10-03 · CI 双红收口 + UI-REACH 14 键）
+- [archive/优化空间勘查-2026-09-23.md](./archive%2F%E4%BC%98%E5%8C%96%E7%A9%BA%E9%97%B4%E5%8B%98%E6%9F%A5-2026-09-23.md) — 优化空间勘查（静态）—— 2026-09-23
+- [archive/优化空间勘查-2026-10-03.md](./archive%2F%E4%BC%98%E5%8C%96%E7%A9%BA%E9%97%B4%E5%8B%98%E6%9F%A5-2026-10-03.md) — sqli-scanner 优化空间勘查（2026-10-03）
+- [archive/优化空间勘查-2026-10-12.md](./archive%2F%E4%BC%98%E5%8C%96%E7%A9%BA%E9%97%B4%E5%8B%98%E6%9F%A5-2026-10-12.md) — sqli-scanner 优化空间勘查（2026-10-12）
+- [archive/优化空间评估-2026-09-26.md](./archive%2F%E4%BC%98%E5%8C%96%E7%A9%BA%E9%97%B4%E8%AF%84%E4%BC%B0-2026-09-26.md) — 优化空间评估（2026-09-26）
+- [archive/使用手册与交接文档-2026-09-16.md](./archive%2F%E4%BD%BF%E7%94%A8%E6%89%8B%E5%86%8C%E4%B8%8E%E4%BA%A4%E6%8E%A5%E6%96%87%E6%A1%A3-2026-09-16.md) — sqli-scanner 使用手册与交接文档
+- [archive/假绿排查-schedule-only-job-2026-09-27.md](./archive%2F%E5%81%87%E7%BB%BF%E6%8E%92%E6%9F%A5-schedule-only-job-2026-09-27.md) — 假绿模式排查：schedule / workflow_dispatch-only job（2026-09-27）
+- [archive/全方位优化建议-2026-09-30.md](./archive%2F%E5%85%A8%E6%96%B9%E4%BD%8D%E4%BC%98%E5%8C%96%E5%BB%BA%E8%AE%AE-2026-09-30.md) — 全方位优化建议（全栈视角）
+- [archive/全方面优化方案-渗透实战视角-2026-09-21.md](./archive%2F%E5%85%A8%E6%96%B9%E9%9D%A2%E4%BC%98%E5%8C%96%E6%96%B9%E6%A1%88-%E6%B8%97%E9%80%8F%E5%AE%9E%E6%88%98%E8%A7%86%E8%A7%92-2026-09-21.md) — sqli-scanner 全方面优化方案（渗透实战视角）
+- [archive/全方面优化测试-2026-09-12.md](./archive%2F%E5%85%A8%E6%96%B9%E9%9D%A2%E4%BC%98%E5%8C%96%E6%B5%8B%E8%AF%95-2026-09-12.md) — 全方面优化测试报告（2026-09-12）
+- [archive/发布就绪度评估-2026-09-18.md](./archive%2F%E5%8F%91%E5%B8%83%E5%B0%B1%E7%BB%AA%E5%BA%A6%E8%AF%84%E4%BC%B0-2026-09-18.md) — sqli-scanner 发布就绪度评估（2026-09-18）
+- [archive/大文件拆分-五刀复盘-2026-09-21.md](./archive%2F%E5%A4%A7%E6%96%87%E4%BB%B6%E6%8B%86%E5%88%86-%E4%BA%94%E5%88%80%E5%A4%8D%E7%9B%98-2026-09-21.md) — 大文件拆分复盘（2026-09-20 ~ 09-21，五刀）
+- [archive/安全与架构全面审计-2026-09-17.md](./archive%2F%E5%AE%89%E5%85%A8%E4%B8%8E%E6%9E%B6%E6%9E%84%E5%85%A8%E9%9D%A2%E5%AE%A1%E8%AE%A1-2026-09-17.md) — sqli-scanner 全面审计：架构 / 攻防 / 工程质量
+- [archive/实战审计与优化-2026-09-08-批次.md](./archive%2F%E5%AE%9E%E6%88%98%E5%AE%A1%E8%AE%A1%E4%B8%8E%E4%BC%98%E5%8C%96-2026-09-08-%E6%89%B9%E6%AC%A1.md) — sqli-scanner 实战审计与优化（2026-09-08 渗透视角批次）
+- [archive/实战审计与优化-2026-09-09-批次.md](./archive%2F%E5%AE%9E%E6%88%98%E5%AE%A1%E8%AE%A1%E4%B8%8E%E4%BC%98%E5%8C%96-2026-09-09-%E6%89%B9%E6%AC%A1.md) — sqli-scanner 实战审计与优化（2026-09-09 渗透视角 · 第二批）
+- [archive/实战审计与优化-2026-09-09-批次2.md](./archive%2F%E5%AE%9E%E6%88%98%E5%AE%A1%E8%AE%A1%E4%B8%8E%E4%BC%98%E5%8C%96-2026-09-09-%E6%89%B9%E6%AC%A12.md) — sqli-scanner 实战审计与优化（2026-09-09 渗透视角 · 第三批）
+- [archive/实战审计与优化-2026-09-09-批次3.md](./archive%2F%E5%AE%9E%E6%88%98%E5%AE%A1%E8%AE%A1%E4%B8%8E%E4%BC%98%E5%8C%96-2026-09-09-%E6%89%B9%E6%AC%A13.md) — sqli-scanner 实战审计与优化（2026-09-09 渗透视角 · 第四批 / P1）
+- [archive/实战测试与优化计划-2026-09-17.md](./archive%2F%E5%AE%9E%E6%88%98%E6%B5%8B%E8%AF%95%E4%B8%8E%E4%BC%98%E5%8C%96%E8%AE%A1%E5%88%92-2026-09-17.md) — 实战测试与优化计划（2026-09-17）
+- [archive/实战渗透实测评估-2026-09-10.md](./archive%2F%E5%AE%9E%E6%88%98%E6%B8%97%E9%80%8F%E5%AE%9E%E6%B5%8B%E8%AF%84%E4%BC%B0-2026-09-10.md) — sqli-scanner 实战渗透实测评估（2026-09-10）
+- [archive/实战能力实测评估-2026-09-09.md](./archive%2F%E5%AE%9E%E6%88%98%E8%83%BD%E5%8A%9B%E5%AE%9E%E6%B5%8B%E8%AF%84%E4%BC%B0-2026-09-09.md) — sqli-scanner 实战能力实测评估（渗透工程师视角）
+- [archive/实战视角全面分析-2026-10-02.md](./archive%2F%E5%AE%9E%E6%88%98%E8%A7%86%E8%A7%92%E5%85%A8%E9%9D%A2%E5%88%86%E6%9E%90-2026-10-02.md) — 实战视角全面分析 —— 渗透工程师视角（2026-10-02）
+- [archive/待办全景与执行分解-2026-09-22.md](./archive%2F%E5%BE%85%E5%8A%9E%E5%85%A8%E6%99%AF%E4%B8%8E%E6%89%A7%E8%A1%8C%E5%88%86%E8%A7%A3-2026-09-22.md) — sqli-scanner 待办全景与执行分解（2026-09-22）
+- [archive/待办盘点-2026-09-12.md](./archive%2F%E5%BE%85%E5%8A%9E%E7%9B%98%E7%82%B9-2026-09-12.md) — 待办盘点（2026-09-12）
+- [archive/性能基线-2026-10-03.md](./archive%2F%E6%80%A7%E8%83%BD%E5%9F%BA%E7%BA%BF-2026-10-03.md) — 性能端到端基线（2026-10-03）
+- [archive/接口缺口清单-2026-09-11.md](./archive%2F%E6%8E%A5%E5%8F%A3%E7%BC%BA%E5%8F%A3%E6%B8%85%E5%8D%95-2026-09-11.md) — 接口缺口清单（2026-09-11）
+- [archive/状态收拢设计方案-2026-09-12.md](./archive%2F%E7%8A%B6%E6%80%81%E6%94%B6%E6%8B%A2%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%A1%88-2026-09-12.md) — runScanLoop 状态收拢设计方案（2026-09-12）
+- [archive/竞品对照与吸收-2026-10-02.md](./archive%2F%E7%AB%9E%E5%93%81%E5%AF%B9%E7%85%A7%E4%B8%8E%E5%90%B8%E6%94%B6-2026-10-02.md) — 竞品对照与吸收 —— 2026-10-02 批次
+- [archive/项目评价-2026-09-23.md](./archive%2F%E9%A1%B9%E7%9B%AE%E8%AF%84%E4%BB%B7-2026-09-23.md) — sqli-scanner 项目评价（2026-09-23）
+- [archive/项目评价-2026-10-03.md](./archive%2F%E9%A1%B9%E7%9B%AE%E8%AF%84%E4%BB%B7-2026-10-03.md) — sqli-scanner 项目评价（2026-10-03）
