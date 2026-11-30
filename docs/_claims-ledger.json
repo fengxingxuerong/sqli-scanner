@@ -158,8 +158,17 @@
       "status": "verified",
       "evidence": "e2e/dvga-lab/results/external-judge-2026-10-21-d121.md（2026-10-21 连续 3 轮：真值 1/1 + 安全 0 误报 + 证据不足 0）；实现于 TargetParser._collectGraphqlQueryLeaf + injection.buildGraphQLBodyRequest；回归 server/tests/graphqlInline.injection.test.js 12 例 + graphqlInline.scan.test.js 2 例（同构靶场 + 真 ScanManager）。",
       "refute_cmd": "DVGA_BASE=http://127.0.0.1:5013 node e2e/dvga-lab/run.mjs",
-      "recheck_batch": "D121（2026-10-21）：GraphQL 查询串内联字面量点；DVGA 外部裁判复跑转绿。",
-      "caveat": "单一 GraphQL 端点样本；block string / 裸 application/graphql 不在该通道内；仍不接 acceptance/run-all，不能外推 GraphQL 通用覆盖率。"
+      "recheck_batch": "D121（2026-10-21）：GraphQL 查询串内联字面量点；DVGA 外部裁判复跑转绿。[D350/D351 更新] 已升为 acceptance 外部裁判 6 号（非 run-all），当前代码 + 官方容器复核 1/1。",
+      "caveat": "单一 GraphQL 端点样本；block string / 裸 application/graphql 不在该通道内；已接 acceptance（D350），但 run-all 仍不接，不能外推 GraphQL 通用覆盖率。"
+    },
+    {
+      "id": "external-judge-dvga-recheck-2026-12-01-d351",
+      "claim": "DVGA 当前代码真机复核（D351）：官方 dolevf/dvga 容器（pin digest 040aa33c…）上 pastes(filter) 真值点 1/1（union/error/boolean 三通道，112 请求）；search(keyword) 参数化点 0 误报（129 请求）；无 filter 同 resolver 结构对照 0 点/0 请求；acceptance --only=dvga --expect=dvga 1 PASS / 0 FAIL / 0 SKIP。",
+      "status": "verified",
+      "evidence": "e2e/results/external-judge-dvga-2026-12-01-d351.md（2026-12-01 07:38–07:40，HEAD aa4fe168，工作区 dirty 21 文件不含检测引擎；Docker 29.9.2；pin digest 2–3 秒就绪，GraphQL data.pastes 真值探针）；e2e/lib/dvgaVerdict.mjs 判定真源 + 7 例测试；acceptance 事实断言输出 1/1、误报 0、证据不足 0。",
+      "refute_cmd": "docker run -d --name dvga -p 5013:5013 -e WEB_HOST=0.0.0.0 dolevf/dvga@sha256:040aa33c199d99f3380c9ff9a1ee5d725e9abca7b189c63a35a2a73bda79c957 && node e2e/acceptance.mjs --only=dvga --expect=dvga",
+      "recheck_batch": "D350（2026-12-01）：DVGA 升为外部裁判 6 号 + 判定真源可测化；D351：CI pin digest 硬起 + --require-labs/--expect 接线 + 本机真机复核。",
+      "caveat": "单一 GraphQL 端点样本，不外推通用覆盖率；本机 Docker 等价验证 ≠ CI 实跑（CI 结果待下次 push）；工作区 dirty，报告不对应任何提交。"
     },
     {
       "id": "external-judge-benchmark-d114",

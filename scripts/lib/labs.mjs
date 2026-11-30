@@ -178,6 +178,22 @@ function vulnlabSpec() {
 }
 
 /**
+ * [D350/D351] DVGA：外部裁判 6 号（GraphQL 查询串内联值位注入）。
+ * CI 由 docker 官方镜像 dolevf/dvga 硬起（pin digest、映射 5013、真值探针），
+ * 本仓体检只探测端口 —— probeOnly 让 `--require-labs=dvga` 有可判的 id，
+ * 又不让本机 labs --up 尝试用不存在的配方去拉它（与 vulnlabSpec 同形态）。
+ */
+function dvgaSpec() {
+  return {
+    id: 'dvga',
+    title: 'DVGA 5013（外部裁判 6 号：GraphQL 内联注入；CI 由 docker 硬起，仅探测）',
+    port: 5013,
+    probeOnly: true,
+    requires: [],
+  };
+}
+
+/**
  * 本机靶场清单（每项 = 一个可探测的端口 + 一组前置 + 一条启动配方）。
  * 所有路径都可用环境变量覆盖；默认值是本机实测过的那套（D134–D138 的配方）。
  * @param {{ env?: Record<string, string|undefined>, repoRoot: string }} ctx 环境与仓库根
@@ -200,6 +216,7 @@ export function labSpecs({ env = {}, repoRoot }) {
     benchmarkAppSpec(p, repoRoot),
     postgresSpec(),
     vulnlabSpec(),
+    dvgaSpec(),
   ];
 }
 

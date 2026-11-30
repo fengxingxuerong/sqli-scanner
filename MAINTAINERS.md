@@ -420,7 +420,7 @@ node e2e/api-range-lab/run.mjs --list        # 列出全部用例
 
 ### 验收门禁（`npm run acceptance`）
 
-27 套件一次跑完（顺序即 `e2e/acceptance.mjs` 里 SUITES 的登记顺序）：服务端单测 → 独立刁钻靶场 →
+28 套件一次跑完（顺序即 `e2e/acceptance.mjs` 里 SUITES 的登记顺序）：服务端单测 → 独立刁钻靶场 →
 检测回归 → 真 MySQL → 参数名注入真靶场（query/JSON 键名+XML 元素名+ORDER BY 后缀位拼 SQL：检出 + 白名单对照 + 开关语义）→
 参数挖掘真靶场（隐藏参数只能字典挖掘：开挖掘 3/3 检出 + 关 0 + 安全点 0）→ 真 PG（含二阶）→ **批量编排故障隔离（`-m`，真 SQLite 靶站 + 死目标）** → OOB 带外通道真机 →
 OOB 外部隧道真机（interactsh 协作端，需出网，离线 SKIP） →
@@ -429,6 +429,7 @@ OOB 外部隧道真机（interactsh 协作端，需出网，离线 SKIP） →
 **外部裁判 3 号（DVWA：PHP+MySQL 栈，cookie 注入点 + POST 表单 + 官方 impossible 档同路径零误报，未就绪 SKIP）** →
 **外部裁判 4 号（OWASP Benchmark：官方逐条标注真值须全检出 + 同族安全用例零误报；含 header 注入面与参数名注入形态，未就绪 SKIP）** →
 **外部裁判 5 号（VulnLab：同一应用三档真值——low 直拼/medium 可绕黑名单须检出 + high 参数化修复档零误报；自拉自收，[D156]）** →
+**外部裁判 6 号（DVGA：GraphQL 查询串内联值位注入须检出 + 同 resolver 无 filter / 参数化 search 双对照零误报；未就绪 SKIP，[D350]）** →
 **登录编排自动重登（真表单登录 + 会话反复过期，含对照组）** → 报告契约 → CRS 人工挂链 A/B →
 CRS 自动选链绕过 → CRS 执行器保真度（官方回归集）→ WAF 定向变异搜索（A2）端到端 →
 WAF 通道降级编排（A3）端到端 → 红队实战（真值对照 + sqlmap 同题）→ fileRead 真闭环 → fileWrite 真闭环。
@@ -446,7 +447,7 @@ npm run acceptance -- --skip-heavy  # 跳过最慢的 CRS 组
 npm run acceptance -- --only=waf-auto,waf-real   # 改完某模块做定向门禁
 npm run acceptance:sandbox          # 同全量，但套隔离 MySQL 沙箱（3308）——宿主无 3306 MySQL 时的推荐跑法
 
-# 靶场体检 / 拉起（27 套件里的外部裁判与库；"没起的靶场"在验收里只表现为 SKIP/BLOCKED）
+# 靶场体检 / 拉起（28 套件里的外部裁判与库；"没起的靶场"在验收里只表现为 SKIP/BLOCKED）
 npm run labs:check                  # 只探测：哪些起了、哪些没起、缺什么（--require=dvwa,juice 可把指定项变硬要求）
 npm run labs:list                   # 打印每个靶场的命令/前置/可覆盖的环境变量
 npm run labs:up                     # 把前置齐备且没起的拉起来（pid 记在 .box-agent-scratch/labs-pids.json）
@@ -463,8 +464,8 @@ node e2e/acceptance.mjs --require-labs=dvwa,juice   # 指定靶场变硬要求�
   经 `run-with-sandbox.py` 注入沙箱连接信息后 16/16 全绿（含 fileRead/fileWrite 真闭环，
   secure_file_priv 由沙箱放行）；直连宿主的旧口径在 3306 无 MySQL 时会把 6 个套件 BLOCKED。
 
-**[D271 2026-11-08 现行口径] 套件数 27**（[D228] 接入 `ai-gateway`；[D270] 把 DVWA 接进 CI）。
-截至本日实测，**没有任何一次运行达到 27/27 全断言**，真实口径如下：
+**[D350 2026-12-01 现行口径] 套件数 28**（[D228] 接入 `ai-gateway`；[D270] 把 DVWA 接进 CI；[D350] 把 DVGA 从参考靶场升为外部裁判 6 号）。
+**[D271 2026-11-08 历史口径] 套件数曾为 27**；当时**没有任何一次运行达到 27/27 全断言**，真实口径如下（下表为彼时实测，不冒充 28 套件时代的结论）：
 
 | 运行 | 结果 | 缺口 |
 |---|---|---|
@@ -540,6 +541,8 @@ node e2e/acceptance.mjs --require-labs=dvwa,juice   # 指定靶场变硬要求�
 > 计（query 210 + header 67 + 参数名形态 50，有效 327：真值 **178/178**、安全 **0/149**；
 > 原「20/504 子集 4/12」被 D115 推翻，**旧数字作废**），Benchmark 已是 acceptance 套件之一；
 > DVGA 为**单端点参考证据**（GraphQL 真值 1/1、安全 0 误报，D121 连续 3 轮，不接门禁）。
+> **[D350 更新]** DVGA 已升为外部裁判 6 号、接入 acceptance（optional，未起靶场 SKIP），
+> 判定真源见 `e2e/lib/dvgaVerdict.mjs`；上行"不接门禁"是该轮时点快照，非现行口径。
 > 以上仍是**子集/小样本**，不能外推为通用检出率或误报率；WAF 侧仍只有 ModSecurity+CRS 的
 > 有限样本（CRS 门禁是仓库内执行器；真实商业云 WAF 样本仍缺）。
 

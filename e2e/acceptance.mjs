@@ -30,6 +30,7 @@ import { ensureSqliSchema } from './lib/sqliSchema.mjs';
 // [D134 2026-10-23] 红队输出四形态判定（pass / fail / skip / blocked）抽成可单测模块：
 // 实测过一次「靶场库不可用 → 19 个真值点全漏 → 记成 0% 检出率 FAIL」，环境缺失被伪装成能力退化。
 import { classifyRedteamOutput } from './lib/redteamVerdict.mjs';
+import { judgeDvga } from './lib/dvgaVerdict.mjs'; // [D350] GraphQL 外部裁判判定真源（可单测）
 // [D148] 靶场体检判据与 scripts/labs.mjs 共用同一份（不在这里另写一套）
 import { judgeLabs, labSpecs, planAll, renderRows } from '../scripts/lib/labs.mjs';
 
@@ -808,6 +809,21 @@ const SUITES = [
           : '外部裁判未通过（漏检/修复档误报/证据不足，见 stdout）',
       };
     },
+  },
+  {
+    // [D350 2026-12-01] 外部裁判 6 号：DVGA（Flask + SQLite + GraphQL）。
+    // 补的是前五位裁判都没有的注入面：**POST body 里的 GraphQL 查询串内部值位**
+    // （`{ pastes(filter: "…") { … } }`）——Query 参数、路径段、表单、header 都不是这个形态。
+    // 真值来自官方 core/views.py 的 `text("title = '%s' ..." % filter)` 字符串拼接（非本仓断言）。
+    // D121 曾手工验证真值点 1/1、安全点 0 误报，但一直留在 reference-labs：
+    // 只有一次性 stdout、无回归判据。本批把它接进 acceptance，判定抽到可单测的
+    // e2e/lib/dvgaVerdict.mjs（SKIP 三态 / 文本判据 / 端点防缩水 / 证据下限四道防自欺）。
+    id: 'dvga',
+    title: '外部裁判 6 号（DVGA：GraphQL 查询串内联注入须检出 + 同 resolver 无拼接档零误报）',
+    needs: [],
+    optional: true, // 需外部靶场在跑（非本仓依赖）→ 未就绪 SKIP 并写明原因
+    run: () => run('node', ['e2e/dvga-lab/run.mjs']),
+    assert: judgeDvga,
   },
   {
     // [D118 2026-10-20] 「数据泄露实证」验收：报告里最有说服力的一块，必须是真数据。

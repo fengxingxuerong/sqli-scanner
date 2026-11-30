@@ -64,8 +64,8 @@ const RULES = [
   },
   {
     id: 'benchmark-stale-in-overview',
-    // e2e 总览里混着多个靶场（DVGA 说「参考靶场不接门禁」是**正确**的），
-    // 因此要求同一行先出现 benchmark 主语，才判旧状态词。
+    // e2e 总览里混着多个靶场，因此要求同一行先出现 benchmark 主语才判旧状态词。
+    // [D350] DVGA 已升为外部裁判 6 号接入 acceptance，本判据的 scope 不动（仍只认 benchmark 主语）。
     scope: /e2e[\\/]README\.md$/i,
     re: /benchmark[^\n]{0,140}(4\/12|20\/504|参考靶场|参考\/已知缺口|已知漏检缺口|不接\s*acceptance|修缺口前不接)/i,
     allow: /作废|已被推翻|历史|原结论|D114|D115|D234|已接|没测成|不是参考|与实际相反|不外推|只证明/,
@@ -209,11 +209,12 @@ function selftest() {
   for (const [f, s] of good) {
     if (scanText(s, f).length) { console.log(`✖ 误报 [${f}]：${s}`); fail++; }
   }
-  // scope 自证：同一句「参考靶场不接门禁」在非 benchmark 文档里必须**不**命中
-  // （dvga 的这类表述是正确的，判据不许误伤）
+  // scope 自证：benchmark 专属判据不许误伤其他靶场文档的相邻表述。
+  // [D350] DVGA 已从参考靶场升为外部裁判 6 号并接入 acceptance，样本同步为新口径；
+  // 判据的 scope 语义（只认 benchmark 主语）不变。
   const dvgaLines = [
-    ['e2e/dvga-lab/README.md', '仍为单端点参考证据，不接门禁'],
-    [OVERVIEW, '| **DVGA（GraphQL 面参考靶场）** | 见 `e2e/dvga-lab/README.md` | 仍为单端点参考证据，不接门禁 |'],
+    ['e2e/dvga-lab/README.md', 'D350 起升为外部裁判 6 号、接入 acceptance 门禁'],
+    [OVERVIEW, '| **DVGA（外部裁判 6 号 · GraphQL 面）** | 见 `e2e/dvga-lab/README.md` | D350 已接 acceptance --only=dvga |'],
   ];
   for (const [f, s] of dvgaLines) {
     if (scanText(s, f).length) { console.log(`✖ 误报 [${f}]：${s}（scope 失效，误伤其他靶场）`); fail++; }

@@ -158,9 +158,10 @@ for (const ep of ENDPOINTS) {
   else if (r.vulns > 0) mark = '❌误报';
   else if (r.requests < minReq) mark = '⚠️证据不足';
   else mark = minReq === 0 ? '✅结构对照' : '✅';
+  const query = ep.jsonBody?.query ? ` query="${ep.jsonBody.query}"` : '';
   console.log(
     `${mark} [${isVuln ? '真值漏洞' : '安全端点'}] vulns=${r.vulns} 请求=${r.requests} ` +
-    `${ep.method || 'GET'} ${ep.path} :: ${ep.desc}`
+    `${ep.method || 'GET'} ${ep.path}${query} :: ${ep.desc}`
   );
   if (r.techniques.length) console.log(`     命中技术：${r.techniques.join(', ')}`);
   if (r.detail.length) console.log(`     命中明细：${r.detail.join(' | ')}`);

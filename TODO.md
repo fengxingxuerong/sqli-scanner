@@ -5,6 +5,45 @@
 
 ---
 
+## 2026-12-01 批次 D351 · DVGA CI 闭环：pin digest 硬起 + 真机实证
+
+**起点**：D350 只接了 acceptance 的线，ci.yml 没起 DVGA 的步骤、`--require-labs`/`--expect` 也没它 ⇒ CI 恒 SKIP，是「接了线从没真跑过」的半批状态。
+
+**改动**：
+- ci.yml 加「启动 DVGA」步骤：`dolevf/dvga` pin digest（040aa33c…）+ 5013 + GraphQL `data.pastes` 真值探针（不只 ping 端口），起不来即红；acceptance 加 `--require-labs=dvga` + `--expect=dvga`。
+- `scripts/lib/labs.mjs` 加 `dvgaSpec`（probeOnly，`--require=dvga` 可判 id），selftest 白名单 + dvga 硬要求判据。
+- 修 D350 遗留：`dvgaVerdict` 的"证据不足"正则容忍 runner 实际打印的「请求<各自下限；常规 30」，facts 不再恒"取不到"。
+
+**真机实证（本机 Docker 等价验证）**：pin digest 容器 2–3 秒就绪；`run.mjs` 真值 1/1（union/error/boolean，112 请求）+ 安全 search 0 误报（129 请求）+ 无 filter 结构对照；`acceptance --only=dvga --expect=dvga` 1 PASS/0 FAIL/0 SKIP、expect 兑现。证据落 `e2e/results/external-judge-dvga-2026-12-01-d351.md`；台账 +1 verified（36→37 / 48）；质量台账重生成。
+
+**边界**：本机 Docker 等价 ≠ CI 实跑（CI 接线待下次 push 确认）；工作区 dirty 21 文件、报告不对应任何提交；单一端点不外推；block string / 裸 application/graphql 不在通道内。
+
+---
+
+## 2026-12-01 批次 D350 · DVGA 升为外部裁判 6 号：GraphQL 实测转回归判据
+
+**起点**：项目评价「检测能力实证」方向 + 独立勘查确认 11-23 清单大面积过期。
+DVGA 的 GraphQL 内联注入 D121 已手工验证 1/1，但因「只有一次性 stdout」留在参考靶场。
+
+**改动**：
+- `e2e/acceptance.mjs` 加 `dvga` suite（27 → 28 套件），判定抽到 `e2e/lib/dvgaVerdict.mjs`
+  可单测真源；四道防自欺（文本判据 / SKIP 三态 / 端点防缩水 / 请求下限）配 7 例测试
+  （含 5 反例缺陷注入）全绿。
+- `e2e/dvga-lab/run.mjs` 端点行补打 `query="…"` 骨架 —— 单测当场抓出真 bug：原正则写
+  `pastes(public: true, filter`，runner 只打印 desc，真实通过会被误判「端点缺失」永远红。
+- `e2e/reference-labs.json` 移除 dvga（接线后不得留白名单）；文档套件数 27 → 28
+  （README/AGENTS/MAINTAINERS/新人路径 + acceptanceExpect 防空转计数）；质量台账重生成
+  （靶场 36/7 → 37/6）；`facts:refresh` 重采。
+
+**验证**：dvgaVerdict 7/7；`acceptance --only=dvga` 未起靶场 SKIP 三态不假绿；
+e2e-wiring 43 靶场 37/6/0 绿；facts/readme/quality exit 0。
+
+**边界**：DVGA 仍 optional，本机/CI 未 provisioning，本批只完成接线与判据自证，
+真值证据仍是 D121 的 1/1（union/error/boolean）。下一步需起靶实跑
+`acceptance --only=dvga --expect=dvga` 才能拿到 28 套件时代的真机数字；单一端点不外推。
+
+---
+
 ## 2026-12-01 批次 D349 · 真实靶场复核：当前代码上的可复现证据
 
 **起点**：核实后发现评价口径不准——真实外部靶场证据既有且充分，短板是"当前代码上是否仍成立"。

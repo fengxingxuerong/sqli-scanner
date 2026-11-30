@@ -3,7 +3,7 @@
 第三方外部裁判：**DVGA**（`dolevf/Damn-Vulnerable-GraphQL-Application`，故意脆弱
 GraphQL 应用）。技术栈：Python + Flask + Graphene + SQLAlchemy + SQLite。
 它不与 VAmPI/DVWA 共用「外部裁判 N 号」编号（那两项已占 2/3 号），按注入面称为
-**GraphQL 面外部裁判**；D121 起真值点已打穿，仍按**单端点参考靶场**处理，不接门禁。
+**GraphQL 面外部裁判**；D121 起真值点已打穿，**D350 起升为外部裁判 6 号、接入 acceptance 门禁**。
 
 它补的是 1/2 号裁判都没有的注入面：**注入点位于 POST body 里那段 GraphQL 查询字符串的
 内部**（`{ pastes(public: true, filter: "…") { … } }`）—— 值替换必须同时保持 GraphQL 语法合法。
@@ -17,8 +17,9 @@ GraphQL 应用）。技术栈：Python + Flask + Graphene + SQLAlchemy + SQLite�
 0 点/0 请求」的结构对照。连续 3 轮一致，证据见
 [`results/external-judge-2026-10-21-d121.md`](results/external-judge-2026-10-21-d121.md)。
 
-它**仍不接入** `e2e/acceptance.mjs` 与 `e2e/run-all.mjs`（单一 GraphQL 端点样本 + 需手动
-起靶场），登记在 `e2e/reference-labs.json` 与 `e2e/README.md` 的靶场清单；复跑命令见下。
+**D350 起已接入** `e2e/acceptance.mjs`（外部裁判 6 号，`optional: true`——需手动起靶场，
+未就绪时 SKIP 三态、不假绿），判定真源在 `e2e/lib/dvgaVerdict.mjs`（含 7 例防自欺测试）。
+`e2e/run-all.mjs` 仍不接（聚合 runner 会重复执行 acceptance 已覆盖的判据）。复跑命令见下。
 
 历史：D114 首次接入时真值点 0/1，登记为 `graphql-inline-injection-gap`；D121 新增
 GraphQL 查询串内联字面量点后转绿，旧结论作废（见台账）。
@@ -38,7 +39,23 @@ GraphQL 查询串内联字面量点后转绿，旧结论作废（见台账）。
    GraphQL 语法内部定位到 `filter` 的值位；D121 新增 `carrier='graphql'` 内联字面量点，
    只替换值位、保留查询骨架，真值点恢复 1/1。
 
-## 起靶场（本机已验证链，D112）
+## 起靶场
+
+### 推荐：官方 Docker 镜像（D351 实测，CI 同款）
+
+```bash
+docker run -d --name dvga -p 5013:5013 -e WEB_HOST=0.0.0.0 \
+  dolevf/dvga@sha256:040aa33c199d99f3380c9ff9a1ee5d725e9abca7b189c63a35a2a73bda79c957
+# 2–3 秒就绪；真值探针（确认是 DVGA 而非任意监听 5013 的服务）：
+curl -s -X POST http://127.0.0.1:5013/graphql -H 'Content-Type: application/json' \
+  -d '{"query":"{ pastes(public: true) { id title } }"}' | grep '"data".*"pastes"'
+# 复跑后清理：docker rm -f dvga
+```
+
+pin digest 而非 `:latest`（上游滚动会让真值行为漂移）。CI 用同一镜像 + 探针，
+见 `.github/workflows/ci.yml` 的「启动 DVGA」步骤。
+
+### 备选：源码 + venv（本机已验证链，D112；需 Python 3.9/3.10）
 
 ```bash
 # 1. 官方源码
@@ -88,11 +105,15 @@ DVGA_BASE=http://127.0.0.1:5013 node e2e/dvga-lab/run.mjs
 
 ## 当前证据
 
-- `results/` 下的实跑报告（D114 入库时保留；靶场当前未常驻，复跑按本 README 起 DVGA）。
-- `docs/_claims-ledger.json`：`external-judge-dvga-d114` 与 `graphql-inline-injection-gap`。
+- `results/external-judge-2026-12-01-d351.md`（当前代码 + 官方 Docker 容器真机复核：真值 1/1、安全 0 误报、acceptance `--expect=dvga` 兑现）。
+- `results/` 下的历史实跑报告（D114/D121 入库时保留）。
+- `docs/_claims-ledger.json`：`external-judge-dvga-recheck-2026-12-01-d351`（现行 verified）、
+  `external-judge-dvga-d121` 与 `graphql-inline-injection-gap`（历史 / 已推翻）。
 
 ## 边界（不得越界引用）
 
 - 真值端点只有 1 个（官方 GraphQL 侧只此一处拼接）；不能外推为「GraphQL 面覆盖率」。
 - 本套件红 = **已知能力缺口**，不是环境故障；不要为了让门禁绿而删端点或放宽判据。
-- DVGA 是外部项目，仓库不 vendor；未就绪时套件按设计 SKIP，不计通过。
+- DVGA 是外部项目，仓库不 vendor；套件 `optional: true`——本机未起靶场时按设计 SKIP、
+  不计通过；但 **CI 已用 `--require-labs=dvga` + `--expect=dvga` 变硬要求**（D351），
+  CI 上起不来即红，不存在静默跳过。

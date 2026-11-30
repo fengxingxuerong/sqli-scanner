@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5020%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5018%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -214,7 +214,7 @@ npm run server              # 后端服务器
 npm run build               # 构建前端
 npm run scan -- -u <url>    # 一键扫描并产出报告
 npm test                    # 前端测试
-npm run acceptance          # 全方位验收（27 套件，事实断言模式）
+npm run acceptance          # 全方位验收（28 套件，事实断言模式）
 npm run quality:all         # 全量质量校验
 ```
 
@@ -391,7 +391,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 591/591 通过（覆盖率门禁 stmts 88.18 / branch 79.79 / func 84.57，阈值 88/77/67）
-- 服务端测试: 4433 用例（4429 pass / 0 fail / 4 skip，并发口径 2026-11-30 复测；4 skip 为环境依赖显式跳过。覆盖率 lines 95.43 / branch 81.67 / func 89.55，阈值 85/74/77）
+- 服务端测试: 4433 用例（4427 pass / 0 fail / 6 skip，并发口径 2026-11-30 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.41 / branch 81.57 / func 89.55，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

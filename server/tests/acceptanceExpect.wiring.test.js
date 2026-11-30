@@ -80,8 +80,11 @@ test('③b CI 只要求它确实 provisioning 过的套件（PG/红队是 contin
 //   low/medium 须检出 + high 参数化修复档零误报；自拉自收）。
 // [D228 2026-11-01] 26 → 27：新增 ai-gateway（AI 报告网关端到端，opt-in：真实本地网关 ×
 //   真报告 → 元数据头/脱敏/审阅/落盘全链路；网关未就绪 [SKIP] exit 0 不假绿）。
-test('④ 不空转：SUITES 解析必须命中 27 个 id（否则上面几条可能在拿空集合比）', () => {
-  assert.equal(IDS.length, 27, `SUITES 解析到 ${IDS.length} 个 id：${IDS.join(', ')}`);
+// [D350 2026-12-01] 27 → 28：新增 dvga（外部裁判 6 号，GraphQL 查询串内联值位注入 ——
+//   D121 手工验证的真值点升级为 acceptance 回归判据；从 reference-labs 移除；SKIP 三态 +
+//   端点防缩水 + 证据下限四道防自欺断言齐备）。
+test('④ 不空转：SUITES 解析必须命中 28 个 id（否则上面几条可能在拿空集合比）', () => {
+  assert.equal(IDS.length, 28, `SUITES 解析到 ${IDS.length} 个 id：${IDS.join(', ')}`);
   assert.ok(IDS.includes('file-read') && IDS.includes('file-write'), '文件读写两个套件不在 SUITES 里 —— 取数口径变了');
 });
 

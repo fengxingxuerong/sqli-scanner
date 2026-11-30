@@ -805,6 +805,31 @@ jobs:
           docker logs --tail 50 vampi-vuln || true
           docker logs --tail 50 vampi-safe || true
           exit 1
+      # [D350/D351] 外部裁判 6 号（DVGA）硬起：官方镜像 dolevf/dvga，pin digest
+      # （不用 :latest——上游滚动会让真值行为漂移，与 pin 源码/juice tag 同纪律）。
+      # 实测（2026-12-01）：sha256:040aa33c… 映射 5013 + WEB_HOST=0.0.0.0，
+      # 2 秒就绪；真值 `pastes(filter)` 1/1（union/error/boolean），
+      # 安全 search(keyword) 0 误报 / 129 请求，无 filter 结构对照 0 点。
+      # 真值探针（不只探端口）：确认返回 GraphQL data 信封且 pastes 是数组——
+      # 只 ping 端口会把"起的不是 DVGA"误当就绪（juice 那次已踩过）。
+      - name: 启动 DVGA（外部裁判 6 号：GraphQL 查询串内联注入）
+        run: |
+          docker run -d --name dvga -p 5013:5013 -e WEB_HOST=0.0.0.0 \
+            dolevf/dvga@sha256:040aa33c199d99f3380c9ff9a1ee5d725e9abca7b189c63a35a2a73bda79c957
+          for i in $(seq 1 60); do
+            R=$(curl -sf -m 3 -X POST "http://127.0.0.1:5013/graphql" \
+              -H 'Content-Type: application/json' \
+              -d '{"query":"{ pastes(public: true) { id title } }"}' 2>/dev/null || true)
+            if printf '%s' "$R" | grep -q '"data".*"pastes"'; then
+              echo "DVGA ready（第 $i 次探测，约 $((i * 2))s；GraphQL 信封 + pastes 真值探针通过）"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::DVGA 120s 内未就绪或 GraphQL 真值探针未过"
+          docker logs --tail 50 dvga || true
+          exit 1
+        timeout-minutes: 3
       # [2026-09-25] recall-lab 从独立 job 搬进这里 —— 只有本 job 有 mysqld，
       #   两条真实 MySQL 场景（real_mysql_numeric / real_mysql_str）自 09-10 写下起
       #   从未在任何自动门禁里执行过（独立 job 只能跑到 16/18，另 2 条恒 SKIP）。
@@ -895,8 +920,10 @@ jobs:
         # （否则它会自己 git clone，把第三方网络不确定性带回 CI）。
         # [D298] benchmark 同法纳入：上面「启动 Benchmark」硬起后 9001/8443 在监听；
         # planLab 只看端口，不看 labs.mjs 里的 Windows 前置默认值 ⇒ 不需要改本仓本机契约。
+        # [D351] dvga 同法纳入：上面「启动 DVGA」pin digest 硬起 + GraphQL 真值探针
+        # （起不来/不是 DVGA 该步就红），这里把「靶场不可达 ⇒ SKIP」改成开跑前失败。
         # 这条是 SKIP → PASS 的关键：不写进 require-labs 就仍会「起得来却静默跳过」。
-        run: npm run acceptance -- --expect=file-read,file-write --require-labs=juice,vampi-vuln,vampi-safe,dvwa,vulnlab,benchmark-db,benchmark-app
+        run: npm run acceptance -- --expect=file-read,file-write,dvga --require-labs=juice,vampi-vuln,vampi-safe,dvwa,vulnlab,benchmark-db,benchmark-app,dvga
         env:
           MYSQL_PORT: 3306
           MYSQL_USER: root

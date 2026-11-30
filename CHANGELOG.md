@@ -7,13 +7,15 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 29 个批次（D321–D349，2026-11-25 → 2026-12-01）**。正文按时间倒序排列；
+**本段覆盖 31 个批次（D321–D351，2026-11-25 → 2026-12-01）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D351 | 12-01 | DVGA CI 闭环：pin digest 硬起 + 真机实证 |
+| D350 | 12-01 | DVGA 升为外部裁判 6 号：GraphQL 实测转回归判据 |
 | D349 | 12-01 | 真实靶场复核：当前代码上的可复现证据 |
 | D348 | 12-01 | 新人接手最小路径：30 分钟主干 + 避坑 |
 | D347 | 12-01 | 门禁零增长：57 项上限钉进真源 |
@@ -44,6 +46,75 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-01 批次 D351 · DVGA CI 闭环：pin digest 硬起 + 真机实证
+
+**起点**：D350 把 DVGA 接进 acceptance，但 `ci.yml` 既没有启动 DVGA 的步骤，
+`--require-labs` / `--expect` 也没有它 ⇒ CI 上仍恒 SKIP，正是项目反复栽的
+「接了线但从没真跑过」形状。按「不留半批」纪律本批收口。
+
+**改动**：
+- `.github/workflows/ci.yml`：新增「启动 DVGA」步骤——官方镜像 `dolevf/dvga`
+  **pin digest**（`sha256:040aa33c…`，不跟 `:latest` 滚动），映射 5013 + `WEB_HOST=0.0.0.0`；
+  就绪探针是 **GraphQL `data.pastes` 真值信封**而非只 ping 端口（防「起的不是 DVGA」误判）；
+  起不来/探针不过即红。acceptance 步骤加 `--require-labs=dvga` + `--expect=dvga`。
+- `scripts/lib/labs.mjs` + `scripts/labs.mjs`：新增 `dvgaSpec`（`probeOnly: true`，
+  让 `--require=dvga` 有可判 id，但不让本机 `labs --up` 用不存在的配方拉它）；
+  selftest 的 probe-only 白名单加 dvga，并补「dvga 可被硬要求」判据。
+- `e2e/lib/dvgaVerdict.mjs`：修一个 D350 遗留瑕疵——runner 打印的是
+  「请求<各自下限；常规 30」，原正则写死「请求<\d+」匹配不到 ⇒ facts 恒显示「取不到」；
+  改正则容忍下限描述段，7 例测试加断言钉住。
+
+**真机实证（本机 Docker 等价验证）**：
+- 起容器 2–3 秒就绪，GraphQL 真值探针通过；pin digest 另起一实例复验同样就绪。
+- `DVGA_BASE=http://127.0.0.1:5013 node e2e/dvga-lab/run.mjs`：**真值 1/1**
+  （union/error/boolean 三通道，112 请求，命中明细 `body·query.filter·dbms=SQLite`）、
+  安全 `search` 0 误报（129 请求）、无 filter 结构对照 0 点/0 请求、exit 0。
+- `acceptance --only=dvga --expect=dvga`：**1 PASS / 0 FAIL / 0 SKIP**，`--expect` 兑现；
+  「证据不足」字段修复后正确显示 0（修复前「取不到」）。
+- 落盘 `e2e/results/external-judge-dvga-2026-12-01-d351.md`（证据 + 复现命令 + 未覆盖声明）；
+  台账新增 `external-judge-dvga-recheck-2026-12-01-d351`（verified，36→37 / 合计 47→48），
+  质量台账重生成；D121 条目的 caveat 同步（「仍不接 acceptance」→「已接 acceptance」）。
+
+**边界**：本机 Docker 等价验证 **≠ CI 实跑**——CI 接线本身待下次 push 后确认；
+工作区 dirty 21 文件、报告不对应任何提交（已写入证据报告 caveat）；
+单一 GraphQL 端点不外推通用覆盖率；block string / 裸 `application/graphql` 仍不在通道内。
+
+---
+
+### 2026-12-01 批次 D350 · DVGA 升为外部裁判 6 号：GraphQL 实测转回归判据
+
+**起点**：项目评价把「检测能力实证」列为可工程化改进方向；独立勘查发现 11-23 优化清单
+大面积过期（SSE 瘦身 D318 / 依赖大版本 D332 / DNS 假红 D342 / GraphQL 缺口 D121 均已修），
+真开放的边界里唯一能提升能力证据强度的，是把 D121 手工验证过的 GraphQL 靶场从参考级
+升为回归门禁。DVGA 此前 `reference-labs.json` 的理由正是「只有一次性 stdout、无回归判据」。
+
+**改动**：
+- `e2e/acceptance.mjs`：新增 `dvga` suite（外部裁判 6 号），从 27 → 28 套件；判定抽到
+  可单测的 `e2e/lib/dvgaVerdict.mjs`（此前四个裁判都是内联 assert，无法对判据做缺陷注入）。
+- `e2e/lib/dvgaVerdict.mjs` + `dvgaVerdict.test.mjs`：四道防自欺判据的可测真源——
+  ① 读文本而非退出码（runner 未就绪 exit 0，读退出码 = 把没测认成通过）；② SKIP 三态
+  （pass=false / skipped=true / skipReason）；③ 端点防缩水（filter 真值 + 无 filter 结构对照 +
+  search 参数化对照三者缺一即红）；④ 安全端点请求下限。7 例测试含 5 个缺陷注入反例全绿。
+- `e2e/dvga-lab/run.mjs`：端点行补打 `query="…"` 骨架——**单测当场抓出的真 bug**：
+  原 acceptance 正则写的是 `pastes(public: true, filter`，而 runner 只打印 `desc` 里的
+  `GraphQL pastes(filter)`，真实通过会被判「端点缺失」永远红。补打骨架后二者同源可核。
+- `e2e/reference-labs.json`：移除 dvga-lab 条目（e2e-wiring-check 要求接线后不能留在白名单）。
+- 同步：`README.md` / `AGENTS.md` / `MAINTAINERS.md` / `docs/新人接手最小路径.md` 套件数
+  27 → 28；`server/tests/acceptanceExpect.wiring.test.js` 防空转计数 27 → 28 并留痕；
+  `docs/质量台账.md` 重生成（靶场 36/7 → 37/6 接线）；`facts:refresh` 重采指纹。
+
+**验证**：`node --test e2e/lib/dvgaVerdict.test.mjs` 7/7；`acceptance --only=dvga` 靶场未起时
+SKIP 三态正确、不假绿（0 PASS / 0 FAIL / 1 SKIP、exit 0）；`e2e-wiring-check` 43 靶场
+37 接线 / 6 参考 / 0 未处置绿；facts/readme/quality-ledger 三道 exit 0。
+
+**边界**：DVGA 仍是 `optional: true`——需手工起靶（codeload tarball → venv → python app.py），
+本机与 CI 均未 provisioning，故本批**只完成接线与判据自证，未产出新的真机检出数字**；
+真值证据仍是 D121 的 1/1（union/error/boolean）。要拿到 28 套件「真实跑出断言」的证据，
+需另起 DVGA 靶场实跑 `acceptance --only=dvga --expect=dvga`。单一 GraphQL 端点样本，
+不外推为通用 GraphQL 覆盖率。
+
+---
 
 ### 2026-12-01 批次 D349 · 真实靶场复核：当前代码上的可复现证据
 
