@@ -62,7 +62,7 @@ docs/                设计文档与对标分析
 
 ## 引擎架构要点（改引擎前必读）
 
-- **检测器注册表**：`ScanManager.js` 的 `this.detectors` 数组是唯一调度入口；新增技术需：① 新建 `detectors/XxxDetector.js` 继承 `Detector` ② 在 ScanManager 注册 ③ 加入 `scanRunner.js` 的 FAST/SLOW 层 ④ 在 `payloads/` 补模板 ⑤ 补测试
+- **检测器注册表**：`ScanManager.js` 的 `this.detectors` 数组是唯一调度入口；新增技术需：① 新建 `detectors/XxxDetector.js` 继承 `Detector` 并声明 `match` / `extract`（契约见 `server/src/engine/detectorSupport/detectorContract.js`，唯一入口 `runDetector()`）② 在 ScanManager 注册 ③ 在 `server/src/engine/scan/strategyOrder.js` 登记分层——**一阶 FAST/SLOW 数组从这里派生，禁止在 `detect.js` 里另写数组**（有守卫钉住逐字等价与两层并集）④ 在 `payloads/` 补模板 ⑤ 补测试。（旧文档曾写「加入 `scanRunner.js` 的 FAST/SLOW 层」，那是 D257 前的口径，已作废。）
 - **payload 双轨**：扁平 `PAYLOADS`（向后兼容）+ 声明式 `PAYLOAD_REGISTRY`（含 level/risk/clause 元数据）；新 payload 两处都要维护，并有 `payloadRegistry.test.js` 断言同步
 - **tamper 插件**：每个插件一个文件在 `server/src/core/tamper/plugins/`，命名与 sqlmap 官方脚本对齐；改插件必须跑 `npm run tamper-matrix`
 - **HttpClient 铁律**：所有出站请求必须经 `core/httpClient.js`（SSRF 防护 + DNS 钉死 + 限速 + 日志脱敏），禁止绕过
@@ -92,8 +92,21 @@ docs/                设计文档与对标分析
 那是自证空转（本仓已踩过一次「登记 ≠ 有入口」）。真正有效的防线是下面 Checklist 里那两条
 **会让测试真的变红**的守卫 —— 它们已经在了，缺的是跑它们的动作。
 
+## 门禁零增长（2026-12-01 / D347 立规）
+
+收口清单上限 **57 项**，真源是 `scripts/lib/gate-list.mjs` 的 `GATE_CAP`；
+`closeGateList()` 每次构造完整清单都会断言，超 57 直接抛错（`gate:close` /
+`quality-ledger` / `--list` 全经此入口）。**想加一条门禁，先退役一条**：净项数不增，
+并在当批 CHANGELOG 写清「删谁 / 加谁 / 为什么新判据不被退役那条覆盖」。
+不许改大 `GATE_CAP` 绕过——只在有意识减负时下调。
+
+这不是禁止加强检测：在既有门禁里加断言 / 加 wiring 测试文件 / 收紧基线都不占清单项数，
+随便加。受限的只是「新开一个门禁脚本 + 在 `gate-list.mjs` 里多一行」这种增长。
+判据自证：`node scripts/gate-close.mjs --selftest`（塞入第 58 项必须红）。
+
 ## 新增/修改功能 Checklist
 
+- [ ] 新增门禁？确认已在同批退役一条、净项数仍 ≤57，且 CHANGELOG 写明删/加理由（见上节）
 - [ ] `npx tsc --noEmit` 零错误
 - [ ] `npx eslint .` 零错误
 - [ ] `npm test`（前端）全绿

@@ -437,6 +437,16 @@
       "refute_cmd": "DVWA_BASE=http://127.0.0.1:8099 node e2e/dvwa-lab/d300-verify.mjs（需 dvwa+mariadb 靶场常驻：node scripts/labs.mjs --up=dvwa,mariadb；case A 标量任一为空或通道未标记即转 refuted）",
       "lastReviewed": "2026-11-19",
       "caveat": "依赖三项显式配置（无回显指纹推不出方言与闭合）：dbms=MySQL 强制方言、knownPoint{param:id,quote:'} 人工闭合（boundary='' 时 MariaDB 把 '1 AND …' 数值强转成 1 ⇒ 布尔判据恒真，真/假探针全 exists——2026-11-19 实证）、blindDump 显式 opt-in。耗时与请求数是复跑即失效类数字；不做通用检出率外推"
+    },
+    {
+      "id": "external-judge-recheck-2026-12-01-real-labs",
+      "claim": "2026-12-01 真实靶场复核（本轮两轮实跑）：Juice Shop 真值 2/2 + 安全 0；VAmPI 匿名+Bearer 真值 2/2 + 安全 0/5；DVWA（PHP+MariaDB）真值 5/5 + impossible 0 误报 + 四形态全覆盖；合计 3 PASS / 0 FAIL / 0 SKIP。既有 verified 声明 external-judge-juice-shop-d109 / external-judge-vampi-d111 / external-judge-dvwa-d112 / external-judge-sweep 在当前代码 8c790009 上仍成立。",
+      "status": "verified",
+      "evidence": "e2e/results/external-sweep-2026-12-01-real-labs.md（本轮落盘证据：两轮事实断言、与台账对账表、未覆盖声明、口径澄清；原始输出 e2e/results/acceptance-report.partial.md 按设计 gitignore）。第一轮 acceptance --only=vampi,juice-shop；第二轮 --only=dvwa（mariadb+dvwa 单命令内起跑收）。",
+      "refute_cmd": "node scripts/labs.mjs --up=vampi-vuln,vampi-safe,juice && node e2e/acceptance.mjs --only=vampi,juice-shop && node scripts/labs.mjs --stop（2 PASS）；node scripts/labs.mjs --up=mariadb,dvwa && node e2e/acceptance.mjs --only=dvwa && node scripts/labs.mjs --stop（1 PASS，DVWA 5/5 + impossible 0 误报 + 四形态全覆盖）；任一转红即本条转 refuted",
+      "lastReviewed": "2026-12-01",
+      "recheck_batch": "D349（2026-12-01）：补真实靶场当前代码复核证据，回应项目评价「检出实证需更强」；复核了 D109/D111/D121 五裁判同轮声明中的 Juice 与 VAmPI 两家。",
+      "caveat": "工作区 dirty（8 个 D347/D348 治理改动，不含检测引擎与靶场逻辑），本报告不对应任何提交；两轮定向 --only 合计 3/27，非全量验收；DVGA 与 OWASP Benchmark 未纳入本轮范围，其余 24 套件未跑；仅复核既有结论未产生新能力声明；三家真实靶场合计 9 个真值端点（Juice 2 + VAmPI 2 + DVWA 5）不能外推通用检出率；首轮 DVWA 未起是 mariadb 多靶场连起的 3306 bind 竞态，第二轮单独重试成功。"
     }
   ]
 }

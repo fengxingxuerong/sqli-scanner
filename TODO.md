@@ -5,6 +5,55 @@
 
 ---
 
+## 2026-12-01 批次 D349 · 真实靶场复核：当前代码上的可复现证据
+
+**起点**：核实后发现评价口径不准——真实外部靶场证据既有且充分，短板是"当前代码上是否仍成立"。
+
+**实跑（两轮）**：① VAmPI 双实例 + Juice → `acceptance --only=vampi,juice-shop`：
+Juice 2/2 + 安全 0、VAmPI 2/2 + 安全 0/5；② mariadb + DVWA → `--only=dvwa`：
+5/5 + impossible 0 误报 + 四形态全覆盖。合计 3 PASS / 0 FAIL / 0 SKIP。
+DVWA 首轮未起是 3306 bind 竞态，单独重试即成功。
+
+**落盘**：`e2e/results/external-sweep-2026-12-01-real-labs.md`（证据 + 复现命令 + 未覆盖声明）；
+台账新增 1 条 verified（36/47），质量台账重生成。DVGA/Benchmark 未纳入范围，如实声明不编数字。
+
+**验证**：quality-ledger --check 绿；gate:fast + gate:close 57/57 全绿。
+
+---
+
+## 2026-12-01 批次 D348 · 新人接手最小路径：30 分钟主干 + 避坑
+
+**起点**：项目评价指出「知识高度集中在单人」——256 篇文档 + 57 项门禁缺一条主干路径。
+
+**改动**：新增 `docs/新人接手最小路径.md`（心智模型 → 环境 → 验证闭环 → D 批次六步 →
+门禁地图 → 判据真源 → 踩坑速查）；修正 CONTRIBUTING 里检测器分层的已作废口径
+（`scanRunner.js` → `strategyOrder.js`）；重建 docs/INDEX.md（62 篇）。
+
+**验证**：refs/stale-claims/readme/facts 绿；gate:fast + gate:close 57/57 全绿。
+
+---
+
+## 2026-12-01 批次 D347 · 门禁零增长：57 项上限钉进真源
+
+**起点**：项目评价确认「质量已过剩、复杂度成本 C」——收口清单从 D71 的十几项涨到
+57 项，每批只增不减，维护成本开始挤占检测能力迭代。
+
+**改动**（不新增门禁项，避免自指）：
+- `scripts/lib/gate-list.mjs`：导出 `GATE_CAP = 57` + `assertGateCap()`；
+  `closeGateList()` 构造完整清单后即断言，超限抛错。所有调用方（gate:close /
+  quality-ledger / --list）走同一入口。
+- `scripts/gate-close.mjs --selftest`：加反例——塞入第 58 项必须抛且带上限数字。
+- AGENTS.md §3 / CONTRIBUTING.md：立「新增一条必须先退役一条」规矩；禁止上调上限。
+
+**盘点（57 项）**：28 项 selftest + 29 项主判据；5 个孤儿 selftest（flag /
+portable-build / portable-smoke / labs / gate-fast，主项在 CI 或 pre-commit 另跑）。
+本批**只登记不退役**——退役需单独批次 + 覆盖等价论证。
+
+**验证**：`gate-close --selftest` 绿、清单仍 57 项、58 项抛错 / 57 项放行；
+gate:fast / gate:close 全绿。
+
+---
+
 ## 2026-11-30 批次 D346 · 前端本地测试并行恢复（303.5s → ~52s）
 
 **起点**：jsdom 偶发挂起 + tinypool worker 崩溃（2026-09-13）导致本地强制串行；

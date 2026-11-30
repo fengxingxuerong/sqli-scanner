@@ -30,6 +30,36 @@ export function wiringTestFiles(root) {
 
 const SLOW = new Set(['lint', 'typecheck']);
 
+/**
+ * [D347] 收口清单项数上限（零增长契约）。
+ *
+ * 为什么钉在真源而不是新增一条「门禁数量」门禁：那会使清单从 57 → 58，
+ * 自己违反自己要守的规矩（自指）。改为在任何调用 `closeGateList()` 的地方
+ * 就地断言——`gate:close` 执行、`quality-ledger` 展示、`--list` 打印、
+ * `gate-close --selftest` 自证，全都经这一个入口，超限即抛、无处可绕。
+ *
+ * 新增门禁的唯一合法路径：**先退役一条**（清单净项数不增），并在批次里
+ * 写明「删谁、加谁、为什么」。上限只在有意识减负时下调，绝不自动上调。
+ * @type {number}
+ */
+export const GATE_CAP = 57;
+
+/**
+ * 断言清单未超零增长上限。
+ * @param {Array<{name:string, cmd:string[]}>} list 收口清单
+ * @returns {void}
+ * @throws {Error} 超限（附删改指引）
+ */
+export function assertGateCap(list) {
+  if (list.length > GATE_CAP) {
+    throw new Error(
+      `[gate-list] 收口清单 ${list.length} 项 > 上限 ${GATE_CAP}：` +
+      '新增门禁必须先退役一条（AGENTS.md §3「门禁零增长」），' +
+      '并在批次里写明删谁/加谁/为什么。不要上调上限来绕过。'
+    );
+  }
+}
+
 // [D251 2026-11-04] pre-commit 里三道「只活在别处」的门禁：此前只在
 // `.husky/pre-commit` 与 CI 跑，收口清单里没有。D202 提交时 error-contract 抓出
 // 5 处裸 Error，而 gate:close 43/43 全绿 —— 与 D95/D145/D249 同一形态的第 4 次重演。
@@ -132,8 +162,9 @@ export function closeGateList({ root, quick = false }) {
     // 别处」形态第 N 次重演的预防位）。
     { name: 'gate-fast:selftest', cmd: ['node', 'scripts/gate-fast.mjs', '--selftest'] },
   ];
-  if (quick) return list.filter((g) => !SLOW.has(g.name));
-  return [
+  // [D347] 全量清单先构造再断言：断言必须覆盖 57 项的完整口径，不能只看 quick 的 54 项。
+  // 放在分支之前 ⇒ --list / --quick / gate:close / quality-ledger 任何调用都过这一关。
+  const full = [
     ...list,
     { name: 'typecheck', cmd: ['npm', 'run', '--silent', 'typecheck'] },
     { name: 'lint', cmd: ['npm', 'run', '--silent', 'lint'] },
@@ -144,4 +175,7 @@ export function closeGateList({ root, quick = false }) {
     // 放最后：一次全量带覆盖率的服务端测试约 3~4 分钟，失败早停要省时间。
     { name: 'server-coverage', cmd: ['npm', '--prefix', 'server', 'run', '--silent', 'test:coverage'] },
   ];
+  assertGateCap(full);
+  if (quick) return list.filter((g) => !SLOW.has(g.name));
+  return full;
 }

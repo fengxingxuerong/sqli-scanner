@@ -22,9 +22,25 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { closeGateList, wiringTestFiles } from './lib/gate-list.mjs';
+import { closeGateList, wiringTestFiles, assertGateCap, GATE_CAP } from './lib/gate-list.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * [D347] 零增长不变式的自证：判据必须能红，且上限未被人为上调。
+ * 拆成独立函数以免把 selftest 的圈复杂度推过软上限 15。
+ * @param {string[]} bad 问题收集器
+ * @param {Array<{name:string}>} list 当前清单
+ */
+function checkGateCap(bad, list) {
+  try {
+    assertGateCap([...list, { name: '__selftest_overflow__', cmd: ['node', 'x'] }]);
+    bad.push('零增长判据不红：塞入第 58 项竟未抛错');
+  } catch (e) {
+    if (!String(e?.message).includes(String(GATE_CAP))) bad.push('超限抛错未带上限数字，排障信息不足');
+  }
+  if (GATE_CAP < list.length) bad.push(`上限 ${GATE_CAP} 小于当前 ${list.length} 项（被人为上调前先退役）`);
+}
 
 // ── 自证：清单必须覆盖 AGENTS.md 约定的每一项，且 wiring 条目非空 ──────────────
 function selftest() {
@@ -48,6 +64,9 @@ function selftest() {
   const runnerSrc = readFileSync(fileURLToPath(import.meta.url), 'utf8');
   const mb = /maxBuffer:\s*(\d+)\s*\*\s*1024\s*\*\s*1024/.exec(runnerSrc);
   if (!mb || Number(mb[1]) < 8) bad.push('spawnSync 未设 ≥8MB 的 maxBuffer（大输出门禁会被 ENOBUFS 掐断）');
+
+  // [D347] 零增长不变式自证（拆出的独立函数，见 checkGateCap）
+  checkGateCap(bad, list);
 
   if (bad.length) {
     console.error('[gate-close] ✗ 自证失败：');

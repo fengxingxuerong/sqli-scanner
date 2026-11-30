@@ -1,9 +1,9 @@
 # docs 导航索引
 
 > 由 `node scripts/gen-docs-index.mjs` 生成（2026-11-30），
-> 覆盖 docs/ 下 61 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
+> 覆盖 docs/ 下 62 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
 
-## 其它（专题笔记与过程记录）（18）
+## 其它（专题笔记与过程记录）（19）
 
 - [AI-网关-runbook.md](./AI-%E7%BD%91%E5%85%B3-runbook.md) — AI 报告网关 Runbook（本地 LLM 网关 × ReportAI 流水线）
 - [Bearer令牌续期.md](./Bearer%E4%BB%A4%E7%89%8C%E7%BB%AD%E6%9C%9F.md) — Bearer/Token 自动续期（长扫描的会话维持）
@@ -15,6 +15,7 @@
 - [ci-456-benchmark-diagnosis-2026-11-18.md](./ci-456-benchmark-diagnosis-2026-11-18.md) — CI #456 Benchmark 接线首跑失败 · 诊断记录（2026-11-18）
 - [优化底账-2026-10-18.md](./%E4%BC%98%E5%8C%96%E5%BA%95%E8%B4%A6-2026-10-18.md) — 优化底账 · sqli-scanner（2026-10-18 建账）
 - [平台时序行为表.md](./%E5%B9%B3%E5%8F%B0%E6%97%B6%E5%BA%8F%E8%A1%8C%E4%B8%BA%E8%A1%A8.md) — 平台时序行为表（判据标定依据）
+- [新人接手最小路径.md](./%E6%96%B0%E4%BA%BA%E6%8E%A5%E6%89%8B%E6%9C%80%E5%B0%8F%E8%B7%AF%E5%BE%84.md) — 新人接手最小路径
 - [方言声明化-D256.md](./%E6%96%B9%E8%A8%80%E5%A3%B0%E6%98%8E%E5%8C%96-D256.md) — D256 · 方言声明化（2026-11-06）
 - [服务端类型化.md](./%E6%9C%8D%E5%8A%A1%E7%AB%AF%E7%B1%BB%E5%9E%8B%E5%8C%96.md) — 服务端类型化档案（checkJs → strictNullChecks）
 - [检测器统一契约-D257.md](./%E6%A3%80%E6%B5%8B%E5%99%A8%E7%BB%9F%E4%B8%80%E5%A5%91%E7%BA%A6-D257.md) — 检测器统一契约（D257）

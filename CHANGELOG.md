@@ -7,13 +7,16 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 26 个批次（D321–D346，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
+**本段覆盖 29 个批次（D321–D349，2026-11-25 → 2026-12-01）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D349 | 12-01 | 真实靶场复核：当前代码上的可复现证据 |
+| D348 | 12-01 | 新人接手最小路径：30 分钟主干 + 避坑 |
+| D347 | 12-01 | 门禁零增长：57 项上限钉进真源 |
 | D346 | 11-30 | 前端本地测试并行恢复（303.5s → ~52s） |
 | D345 | 11-30 | 元文档归档：根目录评价/交付报告迁入 docs/archive/evals-2026/ |
 | D344 | 11-30 | 台账工具化：prune --dry-run + health 台账概况 |
@@ -41,6 +44,87 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-01 批次 D349 · 真实靶场复核：当前代码上的可复现证据
+
+**起点**：项目评价把「检出能力证据强度」列为短板，建议把实证从合成靶场挪到真实样本。
+先核台账发现评价口径不准——既有 `verified` 检出声明里真实外部靶场已占相当比重
+（DVWA 5/5、Juice Shop 2/2、VAmPI 1/1+Bearer、DVGA 1/1、5 裁判同轮），
+合成靶场的 187/187 类数字反而已明确标注「不能外推」。所以本批做的是**当前代码上的
+真实靶场复核**，而不是重复造轮子补证据。
+
+**实跑**：`node scripts/labs.mjs --up=vampi-vuln,vampi-safe,juice` →
+`node e2e/acceptance.mjs --only=vampi,juice-shop` → `--stop`（单命令内完成，保证靶场进程存活）。
+事实断言模式结果：Juice Shop 真值 **2/2** 检出 + 安全端点 0 误报；VAmPI 匿名+Bearer
+真值 **2/2** 检出 + 安全 0/5 + 证据不足 0；**2 PASS / 0 FAIL / 0 SKIP**。
+与台账 `external-judge-juice-shop-d109` / `external-judge-vampi-d111` /
+`external-judge-sweep-2026-10-21-5judges` 既有数字一致，未发现需走推翻协议的新反证。
+
+**落盘**：
+- `e2e/results/external-sweep-2026-12-01-real-labs.md`：本轮证据报告，含复现命令、
+  与台账对账表、未覆盖范围（DVWA/DVGA/Benchmark/其余 21 套件的如实声明）、口径澄清。
+- `docs/_claims-ledger.json`：新增 `external-judge-recheck-2026-12-01-real-labs`
+  （verified，带 dirty 工作区 / 2-of-27 非全量 / 未外推 caveat）；`docs/质量台账.md`
+  重生成（verified 35→36、合计 46→47）。
+
+**DVWA 补跑**：首轮多靶场连起时 mariadb 撞 3306 bind 冲突（error 10048）误判为环境不具备；
+单独重试即成功，第二轮 `labs --up=mariadb,dvwa` → `acceptance --only=dvwa` → `--stop` 实跑：
+真值漏洞 **5/5**（漏检 0）、impossible 安全端点 0 误报、证据不足 0、形态覆盖
+`cookie + POST + 盲注POST + impossible` 四项全过（分母防缩水判据）。MySQL 方言
+10.11.19-MariaDB。与台账 `external-judge-dvwa-d112` 既有数字一致。
+
+**未覆盖与限制**：DVGA 与 OWASP Benchmark 未纳入本轮 `--only` 范围，其余 24 套件未跑
+（两轮合计覆盖 3/27，非全量）。执行时工作区有 8 个 D347/D348 治理改动（不含检测引擎），
+报告不对应任何提交，限定词原样保留。
+
+**验证**：`quality-ledger --check` 绿；`stale-claims` / `refs` / `facts` / `readme` 绿；
+`gate:fast` 与 `gate:close` 全绿（57 项未增）。
+
+### 2026-12-01 批次 D348 · 新人接手最小路径：30 分钟主干 + 避坑
+
+**起点**：项目评价指出「知识高度集中在单人、可持续性 C+」——接手者面对 256 篇文档
+与 57 项门禁，缺少一条能先跑通的主干路径。本批补一份导航文档，不新增能力、不新增门禁。
+
+**改动**：
+- 新增 `docs/新人接手最小路径.md`：三条心智模型（结论口径 / 阴性限定 / 零增长）→
+  环境搭建 → 最小验证闭环（`gate:fast` → `gate:close --quick`）→ D 批次六步顺序 →
+  门禁地图（改什么跑什么）→ 判据真源入口 → 历史踩坑速查（八条真发生过的坑）→ 按需延伸。
+  目标是让新人 30 分钟内独立跑完一轮「改一处 → 验证 → 门禁全绿」。
+- 修正 `CONTRIBUTING.md` 引擎架构条目里的**已作废口径**：旧写「加入 `scanRunner.js` 的
+  FAST/SLOW 层」，真源实为 `server/src/engine/scan/strategyOrder.js` 派生，禁止在
+  `detect.js` 另写数组；一并补上检测器契约唯一入口 `runDetector()` 与 `match`/`extract` 声明。
+  新旧自相矛盾正是接手者最容易踩的坑。
+- `docs/INDEX.md` 重建（62 篇 → 8 类），新文档入「其它」类目。
+
+**验证**：`refs:check` / `stale-claim-check` / `readme:check` / `facts:check` 绿；
+`gate:fast` 与 `gate:close` 全绿（57 项未增，符合 D347 零增长契约）。
+
+### 2026-12-01 批次 D347 · 门禁零增长：57 项上限钉进真源
+
+**起点**：项目评价确认「质量已过剩、复杂度成本 C」——收口清单从 D71 起只增不减，
+到 57 项后维护成本开始挤占检测能力迭代。治理层先刹住增长，不碰检测与判据强度。
+
+**改动（不新增门禁项，避免自指）**：
+- `scripts/lib/gate-list.mjs`：导出 `GATE_CAP = 57` 与 `assertGateCap()`；
+  `closeGateList()` 构造完整清单后、分支前统一断言，超限抛错并附「先退役一条」指引。
+  放在 quick 分支之前 ⇒ `--list` / `--quick` / `gate:close` / `quality-ledger`
+  任何调用都过这一关，无处可绕。
+- `scripts/gate-close.mjs --selftest`：加反例——构造第 58 项必须抛、且抛错带上限数字，
+  并断言 `GATE_CAP` 不小于当前项数（防人为上调绕过）。
+- AGENTS.md §3 / CONTRIBUTING.md：立「新增一条门禁的唯一合法路径是先退役一条」规矩，
+  要求当批写清删谁/加谁/为什么新判据不被覆盖；明确「加强既有判据不占清单项数」，
+  上限只在有意识减负时下调。
+
+**为什么不用「新增一条门禁数量门禁」来实现**：那会让清单 57→58，自己违反自己要守的
+规矩（自指）。改为就地断言真源——所有消费者共用一个入口，零新增项、零耗时增长。
+
+**盘点（57 项现状，供后续减负参考）**：28 项 selftest + 29 项主判据。5 个「孤儿
+selftest」（`flag` / `portable-build` / `portable-smoke` / `labs` / `gate-fast`，
+主判据在 CI 或 pre-commit 另跑、收口清单只收其自证）列为退役候选，**本批只登记不执行**——
+退役需单独批次并给出覆盖等价论证，不能借「零增长」之名顺手删。
+
+**验证**：`gate-close --selftest` 绿（清单 57 项、wiring 108 文件）；`--list` 仍 57 行；
+手工反例 58 项抛错 / 57 项放行；`gate:fast` / `gate:close` 全绿。
 
 ### 2026-11-30 批次 D346 · 前端本地测试并行恢复（303.5s → ~52s）
 
