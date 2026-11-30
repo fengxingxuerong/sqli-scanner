@@ -390,6 +390,41 @@ test('pruneLedger: 无时间戳的条目排最前被淘汰（不得兜底成"永
   });
 });
 
+test('pruneLedger: dryRun 只预览不删（索引与目录零写入，且与真实删除同判定）', () => {
+  // [D344] 预览是删除的前置动作——预览一套、实删另一套比没有预览更糟。
+  // 判据纪律同本文件其余用例：断言文件系统事实（索引字节不变、目录存亡），不采信返回值自报。
+  withLedger((dir) => {
+    recordSeries([{ id: 'old', daysAgo: 9 }, { id: 'new', daysAgo: 0 }]);
+    const before = readFileSync(join(dir, 'index.jsonl'), 'utf8');
+    const r = withPolicy({ max: 1, maxDays: null }, () => scanLedger.pruneLedger({ now: NOW, dryRun: true }));
+    assert.equal(r.dryRun, true, '必须带 dryRun 标记');
+    assert.deepEqual(r.dryRunIds, ['old'], '预览的将删项 = 最老一条（与真实 prune 同判定）');
+    assert.equal(r.removed, 0, '预览不得计入删除数');
+    assert.equal(r.kept, 1);
+    assert.equal(readFileSync(join(dir, 'index.jsonl'), 'utf8'), before, '索引必须零写入');
+    assert.equal(existsSync(join(dir, 'old')), true, '预览不得删目录');
+    assert.equal(existsSync(join(dir, 'new')), true, '预览不得删目录');
+    // 预览之后真删：实际删除的条目必须与预览完全一致
+    const real = withPolicy({ max: 1, maxDays: null }, () => scanLedger.pruneLedger({ now: NOW }));
+    assert.deepEqual(real.removedIds, r.dryRunIds, '真实删除的条目必须与预览一致');
+    assert.equal(existsSync(join(dir, 'old')), false);
+  });
+});
+
+test('ledgerSummary: 只含计数与保留策略（health 消费，entries 去重与 listScans 同口径）', () => {
+  withLedger((dir) => {
+    const empty = scanLedger.ledgerSummary();
+    assert.equal(empty.entries, null, '无索引时如实回 null（不得把 0 谎报成有条目）');
+    assert.ok('max' in empty.retention && 'maxDays' in empty.retention, 'retention 必须暴露两个维度');
+    recordSeries([{ id: 's1', daysAgo: 1 }, { id: 's2', daysAgo: 0 }]);
+    recordSeries([{ id: 's2', daysAgo: 0 }]); // 重复登记：entries 按去重计
+    const s = scanLedger.ledgerSummary();
+    assert.equal(s.entries, 2, 'entries 必须按 scanId 去重（重复登记算一条）');
+    const flat = JSON.stringify(s);
+    assert.ok(!flat.includes(dir), '不得回显台账根目录绝对路径（health 字段口径）');
+  });
+});
+
 test('pruneLedger: 索引里的非法 JSON 行被原样保留（不得因清理丢数据）', () => {
   withLedger((dir) => {
     recordSeries([{ id: 'a', daysAgo: 9 }, { id: 'b', daysAgo: 1 }]);
@@ -467,6 +502,38 @@ test('ledger prune 子命令：--max <N> 空格形态必须真生效（真起 CL
     assert.match(lines[0], /prune-cli-new/, '保留的必须是最新一条');
     assert.equal(existsSync(join(dir, 'prune-cli-old')), false, '旧目录必须真删掉');
     assert.equal(existsSync(join(dir, 'prune-cli-new')), true, '新目录必须保留');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('ledger prune 子命令：--dry-run 只预览零写入（真起 CLI，只认外部事实）', () => {
+  // [D344] 预览必须零副作用：索引一个字节都不动、目录一个都不删；
+  // 随后去掉 --dry-run 真删，删除对象必须与预览一致。
+  const CLI_JS = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+  const dir = mkdtempSync(join(tmpdir(), 'ledger-prune-dryrun-'));
+  const write = (id, iso) => {
+    mkdirSync(join(dir, id), { recursive: true });
+    appendFileSync(join(dir, 'index.jsonl'), JSON.stringify({ scanId: id, recordedAt: iso }) + '\n', 'utf-8');
+  };
+  write('dry-old', '2026-01-01T00:00:00.000Z');
+  write('dry-new', '2026-09-29T00:00:00.000Z');
+  const spawn = (extra) => spawnSync(process.execPath, [CLI_JS, 'ledger', 'prune', '--max', '1', ...extra], {
+    encoding: 'utf8',
+    env: { ...process.env, SQLI_LEDGER_DIR: dir },
+  });
+  try {
+    const r = spawn(['--dry-run']);
+    assert.equal(r.status, 0, `exit=${r.status} stderr=${r.stderr} stdout=${r.stdout}`);
+    assert.match(r.stdout, /将删除 1 条/, '预览必须说出将删多少条');
+    assert.match(r.stdout, /dry-old/, '预览必须点名将删条目');
+    assert.match(r.stdout, /--dry-run/, '预览输出必须自带零改动声明');
+    assert.equal(readFileSync(join(dir, 'index.jsonl'), 'utf-8').trim().split('\n').length, 2, '索引必须零写入');
+    assert.equal(existsSync(join(dir, 'dry-old')), true, '预览不得删目录');
+    const real = spawn([]);
+    assert.equal(real.status, 0, `exit=${real.status} stderr=${real.stderr} stdout=${real.stdout}`);
+    assert.equal(existsSync(join(dir, 'dry-old')), false, '真删后旧目录消失（与预览点名一致）');
+    assert.equal(existsSync(join(dir, 'dry-new')), true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

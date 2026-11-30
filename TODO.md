@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-11-30 批次 D344 · 台账工具化：prune --dry-run + health 台账概况
+
+**起点**：P-9b 半修残留——保留策略默认关（README 明文设计，本批不动），但 prune 没有
+预览、health 不暴露规模，「数百目录无限累积」只有翻目录才看得见。
+
+**改动**：
+- `pruneLedger` 增 `dryRun`（与实删同一段判定、原子重写前返回、零写入）；
+  CLI `ledger prune --dry-run` 点名将删条目。
+- `ledgerSummary()` 新导出（去重条数 + retention 两维度，不可读如实 null）；
+  `/api/health` 增 `ledger` 字段（布尔/计数口径，无路径）。
+- README 保留策略段补 `--days`/`--dry-run`/health 观测点。
+- 棘轮约束拆分：`parseLedgerIndex`（pruneLedger 95→68 行）、`cli/ledgerPrune.js`
+  （prune 子命令出 main，cli.js 1208→1151 行）。
+
+**验证**：scanLedger + healthRoutes 测试 29/29（含真起 CLI 的 dry-run 零写入用例、
+预览与实删一致性、ledgerSummary 去重与无路径断言）。
+
+**边界**：默认不清历史不变；不暴露磁盘字节占用（遍历成本违背 health 轻量口径）。
+
+---
+
 ## 2026-11-30 批次 D343 · perf 请求预算基线钉住 + sqlmap 导出 minify
 
 **起点**：《下一步进步空间》登记的「perf:budget 只打印不落基线」与 11-01 卡死报告

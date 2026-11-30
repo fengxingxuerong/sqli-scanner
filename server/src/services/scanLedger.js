@@ -438,29 +438,14 @@ function entryTs(row) {
  * @param {{dir?:string, policy?:{max?:number,maxDays?:number}, now?:number}} [opts]
  * @returns {{removed:number, kept:number, removedIds:string[], keptIds:string[], failed:Array<{id:string,error:string}>, skipped:boolean, reason:string}}
  */
-export function pruneLedger(opts = {}) {
-  /** @type {{removed:number, kept:number, removedIds:string[], keptIds:string[], failed:Array<{id:string,error:string}>, skipped:boolean, reason:string}} */
-  const res = { removed: 0, kept: 0, removedIds: [], keptIds: [], failed: [], skipped: false, reason: '' };
-  const dir = opts.dir || ledgerDir();
-  const policy = opts.policy || retentionPolicy();
-  const max = positiveInt(policy?.max);
-  const maxDays = positiveInt(policy?.maxDays);
-
-  if (!max && !maxDays) {
-    res.skipped = true;
-    res.reason = 'no-limit'; // 未配策略 = 不淘汰
-    return res;
-  }
-  const idxPath = join(dir, 'index.jsonl');
-  if (!existsSync(idxPath)) {
-    res.skipped = true;
-    res.reason = 'no-index';
-    return res;
-  }
-
-  // 解析索引：有效行去重（同 scanId 保留最新一行），坏行不参与判定但原样留回。
-  // 顺带修掉"重复登记"——recordScan 是 appendFileSync，同一 scanId 再记一次会多一行，
-  // 列表于是出现两条同名目。重写是唯一能收敛它的时机。
+/**
+ * 解析台账索引：有效行按 scanId 去重（同 scanId 保留最后一次登记），坏行原样保留
+ * （不参与判定，由调用方重写索引时回写）。[D344] 自 pruneLedger 拆出：按「解析索引」
+ * 与「执行淘汰策略」分职责——pruneLedger 在复杂度棘轮基线上只许持平或变浅。
+ * @param {string} idxPath 索引文件路径
+ * @returns {{rows: Array<Record<string, unknown>>, others: string[], hasDuplicate: boolean}}
+ */
+function parseLedgerIndex(idxPath) {
   const rawLines = readFileSync(idxPath, 'utf-8').split('\n');
   const byId = new Map();
   const order = [];
@@ -483,7 +468,32 @@ export function pruneLedger(opts = {}) {
     else { byId.set(id, row); order.push(id); }
   }
   const rows = order.map((id) => byId.get(id));
-  const hasDuplicate = rowCount > rows.length;
+  return { rows, others, hasDuplicate: rowCount > rows.length };
+}
+
+export function pruneLedger(opts = {}) {
+  /** @type {{removed:number, kept:number, removedIds:string[], keptIds:string[], failed:Array<{id:string,error:string}>, skipped:boolean, reason:string, dryRun?:boolean, dryRunIds?:string[]}} */
+  const res = { removed: 0, kept: 0, removedIds: [], keptIds: [], failed: [], skipped: false, reason: '' };
+  const dir = opts.dir || ledgerDir();
+  const policy = opts.policy || retentionPolicy();
+  const max = positiveInt(policy?.max);
+  const maxDays = positiveInt(policy?.maxDays);
+
+  if (!max && !maxDays) {
+    res.skipped = true;
+    res.reason = 'no-limit'; // 未配策略 = 不淘汰
+    return res;
+  }
+  const idxPath = join(dir, 'index.jsonl');
+  if (!existsSync(idxPath)) {
+    res.skipped = true;
+    res.reason = 'no-index';
+    return res;
+  }
+
+  // 解析索引（去重 + 坏行保留，见 parseLedgerIndex）。顺带修掉"重复登记"——
+  // recordScan 是 appendFileSync，同一 scanId 再记一次会多一行，重写是唯一能收敛它的时机。
+  const { rows, others, hasDuplicate } = parseLedgerIndex(idxPath);
 
   const keep = new Set(rows.map((r) => String(r.scanId)));
   // ① 天数维度：早于 cutoff 的直接出局
@@ -510,6 +520,19 @@ export function pruneLedger(opts = {}) {
     res.kept = keep.size;
     res.keptIds = [...keep];
     res.reason = 'nothing-to-drop';
+    // [D344] dry-run 也走这条早退：形状与下方 dry-run 分支一致（调用方不用特判）。
+    if (opts.dryRun) { res.dryRun = true; res.dryRunIds = []; }
+    return res;
+  }
+
+  // [D344] --dry-run：只算不删——在原子重写**之前**返回，索引与目录零写入。
+  // 预览与真实删除走同一段 keep/drop 计算（同源），不会出现「预览一套、实删另一套」。
+  if (opts.dryRun) {
+    res.dryRun = true;
+    res.dryRunIds = dropIds;
+    res.kept = keep.size;
+    res.keptIds = [...keep];
+    res.reason = dropIds.length ? 'dry-run' : 'nothing-to-drop';
     return res;
   }
 
@@ -564,6 +587,35 @@ export function ledgerRoot() {
   return ledgerDir();
 }
 
+/**
+ * [D344] 台账概况（/api/health 消费）：**只含计数**，不含绝对路径 —— healthRoutes 的
+ * 字段口径（历史上 /sqlmap/status 因回显脚本绝对路径被列为信息泄露 P2-6，同一个坑
+ * 不在公开只读端点上重踩一次）。entries 按 scanId 去重，与 listScans / pruneLedger
+ * 的判定同口径（坏行不计入）；索引缺失或不可读时 entries=null——台账异常不该把
+ * health 端点拖成 500，监控看到的应是「台账不可读」而不是「服务不可用」。
+ * @returns {{entries: number|null, retention: {max: number|null, maxDays: number|null}}}
+ */
+export function ledgerSummary() {
+  const policy = retentionPolicy();
+  /** @type {{entries: number|null, retention: {max: number|null, maxDays: number|null}}} */
+  const out = { entries: null, retention: { max: policy.max ?? null, maxDays: policy.maxDays ?? null } };
+  try {
+    const idxPath = join(ledgerDir(), 'index.jsonl');
+    if (!existsSync(idxPath)) return out;
+    const seen = new Set();
+    for (const line of readFileSync(idxPath, 'utf-8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const row = JSON.parse(line);
+        const id = String(row?.scanId ?? '');
+        if (id) seen.add(id);
+      } catch { /* 坏行不计入，与 prune 同口径 */ }
+    }
+    out.entries = seen.size;
+  } catch { /* 读不了就如实回 null，不抛 */ }
+  return out;
+}
+
 function consoleWarn(msg) {
   try {
     console.warn(`[scanLedger] ${msg}`);
@@ -572,4 +624,4 @@ function consoleWarn(msg) {
   }
 }
 
-export default { recordScan, listScans, getScan, readReport, ledgerRoot, pruneLedger, retentionPolicy, highestRisk };
+export default { recordScan, listScans, getScan, readReport, ledgerRoot, ledgerSummary, pruneLedger, retentionPolicy, highestRisk };

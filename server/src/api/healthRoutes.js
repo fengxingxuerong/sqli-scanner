@@ -12,6 +12,9 @@ import { isExploitEnabled } from '../core/exploitFlag.js';
 // [D-SSRF-IPV6-CIDR 2026-10-12] 出站策略态可观测（spec 5.4.1 规则 5）：
 // 配置了内网放行 → 暴露"策略放宽"信号，运维一眼看出 SSRF 严格层被打开。
 import { getEgressPolicy } from '../core/http/egressGuard.js';
+// [D344] 台账概况（只含计数，无路径）：保留策略默认关闭 ⇒ 台账无限累积，
+// 监控不看点名就看不见——health 暴露 entries 与 retention 让「台账多大」可观测。
+import { ledgerSummary } from '../services/scanLedger.js';
 
 export const healthRoutes = Router();
 
@@ -39,6 +42,9 @@ healthRoutes.get('/health', (req, res) => {
       // 服务端已有节流 warn 日志，这里是同源指标——运维不用翻日志就能看到卡顿水位。
       // CLI/MCP 未启动观测时全零（形状恒定）。仍属「布尔/计数」字段口径。
       eventLoop: getEventLoopStats(),
+      // [D344] 台账概况：entries=去重扫描条数（索引不可读时 null，不拖垮 health）、
+      // retention=当前生效的保留策略（null=未配策略=不淘汰）。仍是「布尔/计数」口径。
+      ledger: ledgerSummary(),
     },
     message: 'ok',
   });

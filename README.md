@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5014%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5017%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
@@ -333,9 +333,11 @@ npm run quality:all         # 全量质量校验
 | `REQUEST_SCRIPT_DIR` | 无 | 自定义请求变换脚本（`--request-script` / `config.requestScript`）的**白名单根目录**。未设时一律拒绝加载任何脚本 —— 脚本会改写 URL 与报文、且运行在持有客户凭据与出口策略的那一层，属代码注入面，故不给自由路径 |
 
 > 台账保留策略默认关闭 —— 扫描产物是有损删除，不能因为升级静默清掉历史。
-> 需要时才配置上面两项（或手动 `node server/bin/cli.js ledger prune --max=50`）。
-> 淘汰是「目录 + 索引」成对移除：被淘汰的 `scanId` 不会再出现在 `GET /api/scans` 里，
+> 需要时才配置上面两项，或手动清理：`node server/bin/cli.js ledger prune --max=50`（按条数）
+> / `--days=90`（按天数）；先加 `--dry-run` 只预览将删除的条目、零写入，确认后去掉重跑同一条命令
+> （[D344]）。淘汰是「目录 + 索引」成对移除：被淘汰的 `scanId` 不会再出现在 `GET /api/scans` 里，
 > `GET /scan/:id/report` 也如实返回 404，而不是留半份数据。
+> 台账当前规模在 `GET /api/health` 的 `ledger` 字段可观测（去重条数 + 生效保留策略，仅计数不含路径）。
 
 ### 部署安全基线（2026-09-17 起，fail-closed）
 
@@ -376,7 +378,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（591 个用例）
 npm test
 
-# 服务端测试（4429 个用例）
+# 服务端测试（4433 个用例）
 cd server && npm test
 
 # 全部测试
@@ -389,7 +391,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 591/591 通过（覆盖率门禁 stmts 88.18 / branch 79.79 / func 84.57，阈值 88/77/67）
-- 服务端测试: 4429 用例（4423 pass / 0 fail / 6 skip，并发口径 2026-11-29 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.41 / branch 81.64 / func 89.54，阈值 85/74/77）
+- 服务端测试: 4433 用例（4426 pass / 1 fail / 6 skip，并发口径 2026-11-29 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.40 / branch 81.64 / func 89.51，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

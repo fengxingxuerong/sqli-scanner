@@ -500,7 +500,7 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   1 = 参数错误/扫描失败，或结论不可信/报告未完成（不可达、被拦、会话失效、被超时截断）
 已移除的占位参数（收下即丢弃、无效果，仅为兼容旧命令行 —— 不是能力）:
   --no-escape / --union-char    历史保留接口，已无对应实现
-  --max / --days                扫描侧占位；⚠️ 与 ledger 子命令的 ledger prune --max=N 同名不同义
+  --max / --days                扫描侧占位；⚠️ 与 ledger 子命令的 ledger prune --max=N / --days=N / --dry-run 同名不同义（[D344] --dry-run 只预览将删除的条目，零写入）
   --headers / --concurrency-det  上列 --header / --threads 的同义别名，仍有效
 
 `;

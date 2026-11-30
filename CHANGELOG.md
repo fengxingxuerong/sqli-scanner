@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 23 个批次（D321–D343，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
+**本段覆盖 24 个批次（D321–D344，2026-11-25 → 2026-11-30）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D344 | 11-30 | 台账工具化：prune --dry-run + health 台账概况 |
 | D343 | 11-30 | perf 请求预算基线钉住 + sqlmap 导出 minify |
 | D342 | 11-30 | 主目标 DNS 假红测试修复 + 11-29 证据回填 |
 | D341 | 11-30 | 证据回填与评价报告入库 |
@@ -38,6 +39,35 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-11-30 批次 D344 · 台账工具化：prune --dry-run + health 台账概况
+
+**起点**：11-26 评价 P-9b 的半修残留——winston 已轮转，但台账保留策略默认关闭 ⇒
+`server/data/ledger/` 数百个扫描目录无限累积：`prune --max/--days` 能力早已存在却
+没有预览（运维不敢直接跑删除），health 也不暴露台账规模（不点名看不见增长）。
+默认「不清历史」是 README 明文的设计决定，本批**不改默认值**，只把工具链补齐。
+
+**改动**：
+- `scanLedger.pruneLedger` 增 `dryRun`：与真实删除**同一段 keep/drop 计算**，在原子
+  重写之前返回（索引与目录零写入）；`nothing-to-drop` 早退分支同形状。CLI
+  `ledger prune --dry-run` 点名将删条目并声明零改动。
+- `scanLedger.ledgerSummary()`（新导出）：去重条数 + 生效保留策略，索引不可读如实
+  `entries=null` 不拖垮 health；`GET /api/health` 增 `ledger` 字段（沿用「只放
+  布尔/计数、不放绝对路径」口径，见 healthRoutes 头注释的 P2-6 教训）。
+- README 保留策略段补 `--days` / `--dry-run` / health 观测点。
+- 复杂度棘轮约束下的同批拆分（门禁「只许持平或变浅」的正确响应是拆函数，不是抬基线）：
+  `parseLedgerIndex`（索引解析自 `pruneLedger` 拆出，95→68 行 / 33→24 复杂度）、
+  `server/bin/cli/ledgerPrune.js`（prune 子命令自 main 拆出 + `ledgerFlagValue` 辅助，
+  cli.js 1208→1151 行，回到 arch 1200 硬上限内）。
+
+**验证**：`scanLedger.test.js` + `healthRoutes.test.js` 共 29/29——含真起 CLI 的
+`--dry-run` 用例（断言索引字节不变、目录存亡，随后真删核对与预览点名一致）与
+ledgerSummary 去重/无路径断言。
+
+**边界**：默认不清历史**不变**；health 不暴露磁盘字节占用（那需要遍历数百目录，
+违背 health 轻量口径，规模观测以条数为准）。
+
+---
 
 ### 2026-11-30 批次 D343 · perf 请求预算基线钉住 + sqlmap 导出 minify
 
