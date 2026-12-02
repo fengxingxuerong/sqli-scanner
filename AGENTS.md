@@ -59,8 +59,50 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"   # 一条命令出
 
 1. `POST /api/scan/start`（config 白名单外的键会被丢弃并告警——看响应里 dropped 提示）
 2. `GET /api/scan/:id/events`（SSE；EventSource 不能带 header，token 走 query）
-3. `GET /api/scan/:id/report` / `GET /api/scan/:id/report/export?format=json|html|markdown|sarif|csv`
-4. 异常路径：`POST /api/scan/:id/stop | pause | resume`；单点复测 `POST /api/scan/:id/point/:pointId/retest`
+3. `GET /api/scan/:id/status`（[D354] **轮询用这条**：只回运行态与计数，KB 级、不读报告正文；
+   `GET /api/scan/:id` 是完整报告快照，10MB 报告每次轮询都要付整份序列化成本）
+4. `GET /api/scan/:id/report` / `GET /api/scan/:id/report/export?format=json|html|markdown|sarif|csv`
+5. 异常路径：`POST /api/scan/:id/stop | pause | resume`；单点复测 `POST /api/scan/:id/point/:pointId/retest`
+
+**并发旋钮是两个**（[D354]）：`concurrency` 是**点级**并发，`requestConcurrency` 是**请求级**
+在飞上限（0/缺省 = `concurrency×4` 且 ≥ 8）。只调前者不等于限住了真实请求量——单点内多检测器
+并行 + 采样并发会把它乘大。进程级全局上限默认跟随连接池（`REQUEST_MAX_INFLIGHT` 可覆盖），
+水位看 `GET /api/health` 的 `requests`。
+
+**台账落盘是异步队列**（[D355]）：服务端扫描终结时不再同步写盘，任务进 `services/ledgerQueue.js`
+串行队列（`recordScanAsync`）。落盘失败/队列溢出只 warn + 计数，不影响扫描结果；要判断"审计是不是在丢"
+看 `GET /api/health` 的 `ledger.queue`（`failed`/`dropped` 任一 >0 就要查盘），`lastError` 只给
+`write-failed`/`queue-overloaded` 类别（原始错误串含路径，只进日志）。
+
+**裁决是 append-only 日志**（[D355]）：`<ledger>/triage.json` 只是快照（带 `logBytes`），真正写入落在
+`<ledger>/triage.json.log.jsonl`。别把快照当唯一真源手工改 —— 会与日志重放结果打架，且跨进程
+（桌面端 + CLI）会互相覆盖。日志不截断，读取只重放 offset 之后的尾巴。
+
+**任务状态在 append-only 账本里**（[D356]）：`<ledger>/jobs.jsonl` 记每次扫描的 start / 节流 2s 的 beat /
+finish，`GET /api/jobs` 与 `/api/jobs/:id` 读它。`owner` 是每次进程启动的 bootId（形如
+`<pid>-<time>-<rand>`）。REST 启动先 `claimJob()` 在同一文件锁内「查重 + 数全局 running + 追加
+start」，再把同一个 scanId 交给引擎；同一 scanId 只能被一个进程认领，`maxConcurrent` 是跨进程
+全局额度（paused 也占额度）。服务启动时 `sweepOrphanJobs()` 只把 **owner pid 已死/无法证明
+活着** 的 running 标成 `interrupted` —— 活着的别的 API 进程不会被误杀。别手工改这个文件：它是
+last-write-wins 重放，改单行可能被后面的 finish 覆盖。它只回答「任务跑到哪」，不记进度细节、
+不记凭据（target 已剥 userinfo/query）。
+
+**心跳过期会回收**（[D356]）：进程活着但扫描卡死时，`jobReaper` 每 15s（`SQLI_JOB_REAP_INTERVAL_MS`）
+读一遍账本，把本进程 owner 下 `heartbeatAt` 超过 5 分钟（`SQLI_JOB_STALE_MS`）的 `running` 标成
+`error`（`error=heartbeat-timeout`），发 `scan_error(code=SCAN_TIMEOUT)` 释放并发槽，并调 `manager.stop()`
+真正停引擎/Worker。同一个 reaper 还会收 **别的 owner 的过期租约**：锁内 `finishExpiredJob()` 原子写成
+`interrupted` / `lease-expired`，只改账本、不跨进程杀引擎；`paused` 在 owner 活着时不按租约回收。
+`/api/health.jobs` 可看回收器开关、`lastSwept/totalSwept` 与 `lastForeignSwept/totalForeignSwept`。
+租约长度默认等于 `SQLI_JOB_STALE_MS`，可用 `SQLI_JOB_LEASE_MS` 单独覆盖；`claimJob` 只对同一
+`scanId` 去重，请求级幂等属 D357。
+
+**扫描可跑在独立进程**（[D356]）：`SQLI_SCAN_WORKER=1` 时每扫描 fork 一个 `scanWorkerMain.js`，
+API 只持镜像；路由预生成的 `scanId` 经 RPC 原样传给子进程。`getReport/exportReport/stop/pause/resume`
+因此变成 Promise；默认 `0` 时仍是进程内 ScanManager。Worker 模式的报告在终态缓存，30s 后随镜像
+回收（与进程内 TTL 同口径），之后读台账。按 scanId 利用**不继承**扫描 Cookie（子进程会话不桥接），
+需要会话就显式传 headers/cookies。当前仍是一扫描一进程，**没有复用池**；复用池属后续性能项，
+不是 D356 的验收条件。`SQLI_MULTI_WORKER=1` 只把 `POST /scan/start` 的分钟级限速切到
+`<ledger>/rate-limit.json` 共享窗口（默认关闭，单进程零磁盘开销）。
 
 ## 2. 结果判读（代理最容易读错的五件事）
 
@@ -158,16 +200,31 @@ AI 代理宿主（Cursor / Claude Code / VS Code 等）可经 **MCP stdio** 直�
 { "command": "node", "args": ["<repo>/server/bin/cli.js", "mcp"] }
 ```
 
-工具集（9 个）：`run_scan`（异步启动，返回 scanId；走与 REST 同一条 sanitizeStart 白名单 +
-SSRF/scope 护栏）/ `get_scan_status` / `get_findings`（CWE·CVSS·受影响参数·PoC curl；
+工具集（10 个）：`run_scan`（异步启动，返回 scanId；走与 REST 同一条 sanitizeStart 白名单 +
+SSRF/scope 护栏；可选 `budget`、`idempotencyKey`、`authProfile`，也可用 `request` 直接导入 Burp/curl 原始请求）/ `get_scan_status` / `wait_for_scan`（等待终态或超时，
+避免 agent 自己轮询）/ `get_findings`（CWE·CVSS·受影响参数·PoC curl；
 [D153] 附 `nextSteps` 下一步建议——按结论可信度/未验证面/未裁决态给出可执行动作，
 **建议是对既有披露的引用，不是新检测结论**）/ `get_report`（json|markdown|md|html|csv|sarif|db-json；
 [D235] 工具输出统一 minify JSON——消费方是代理，token 按字符计费）/
 `list_scans` / `stop_scan` / `pause_scan` / `resume_scan` / **`preflight`**
 （零 payload 侦察：可达性 + 注入点发现——**开打前先跑这个**）。
 
+[D357] 需要不跑 stdio 就生成强类型客户端时，读 `GET /api/mcp/tools`（公开只读）：返回同源
+`data.tools[]`（`name`/`description`/`inputSchema`），不含目标与凭据，也不启动扫描。
+REST 端点清单读 `GET /api/openapi.json`（同样公开只读）：OpenAPI 3.1，从真实 Express 路由表生成，
+`servers` 同时覆盖 `/api` 与 `/` 前缀；只承诺方法/路径/路径参数/鉴权/响应类型。
+
+`idempotencyKey` 现在是**同机跨 MCP 进程/重启**级：MCP stdio 入口写
+`server/data/mcp-idempotency/`（`SQLI_MCP_IDEMPOTENCY_DIR` 可改），键与目标只存 SHA-256；
+同键换目标报 `INVALID_PARAM`。文件锁只承诺同机；崩溃窗口见 D357 文档。
+
 红线不变：`risk=3` 需显式 `confirmDestructive=true`（用户同意后才设）；`verdict=inconclusive`
 不等于「未检出」（get_findings 的 verdictNote 会提示）。落地前请用 1.1/1.2 的两种方式驱动。
+
+MCP 参数口径：`requestTimeoutMs` 是单请求超时，`totalTimeoutMs` 是整场上限；旧
+`timeoutMs` 在 MCP 中是总超时别名，REST 配置中仍指单请求。发现分页使用 `offset/limit`，
+报告窗口可加 `section`（仅 JSON）并读取 `nextOffset` 直到 null。详细兼容规则和本机
+回归命令见 [docs/agent-装载.md](docs/agent-装载.md)；不能把回归测试当成宿主 GUI 验收。
 
 ### 4.1 装载面（D175：能力有 ≠ 装得上）
 
@@ -177,7 +234,7 @@ SSRF/scope 护栏）/ `get_scan_status` / `get_findings`（CWE·CVSS·受影响�
 |---|---|
 | `.mcp.json` | 项目级 MCP 配置（`mcpServers.sqli-scanner` → `node server/bin/cli.js mcp`） |
 | `.claude-plugin/plugin.json` | 插件清单（字段与 `server/package.json` 版本号**同一真源**） |
-| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 9 个工具名 |
+| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 10 个工具名 |
 
 `npm run agent:check`（含 `--selftest`，已进收口清单与 pre-commit）把三者钉住：版本漂移、
 工具改名后技能还在教旧名字、技能里出现越界话术（目标发现 / dork / 自主渗透）都会红。

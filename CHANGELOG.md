@@ -7,13 +7,17 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 31 个批次（D321–D351，2026-11-25 → 2026-12-01）**。正文按时间倒序排列；
+**本段覆盖 35 个批次（D321–D354，2026-11-25 → 2026-12-02）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D354 | 12-02 | 请求级并发信号量 + 轻量状态端点 |
+| D355 | 12-02 | 浏览器历史异步存储、失败重试与分页（子项） |
+| D353 | 12-01 | 前端响应式导航与并行测试稳定性 |
+| D352 | 12-01 | MCP 契约缺陷修复：scanId / 双超时 / preflight 真实请求 / 游标 |
 | D351 | 12-01 | DVGA CI 闭环：pin digest 硬起 + 真机实证 |
 | D350 | 12-01 | DVGA 升为外部裁判 6 号：GraphQL 实测转回归判据 |
 | D349 | 12-01 | 真实靶场复核：当前代码上的可复现证据 |
@@ -46,6 +50,182 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-02 批次 D357（第六批）· 同机跨进程/重启级幂等
+
+D357 第六批。`run_scan.idempotencyKey` 从进程内 Map 扩到同机跨进程/重启：MCP stdio 入口注入文件索引（默认 `server/data/mcp-idempotency/`，`SQLI_MCP_IDEMPOTENCY_DIR` 可改），键与目标只存 SHA-256，不落原始 URL/Token；新增 `withFileLockAsync`，把「查记录 → start → 写记录」串成文件锁临界区，两个真实 Node 子进程同键并发只有一个真正 start。新增 `mcp.idempotency.d357.test.js` 5 例（含真实双子进程）。边界：文件锁只承诺同机共享文件系统；进程在「引擎已启动、记录尚未落盘」之间崩溃的窗口仍可能重复 start，彻底消除需引擎持久化事务/JobStore 原子创建。
+
+验证：定向 `mcp.idempotency.d357.test.js` 5/5；全量 `npm test` **4582 tests / 4576 pass / 0 fail / 6 skipped**（263.5s，退出码 0）；`gate:fast` **26/26、298.5s**；facts 重采后 README badge 5167、服务端 4582/4576。
+
+### 2026-12-02 批次 D357（第五批）· OpenAPI 3.1：从真实路由表生成 REST 清单
+
+D357 第五批。新增公开只读 `GET /openapi.json`、`GET /api/openapi.json`：OpenAPI 3.1 清单从真实 Express 路由表抽取（`server/src/api/openApi.js`），路由增删自动同步；`servers` 同时给 `/api`（Web/Vite）与 `/`（Tauri）两个前缀，`paths` 只保留一份规范路径，避免同一操作两份 `operationId`。公开元数据标 `security: []`，数据端点同时声明 `x-api-token` 与 Bearer；SSE 返回 `text/event-stream`、导出返回文本/二进制，不把全部响应伪装成 JSON。当前 40 条路径；只承诺方法/路径/路径参数/鉴权/响应类型，字段细节仍以 `docs/api.md` 为准。新增 `openapi.d357.test.js` 5 例。三个真实宿主 GUI 装载、跨进程幂等仍未交付，D357 不关闭。
+
+验证：定向 `openapi.d357.test.js` 5/5；全量 `npm test` **4577 tests / 4571 pass / 0 fail / 6 skipped**（252.7s，退出码 0）；`gate:fast` **26/26、300.3s**；`lint` 0 error / 4 个既有 warning；`complexity:guard` / `deadcode:guard` / `typecheck:server` 通过；facts 重采后 README badge 5162、服务端 4577/4571。
+
+### 2026-12-02 批次 D357（第四批）· request：Burp/curl 原始请求导入
+
+D357 第四批。`run_scan` / `preflight` 新增 `request`：接收 Burp/curl 复制的原始 HTTP 请求，拆出 URL/method/headers/cookie/body；Host/Cookie/Content-Length 不重复进 headerParams，原始 body 单独保留给 preflight 基线（表单/multipart 不重新编码），显式 url/method/body 优先。目标改为 `url` 或 `request` 二选一。新增 `mcp.requestFile.d357.test.js` 6 例。完整 OpenAPI、三个真实宿主 GUI 装载仍未交付，D357 不关闭。
+
+验证：全量 `npm test` **4572 tests / 4566 pass / 0 fail / 6 skipped**（295.8s，退出码 0）；`gate:fast` **26/26、272.7s**；`lint` 0 error / 4 个既有 warning；facts 重采后 README badge 5157、服务端 4572/4566，`facts:check` / `readme:check` 通过。见 [docs/D357](docs/D357-Agent-first契约验证.md)。
+
+### 2026-12-02 批次 D357（第三批）· authProfile：认证进既有发送通道
+
+D357 第三批。`run_scan` / `preflight` 新增 `authProfile`：`bearer/header/cookie` 映射到既有 headers/cookie（预检与开打同形态，cookie/header 仍可被识别为注入点）；`basic` 进 `config.auth.basic`、`digest` 进 `config.auth.digest`，不新造发送旁路。密码/Token 不回显；未知类型、空 token、头名/值含 CR/LF 在启动前报 `INVALID_PARAM`。新增 `mcp.authProfile.d357.test.js` 6 例。原始请求文件导入、完整 OpenAPI、三个真实宿主 GUI 装载仍未交付，D357 不关闭。
+
+验证：全量 `npm test` **4566 tests / 4560 pass / 0 fail / 6 skipped**；`gate:fast` **26/26、299.4s**。见 [docs/D357](docs/D357-Agent-first契约验证.md)。
+
+### 2026-12-02 批次 D357（第二批）· MCP 工具 schema 只读出口
+
+D357 第二批。新增 `GET /mcp/tools`、`GET /api/mcp/tools`：公开只读返回 MCP 工具清单与 `inputSchema`，与 stdio `tools/list` 同源（`buildToolDispatch(...).listTools()`），供 CI、代码生成器和无法先跑 stdio 握手的宿主直接消费；不接收参数、不启动扫描、不含目标/凭据。`healthRoutes.test.js` 补 1 例，校验 10 个工具、`inputSchema.type='object'`、`run_scan` 的 `budget`/`idempotencyKey` 字段。完整 OpenAPI、`authProfile/request`、三个真实宿主 GUI 装载仍未交付，D357 不关闭。
+
+验证：全量 `npm test` **4560 tests / 4554 pass / 0 fail / 6 skipped**；`gate:fast` **26/26、315.4s**。见 [docs/D357](docs/D357-Agent-first契约验证.md)。
+
+### 2026-12-02 批次 D357（首批）· Agent-first MCP：等待、预算与幂等
+
+D357 首批。D352 修完确定性契约错误后，agent 仍要自己忙轮询、无法声明预算、重试会重复开扫。新增 `wait_for_scan(scanId,timeoutMs,pollIntervalMs)`：终态或超时返回，`timedOut=true` 明确表示“还在跑”，`paused` 不误判完成；与 `get_scan_status` 共用内存→台账回落。`run_scan.budget` 把 `ratePerSec/concurrency/requestConcurrency/totalTimeoutMs` 送进真实 `sanitizeStart`，与 top-level 总超时冲突报 `INVALID_PARAM`；不暴露尚未实现的 `maxRequests`。`run_scan.idempotencyKey` 在单 MCP 进程内复用同一 `scanId`，同键换目标显式拒绝，不静默返回旧目标结果。MCP 工具 9→10，SKILL/AGENTS/装载文档同步。
+
+验证：新增 `mcp.agent.d357.test.js` 5 例；`mcp.contract.d352.test.js` 7 例、`mcp.server.test.js` 10 例通过。全量 `npm test` **4559 tests / 4553 pass / 0 fail / 6 skipped**（退出码 0），`gate:fast` **26/26、267.3s**。边界：幂等只在单 MCP 进程，跨进程/重启级幂等需 JobStore 持久化键；`authProfile/request`、OpenAPI/JSON Schema、三个真实宿主 GUI 装载未交付，D357 不关闭。对比与路线见 [docs/GitHub同类项目对比与优化路线](docs/GitHub同类项目对比与优化路线-2026-12-02.md)，验证见 [docs/D357](docs/D357-Agent-first契约验证.md)。
+
+### 2026-12-02 批次 D354 · 请求级并发信号量 + 轻量状态端点
+
+BE-01：`concurrency` 一直只约束**注入点**级并发，单点内多检测器 `Promise.all` 与检测器内部采样并发让真实在飞请求 = 点级 × 检测器数 × 采样并发。新增 `core/http/requestGate.js`：HttpClient 出口的唯一闸门，按 scanId 分桶 + 全局上限双约束，超出**排队而非丢弃**，排队者可按 AbortSignal 立即取消，扫描退役（`_disposeScan`）回收分桶。新配置键 `requestConcurrency`（0/缺省 = 自动 `concurrency×4` 且 ≥ 8；REST/MCP 白名单 + CLI `--config` 档案可达）。槽位在 `t0Net` **之前**取得 —— 排队耗时不得进 `__networkMs`，否则时间盲注会把"等槽"读成"数据库睡了"。
+
+BE-03：新增 `GET /api/scan/:id/status` 轻量运行态，不读报告正文（旧 `GET /scan/:id` 每次轮询都读整份报告 + PoC 挂载 + 脱敏）；MCP `get_scan_status` 本就走 `ScanManager.status()`，两条入口现在同源同形。`/api/health` 增 `requests` 水位（`globalLimit/inFlight/peakInFlight/queued/scans`，只放计数）。
+
+验证：`requestGate.test.js`（信号量逻辑 10 例）+ `requestGate.http.test.js`（**真实本地目标统计同时处理中的请求数**，非 mock Scheduler：单扫描上限 2 实测峰值 ≤2、全局 3 双扫描合计 ≤3、forget 立即收场、health 水位归零）+ `d354.statusRoute.test.js`（10MB 报告下 /status 不调用 getReport、载荷 < 4KB）+ `d354.config.test.js`（REST/MCP/CLI 档案三入口同一口径 + scanClient 接线）。面板侧把「线程数」标注为「检测线程数（点级并发）」，消掉「两个都叫并发」的错位；`requestConcurrency` 按 `scanConfig.contract` 缺口表登记为「调优类无 UI 入口」（默认 0=自动，不接不造成假阴性）。边界：多 Worker / 多进程全局额度另属 D356；带宽/CPU 预算与 p95/p99 事件循环指标另属 D358。数字与复现命令见 [docs/D354](docs/D354-请求级并发与轻量状态验证.md)。
+
+### 2026-12-02 批次 D356（子项 4）· 多 Worker 租约、全局配额与共享限速
+
+D356-4。前三项解决了单进程的账本/Worker/心跳，但同机多 API 进程时仍有四个缺口：每个进程各自用内存 `scans` 判重、`MAX_SCAN_API_CONCURRENT` 随进程数放大、启动 sweep 会把另一个还活着的 owner 误标 `interrupted`、`scanStartLimiter` 的进程内 Map 让同一 token 的限额变成 10×N。本批把任务账本升级成**租约账本**：`start/beat` 写 `leaseUntil`/`leaseId`；`claimJob()` 在 `<ledger>/jobs.jsonl.lock` 文件锁内一次完成「查同 jobId + 数所有 owner 的 running（paused 也占额度）+ 追加 start」，同一 `scanId` 只能被一个进程认领，全局额度直接从账本派生，崩溃/租约过期自动释放。REST `/scan/start` 与单点重测改为**预生成 scanId**：先 claim，再把同一个 id 传给 `ScanManager.start(input,{scanId})` / `ScanWorkerManager.start(input,{scanId})`，引擎启动失败补 `finish(error,start-failed)`，不会留下占额度的 running。
+
+启动 `sweepOrphanJobs()` 不再把所有别的 owner 当死的：owner 形如 `<pid>-<time>-<rand>` 时用 `process.kill(pid,0)` 判断，活着的保留给租约/reaper，pid 消失或 owner 非 bootId 形状才立即收尾；单进程重启仍能马上收 orphan。`paused` 是合法长态：活 owner 的 paused 不按租约回收，owner 死后允许回收。`recordJobFinish` 改成锁内幂等，终态任务不会被迟到的 error/stop 再写一次。`jobReaper` 新增 `sweepForeign()`：别的 owner 租约过期 → `finishExpiredJob()` 原子写 `interrupted`/`lease-expired`，只改账本、不发本地事件/不调本地 stop；本进程自己的过期任务仍走 `scan_error(SCAN_TIMEOUT)` → `trackScanTerminal` → `release` → `manager.stop()` 的完整路径。
+
+`SQLI_MULTI_WORKER=1` 时 `scanStartLimiter` 改用 `<ledger>/rate-limit.json` 共享固定窗口（文件锁 + token SHA-256 摘要键；失败回落进程内计数，保留 `RateLimit-*` 头/429 语义），默认 `0` 仍是内存 Map、零磁盘开销。新增 `server/src/services/fileLock.js`（`wx` 抢锁、2ms 退避、10s stale、默认 2s 超时）、`server/src/api/rateLimitStore.js`；`scanRoutes` 抽出 `startClaimedScan`/`validateStartTarget`/`prepareRetest` 等模块级 helper 压复杂度。
+
+验证：`jobStore.lease.test.js` 6（同 jobId 唯一/全局满额/租约续期/paused/启动 sweep 活死 owner/finish 幂等）+ `jobStore.multiprocess.test.js` 3（两个真实 Node 子进程同时 claim 同一 jobId 恰好一个成功、max=1 不同 jobId 只一个成功、同时收尾同一过期租约只有一条 finish）+ `jobReaper.cross.test.js` 2 + `rateLimit.shared.test.js` 3 + `rateLimit.multiworker.test.js` 2 + `scanRoutes.claim.test.js` 3 + `scanWorkerManager.test.js` 9（外部 scanId 原样进 Worker + 重复 id 在 spawn 前拒绝）。全方面测试补强另加 12 例：`fileLock.test.js` 4（正常/异常释放、stale 清理、活锁超时）、`rateLimitStore.test.js` 2（跨实例/过期/坏 JSON）、`rateLimit.multiprocess.test.js` 1（三个真实子进程 max=2 恰好一个 429）、`scanManager.scanId.test.js` 2（非法/重复 id）、`scanWorker.real.test.js` +1（真实 Worker 外部 id）。`complexity-guard`/`typecheck:server`/`lint` 通过；全量 `npm test` **4554 tests / 4548 pass / 0 fail / 6 skipped**（退出码 0），`gate:fast` **26/26、258.6s**。边界：`claimJob` 不是请求级幂等（`idempotencyKey` 属 D357）；跨进程 reaper 不能停对方仍活着的引擎；共享限速只覆盖 `/scan/start`；Worker 复用池未做（仍一扫描一进程）；pid 复用存在极端误判；文件锁只承诺同机。见 [docs/D356-4](docs/D356-多Worker租约与配额验证.md)。
+
+### 2026-12-02 批次 D356（子项 3）· 心跳过期回收
+
+D356-3。启动时的 `sweepOrphanJobs()` 只按 owner 收尾：进程被 kill -9 能认出来，但进程活着、某个扫描卡死（事件停了、心跳不再更新）时，任务会永久停在 `running` 并一直占着并发槽。新增 `server/src/services/jobReaper.js`：每 15s（`SQLI_JOB_REAP_INTERVAL_MS`）读一遍任务账本，把**本进程 owner** 下 `heartbeatAt` 超过 5 分钟（`SQLI_JOB_STALE_MS`）的 `running` 找出来；先发 `scan_error(code=SCAN_TIMEOUT)` 让 `trackScanTerminal` 写 `finish(error, error=心跳超时文案)` + 释放并发槽，再调 `manager.stop()` 真正停引擎/Worker；没有治理监听者时直接补 finish。`paused` 是合法长态，豁免；只收本进程 owner，跨进程租约留给 D356-4。心跳继续绑定扫描事件（含每次 `http_request`，2s 节流），不改成独立定时器——定时器只能证明进程活着，不能证明扫描还在推进。
+
+`/api/health` 增 `jobs: {enabled, intervalMs, maxAgeMs, checks, lastRunAt, lastSwept, totalSwept}`（只给计数/阈值，不给 scanId/路径）。`eventBus.listenerCount(scanId)` 只读查询用于判断有没有治理监听者，不 create 新命名空间。
+
+实测：1000 任务账本（900 completed + 100 个过期 running，1900 行/191KB），`listStaleJobs` p50 **2.09ms** / p95 **2.78ms**；`tick` 收 100 个过期任务 **22.26ms**，无过期任务 **1.94ms**。真实 `server/index.js` E2E：`SQLI_JOB_STALE_MS=1000`、`SQLI_JOB_REAP_INTERVAL_MS=200` 启动后，种下的 running 任务变 `error`/`heartbeat-timeout`，health `jobs.enabled=true`。
+
+测试 10 例：`jobStore.stale.test.js` 3（判定/阈值/开关）、`jobReaper.test.js` 4（事件+stop+账本兜底/paused 豁免/定时与 health）、`jobReaper.governance.test.js` 1（真实 `trackScanTerminal` 只释放一次槽，不重复 finish）、`jobStore.governance.test.js` +1（`scan_error(SCAN_TIMEOUT)` 文案与迟到事件幂等）、`healthRoutes.test.js` +1（jobs 形状/无 scanId/路径）。全量 **4523 tests / 4517 pass / 0 fail / 6 skipped**。边界：事件循环完全卡死需外部看门狗；超时报告不落台账（与 `scan_error` 同口径）；多 Worker 配额/租约属 D356-4。见 [docs/D356-3](docs/D356-心跳过期回收验证.md)。
+
+### 2026-12-02 批次 D356（子项 2）· 扫描执行 Worker 进程隔离
+
+D356-2。`SQLI_SCAN_WORKER=1` 时每个扫描起一个独立 Node 子进程（`scanWorkerMain.js`）跑真引擎，API 进程只保留 `ScanWorkerManager` 门面：事件经 IPC 回父进程再进同一条 `eventBus`（SSE/治理/台账零改动），报告运行中按需 RPC、终态取一次即缓存后回收子进程，状态由 Worker 每个事件后推送的 KB 级快照镜像（`/scan/:id/status` 不走 RPC）。子进程环境剥掉 `SCAN_API_TOKEN`/`SCAN_API_TOKEN_FILE`。
+
+崩溃链路：子进程非正常退出 → `status=error` + `scan_error` 事件 → 治理 `endJob` → jobStore 立刻 `running → error` + 释放并发槽，**不再等下次启动扫尾**。实测 kill -9 到 error **7.1ms**；Worker 就绪 66.3ms；真实扫描 start 801/811/810ms（进程内 6/1/1ms，差在模块加载，扫描通常数秒起）；10MB 报告 IPC **11.5ms**。契约差异：`getReport/exportReport/stop/pause/resume` 变 Promise（REST/MCP 调用点已统一 await）；按 scanId 利用不继承扫描 Cookie（退回全局客户端并如实写 `sessionInherited=false`）。
+
+测试 10 例：`scanWorkerManager.test.js` 7（独立 PID/事件/报告/停止/缓存/崩溃/超时/TTL）、`scanWorker.real.test.js` 2（真实 Worker 完整扫 + 中途 SIGKILL）、`scanWorker.job.test.js` 1（崩溃→job error+槽释放）。全量 **4513 tests / 4507 pass / 0 fail / 6 skipped**。默认 `SQLI_SCAN_WORKER=0`，进程内路径与既有测试零变化。边界：每扫描一次进程启动（+0.8s，复用池属 D356-4）；MCP 未接；心跳过期回收属 D356-3；多 Worker 租约属 D356-4。见 [docs/D356 Worker](docs/D356-扫描Worker进程隔离验证.md)。
+
+### 2026-12-02 批次 D356（子项 1）· 任务账本 Job Store 与崩溃恢复
+
+D356-1。扫描任务的生命周期此前只活在 `ScanManager.scans` 内存里：进程重启后正在跑的任务凭空消失，`/api/scans` 查不到，客户端只能看到 404；已完成的任务只剩台账（那是结果，没有 `error` / 中断语义）。新增 `server/src/services/jobStore.js`：每次扫描的 `start` / 节流 2s 的 `beat` / `finish` 追加到 `<ledger>/jobs.jsonl`（每条一行 JSON，O_APPEND），读取即全量重放、半行坏行跳过。`owner` 为每次启动生成的 bootId（pid+时间+随机），`server/index.js` 启动时 `sweepOrphanJobs()` 把 owner 不同且仍 `running` 的任务收尾为 `interrupted` —— 这是「API 重启后任务可查询」「Worker 崩溃不会永久 running」两条验收的落点。目标只记 origin+path（剥 userinfo 与 query），账本里没有凭据。新增 `GET /api/jobs`（limit 1..200）与 `GET /api/jobs/:id`（未知 404）。
+
+不做快照/压实：一任务仅 3 类事件，1000 任务实测 3000 行 / 345KB，全量重放 3.5ms；「读全量→重写快照」正是 D355 裁决踩过的跨进程丢更新，压实留到 D356-4 多 Worker 写同一日志时按 offset 做。单条追加 0.197ms、`getJob` p50 2.5ms、`listJobs(200)` p50 3.5ms、启动收尾 300 个孤儿 52.6ms。测试 12 例（`jobStore.test.js` 7 / `jobStore.governance.test.js` 3 / `jobStore.routes.test.js` 2）；全量 **4503 tests / 4497 pass / 0 fail / 6 skipped**。`createRoutes` 因两条新路由一度 304 行/135 复杂度，抽出模块级 `registerJobRoutes` 后回到 295 行 / 133。边界：只按 owner 收尾，进程活着但心跳停了不回收（D356-3）；Worker 隔离（D356-2）与多 Worker 配额（D356-4）未做。见 [docs/D356](docs/D356-JobStore与崩溃恢复验证.md)。
+
+### 2026-12-02 批次 D355 · 浏览器历史异步存储、失败重试与分页（子项）
+
+FE-02：完整报告正文从同步 localStorage 写入迁移为原生 IndexedDB 事务；历史列表仅保留摘要。旧副本在事务提交后清理，失败保留待写报告并提供可见重试；刷新、离线报告读取和 100 条保留策略均覆盖。FE-05：历史列表每页 20 条，摘要统计保留漏洞数与引擎。FE-04：高负载复现测试超时后把文件级并行限制为最多六个 worker，断言与超时不变。中英文 README 明确定时 CI 只运行 WAF。
+
+验收使用真实浏览器数据库，含大报告、事务失败和 UI 恢复。最终结果见 [D355 前端记录](docs/D355-浏览器历史存储验证.md)。服务端裁决日志与流式导出仍未实现（异步台账见下一条），D355 整批未关闭；全部交接项状态见 [执行台账](docs/优化执行台账-2026-12-02.md)。
+
+### 2026-12-02 批次 D355（服务端子项 1）· 台账异步写队列与写盘失败可观测
+
+BE-06 的台账项。`recordScan` 原本是一条同步长路径（`mkdirSync`/`writeFileSync`×N/`appendFileSync`/prune），20MB 报告实测 **108.7ms 连续阻塞**（脱敏 37.3 + 序列化 43.1 + 写盘 28），期间 SSE、`/status`、health 全部停摆；服务端 `setImmediate` 只挪了开始时间，没挪走这条长条。改为：`scanLedger` 拆出 `prepareSnapshot`/`buildArtifactEntries`/`writeArtifactsSync`/`writeArtifactsAsync`，新增 `recordScanAsync`（`fs.promises` + 脱敏与序列化之间 `setImmediate` 让一拍）；新 `services/ledgerQueue.js` 串行 FIFO 队列（`MAX_PENDING=8`，溢出显式丢弃并计数，失败不 reject），`scanGovernance.persistScan` 改走队列，`/api/health` 增 `ledger.queue`（`pending/inFlight/completed/failed/dropped/lastError`，错误只给 `write-failed`/`queue-overloaded` 类别 —— 原始错误串含路径，无鉴权端点不回显）。
+
+验证：`ledgerAsync.test.js`（同步/异步落盘**逐字段等价**，10MB 主线程最大间隔 **48.7ms → 15.2ms**，阈值 40ms；失败 reject）、`ledgerQueue.test.js`（8 例：串行/失败隔离/背压/超时）、`ledgerPersist.queue.test.js`（终结事件→队列→台账目录、`scan_error` 不落盘、写盘失败在 health 可见且不抛回终结路径）、`healthRoutes.test.js` 扩队列形状断言。`server 4480 tests / 4474 pass / 0 fail / 6 skipped`。边界：脱敏与 `JSON.stringify` 仍是主线程 CPU（仅保证不叠加，Worker 化属 D356）；硬杀进程时未开始的队列条目会丢；裁决 append-only 与流式导出未做。数字与复现命令见 [docs/D355](docs/D355-台账异步写盘验证.md)。
+
+### 2026-12-02 批次 D355（服务端子项 2）· 裁决 append-only + 快照合并
+
+BE-02 的裁决项。`setFindingTriage` 原本每次「读全量 `triage.json` → 改一条 → 重写全量」：同进程内同步执行不会插队，但**跨进程会丢更新**（桌面端 + CLI 共用一个 data 目录时，后写的那份快照整段覆盖先写的条目），且成本随库线性增长（库内 5000 条时 **4.86ms/次**）。改为写路径只追加一行 `triage.json.log.jsonl`（`O_APPEND`，跨进程各写各的），读路径 = 快照 + 从 `logBytes` 起重放日志尾巴（last-write-wins）；日志过 256KB 把「快照+日志」压成新快照并推进 offset，**不截断日志**（截断要跨进程锁，可能丢别人刚写的行）；`logBytes` 进程内按路径缓存（不缓存时压实判断每次写都要解析快照，实测 1.30ms/次，反比旧实现更慢）。旧版快照（无 `logBytes`）按 0 处理，向后兼容。
+
+实测 1000 次裁决：库内 1000 条 **0.26ms/次**（旧口径 1.38ms）、5000 条 **0.30ms/次**（旧口径 4.86ms）—— 斜率基本持平，不再随库增长。测试 `findingTriage.appendonly.test.js` 7 例：追加不重写快照、模拟外部进程写入不被覆盖、`cleared` 事件、坏行跳过、offset 生效、旧格式兼容、压实后继续写。并入本批后服务端全量 **4487 tests / 4481 pass / 0 fail / 6 skipped**，覆盖率 lines 95.48 / branch 81.81 / func 89.81。边界：日志不截断（≈200B/条，读取只重放尾巴）；同一 finding 并发裁决为 last-write-wins；仍是同步单行写（低频人工动作，不走队列）。见 [docs/D355 裁决](docs/D355-裁决append-only验证.md)。
+
+### 2026-12-02 批次 D355（服务端子项 3）· 报告导出流式写出
+
+D355 任务 3。导出端点原来是 `res.send(整份字符串)`：10MB 报告要一次性 utf8 编码成一个 10MB Buffer 再一次塞 socket，是与体积成正比的长条（实测 37ms 总耗时、**主线程最大连续间隔 16.6ms**，报告越大越长）。新增 `server/src/api/reportStream.js`：按 32K 字符分段 `res.write`，`write` 返回 false 时 `await once(res,'drain')`（回压不灌内核缓冲），每 8 段显式 `setImmediate` 让出一拍；切点落在代理对高位时左移一位，避免把 emoji 劈成两个替换字符；不设 `Content-Length`（算长度要整串再编码一遍，与分块写初衷相反，改走 chunked transfer）。路由侧抽出 `respondExport`：头未发 → 500 JSON，头已发 → 断连，不往附件里塞错误体。
+
+实测 10MB：`res.send` 16.6ms 长条 → `streamText` **1.5ms**（1/11），总耗时 37ms → 25ms（少一次大 Buffer 分配）。测试 `reportStream.test.js` 4 例：中文+emoji 分块拼接逐字符相等、回压时停止写入直到 drain、对端断开返回 false 不抛、真实 HTTP 10MB 字节数完整且无 `Content-Length`。并入本批后服务端全量 **4491 tests / 4485 pass / 0 fail / 6 skipped**。边界：生成仍是整串（渲染器改生成器属 D356）；峰值内存 ≈ 报告大小 + 常量；极老 HTTP/1.0 客户端不支持 chunked。见 [docs/D355 导出](docs/D355-导出流式写出验证.md)。
+
+### 2026-12-01 批次 D353 · 前端响应式导航与并行测试稳定性
+
+交接文档 FE-01：真实浏览器复现 390px 视口下页面宽度 661px。窄屏改为 Logo、当前页标题和菜单按钮，导航、帮助、语言与主题放入右侧抽屉；宽屏保留完整顶栏。抽屉复用导航与设置组件，增加当前页标识、44px 触控目标、可读的无障碍名称。
+
+FE-04：App/免责声明测试预热真实首页懒加载模块；系统主题桩按查询类型返回结果。已有 D352 `totalTimeoutMs` 明确登记为尚无 Web 表单入口，不修改缺口判据。
+
+FE-03：新增 `npm run test:layout`，对生产包五页 × 三档视口 × 深浅主题检查宽度、控制台和菜单交互，附真实越界自证；接入现有前端 CI 并上传截图。截图为人工审阅候选，自动像素对比基线尚未批准与实现，不能视为完整视觉回归。
+
+本机五轮前端全量各 591/591，生产包布局 30/30（390px 宽度 661→390），`gate:fast` 24/24、完整 `gate:close` 57/57；完整类型通过。质量采集：后端 4440（4434 pass / 0 fail / 6 skip），前端 591；README/质量台账同步。全仓 lint 顺带移除已有 D352 的未使用导入。其余最终验证见 [D353 验证记录](docs/D353-前端响应式验证.md)。本批不执行发布、外部目标扫描或宿主 GUI 装载。
+
+### 2026-12-01 批次 D352 · MCP 契约缺陷修复：scanId / 双超时 / preflight 真实请求 / 游标
+
+**起点**：`docs/优化交接文档-2026-12-01.md` 指出 MCP 层四处契约缺陷：`get_scan_status`
+与 `list_scans` 用 `r.id` 取台账而真实字段是 `scanId`（状态永远查不到）；MCP 把
+「整场等待上限」塞进单请求 `timeoutMs`，导致总超时从未真正执行；`preflight` 恒发 GET、
+丢掉调用方 method/body/headers/cookie，基线请求与真实注入请求不是同一个东西；
+`get_report` / `get_findings` 无游标，长报告只能硬截断。本批按「失败测试先行」逐条收口。
+
+**改动**：
+- `server/src/core/errors.js`：新增 `SCAN_TIMEOUT: 6013`——区别于 `HTTP_TIMEOUT: 3001`
+  （单请求慢 vs 整场没跑完），调用方据此可判「结论不完整」而非「网络抖了」。
+- `server/src/api/scanRoutes.js` + `server/src/api/scanGuard/scalarsCore.js`：
+  `KNOWN_CFG_KEYS` 增加 `totalTimeoutMs`，在 `applySchedulingScalars` 内 `pickInt`
+  落地（缺省/0 = 不限，上限 24h，不允许用天文数字冒充「不限」）。单请求 `timeoutMs`
+  的 1000–60000 clamp 不变。
+- `server/src/engine/ScanManager.js`：新增 `armTotalTimeout()`，到点置
+  `summary.executionError = {code:'SCAN_TIMEOUT', retryable:true}` 并 abort 扫描级
+  `abortController`；`markScanFailed()` 对已触发总超时的扫描直接返回，避免后续
+  `AbortError` 覆盖归因或回写 `finishedAt`（超时语义就是「没跑完」，不该有结束时间）。
+  顺带把 `summary.constraints` 三处重复写入压成 `pushConstraint()`，`start()` 回落到
+  复杂度基线以内（65 → 基线 63 行以下）。
+- `server/src/mcp/mcpRequest.js`（新）：`buildMcpTarget()` 统一从 `args` 归一化目标
+  （method 大写、headers/cookie 解析、body JSON 按 `declaredContentType` 分流到
+  `jsonBody` / `bodyParams`，非法 JSON 抛 `INVALID_PARAM`）；空 headers/cookie 不再写入
+  target，避免污染 `sanitizeStart` 的注入面判定；`applyMcpTimeouts()` 做
+  `requestTimeoutMs → cfg.timeoutMs`、`totalTimeoutMs（含旧 timeoutMs）→ cfg.totalTimeoutMs`
+  的分流，两者同时给出且不等则报错；`runMcpPreflight()` 用**调用方真实的
+  method/body/headers/cookie** 发一次基线请求，不再降级为 GET。
+- `server/src/mcp/mcpResults.js`（新）：`mcpError()` 返回 `{code,message,retryable}`，
+  数值 `ErrorCode` 归一化为符号名（未知码落 `TOOL_CALL_FAILED`），`retryable` 只对显式
+  `retryable===true` 或 `SCAN_TIMEOUT` 为真；`findingsPage()` / `contentWindow()` /
+  `reportPayload()` 提供 `offset/limit/section` 游标与 `nextOffset`；报告 minify 对非合法
+  JSON 原样返回，不再炸。
+- `server/src/mcp/tools.js`：台账字段改回 `scanId`（查不到返回 `SCAN_NOT_FOUND`
+  结构化错误）；`run_scan` 走 `buildMcpTarget` + `buildScanConfig` + `applyMcpTimeouts`；
+  `get_findings` / `get_report` 暴露 `offset/limit/section`；`preflight` 复用同一份 target；
+  `callTool` 的 catch 改为结构化错误。为压复杂度把 5 个内联 `run` 体抽成模块级函数。
+- `docs/_complexity-baseline.json`：删除重构后已不存在的 `tools.js::<arrow@134>` 与
+  `<arrow@301>` 两条**基线腐烂**条目（函数已抽成具名函数，不是放宽判据）。
+
+**验证**：
+- `server/tests/mcp.contract.d352.test.js` 7/7（AGT-01 真实临时台账归档后
+  `get_scan_status`/`list_scans` 保留 `scanId`；AGT-05 POST preflight 发出真实
+  body/headers/cookie 不降级 GET；AGT-03 findings/report 窗口切片与 `nextOffset` 自洽；
+  AGT-02 双超时分流 + 总超时终止扫描且 `finishedAt` 保持 null；AGT-02 旧 `timeoutMs`
+  兼容仍走整场语义；另两例直连 `mcpRequest`/`mcpResults`——空 headers/cookie 不落 target、
+  非法 body JSON 报 `INVALID_PARAM`、错误码符号化与游标窗口自洽，避免两模块只经 tools.js 间接覆盖）。
+- `gate:fast` **20/20 步通过**（`NODE_OPTIONS=--experimental-sqlite` 下实测 165.8s；
+  改动前后对比：修复前 4 处复杂度违规、deadcode 1 处、typecheck 10 处，逐项清零）。
+- 带 `--experimental-sqlite` 跑 server 全量：4438 tests / 4431 pass / 1 fail / 6 skipped，
+  唯一 fail 见下方边界（既有环境问题，与本批改动文件无关）。
+
+**边界**：本机 Node 为 v22.12.0，内置模块 `node:sqlite` 尚不存在，`mcp.server.test.js`、
+`hexLiteral.dialect.guard.test.js` 在**无 flag** 时直接 `ERR_UNKNOWN_BUILTIN_MODULE` 崩；
+上述 20/20 是加 `NODE_OPTIONS=--experimental-sqlite` 的实测结果。本批**未改测试脚本
+去硬塞 flag**（那是环境适配，不是契约修复），CI 用 Node 24 自带该内置模块，无需 flag。
+**未在 CI 实跑**：以上数字均来自本机，push 后以 CI 为准。
+剩余 1 fail 是 `d-class-engineering.test.js` 的 `withFileLock` 并发写用例在
+Windows 8.3 短临时路径（`C:\Users\ADMIN~1\...`）下 `ENOENT`，本批未触碰
+`sessionStore.js`/`fileLock`，判定为既有环境问题，**未修复、未放宽**。
+D353–D361 未开始。
+
+---
 
 ### 2026-12-01 批次 D351 · DVGA CI 闭环：pin digest 硬起 + 真机实证
 

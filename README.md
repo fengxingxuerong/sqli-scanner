@@ -1,10 +1,10 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5018%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5167%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
-> CI 徽章为真实状态（红绿以 GitHub Actions 实跑为准）。发布判定仍以 `CHANGELOG.md`
-> 与本地/远端门禁结果为准。
+> CI 的定时任务仅运行 WAF 真机链；完整前后端检查运行于 Push/PR 和手动触发。
+> 定时任务成功不代表完整检查通过，发布判定仍以 `CHANGELOG.md` 与本地/远端门禁结果为准。
 
 **简体中文** | [English](README.en.md)
 
@@ -23,6 +23,9 @@
 > 桌面版当前只提供 Windows 构建；macOS / Linux 请用 Docker 或源码方式。
 
 ## 界面预览
+
+手机和平板可通过顶栏菜单打开导航、帮助、语言和主题设置；宽屏保留完整顶栏。
+浏览器历史的报告正文保存在 IndexedDB，列表按 20 条分页；旧本机历史会在成功迁移后清理旧副本。存储失败会显示重试入口。
 
 <p>
   <img src="docs/images/home.png" width="800" alt="首页：三步上手与风险概览"><br>
@@ -189,7 +192,7 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **1968 条 payload 模板** | 主库 1817 + 子句 137 + OOB 14（含跨库/技术重复）+ 686 条声明式注册表 |
 | **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
 | **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
-| **原生 MCP** | `node server/bin/cli.js mcp`，9 个工具；默认严格 SSRF，授权内网目标需显式放行 |
+| **原生 MCP** | `node server/bin/cli.js mcp`，10 个工具；默认严格 SSRF，授权内网目标需显式放行 |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
 
 ### 数据库支持验证等级
@@ -269,10 +272,15 @@ npm run quality:all         # 全量质量校验
 
 | 端点 | 方法 | 说明 |
 |------|------|------|
-| `/api/health` | GET | 健康检查（版本与 package.json 同源，另回显鉴权/利用开关与 Node 版本；含 `egressPolicy`：`{ level, allowCidrs, cloudMetadataBlocked }` 出站策略态） |
+| `/api/health` | GET | 健康检查（版本与 package.json 同源，另回显鉴权/利用开关与 Node 版本；含 `egressPolicy`：`{ level, allowCidrs, cloudMetadataBlocked }` 出站策略态；[D354] 含 `requests`：请求级在飞水位 `{ globalLimit, inFlight, peakInFlight, queued, scans }`，只放计数） |
+| `/api/mcp/tools` | GET | [D357] MCP 工具清单 + `inputSchema`（公开只读，与 stdio `tools/list` 同源；不启动扫描、不含目标/凭据） |
+| `/api/openapi.json` | GET | [D357] REST API 的 OpenAPI 3.1 清单（公开只读，从真实 Express 路由表生成；`servers` 含 `/api` 与 `/` 双前缀） |
 | `/api/scans` | GET | 服务端历史清单：台账 + 在途扫描合并（需 token，含目标 URL） |
-| `/api/scan/start` | POST | 启动扫描（占一个并发槽；目标先过 SSRF 与 scope 校验；body 可含 `redactPasswords: true` 开启报告凭据脱敏） |
+| `/api/jobs` | GET | [D356] 任务账本（重启后可查；状态含 `interrupted`，即进程崩溃/租约过期后被收尾的任务）。[D356-4] 账本同时是跨进程全局额度：同一 `scanId` 只能被一个进程 claim |
+| `/api/jobs/:id` | GET | [D356] 单个任务状态（未知 id → 404） |
+| `/api/scan/start` | POST | 启动扫描（先 `claimJob` 占全局额度，再占进程内并发槽；目标先过 SSRF 与 scope 校验；body 可含 `redactPasswords: true` 开启报告凭据脱敏）。[D356-4] 全局 running 达 `MAX_SCAN_API_CONCURRENT` 时返回 `ENGINE_BUSY`，不会启动引擎 |
 | `/api/scan/:id` | GET | 实时报告快照（含 `status`/`state` 运行态；上下文回收后回退台账并标 `source`） |
+| `/api/scan/:id/status` | GET | [D354] 轻量运行态（KB 级，不读报告正文；轮询/Agent 等待用；归档回退台账行） |
 | `/api/scan/:id/events` | GET | SSE 进度流（EventSource 无法设自定义头，token 可走 query；按 Last-Event-ID 回放） |
 | `/api/scan/:id/stop` | POST | 停止扫描（未知 id → SCAN_NOT_FOUND；已终态不改写状态） |
 | `/api/scan/:id/pause` | POST | 暂停扫描（暂停在**请求边界**生效：期间不再向目标发包） |
@@ -331,6 +339,11 @@ npm run quality:all         # 全量质量校验
 | `SCAN_LEDGER_MAX` | 无 | 台账条目上限：保留最近 N 条，更老的连目录一起删除。**未设 = 不淘汰**（默认不清任何历史） |
 | `SCAN_LEDGER_MAX_DAYS` | 无 | 台账保留天数：按 `finishedAt` 淘汰过期条目。**未设 = 不淘汰** |
 | `REQUEST_SCRIPT_DIR` | 无 | 自定义请求变换脚本（`--request-script` / `config.requestScript`）的**白名单根目录**。未设时一律拒绝加载任何脚本 —— 脚本会改写 URL 与报文、且运行在持有客户凭据与出口策略的那一层，属代码注入面，故不给自由路径 |
+| `SQLI_SCAN_WORKER` | `0` | [D356] 扫描执行进程隔离：`1` = 每个扫描起一个独立 Node 子进程（引擎崩溃/kill -9 不带走 API，任务收 `scan_error` 并释放并发槽）；默认 `0` 仍在 API 进程内跑。代价：每扫描一次进程启动（实测 ~0.8s，含引擎模块加载） |
+| `SQLI_JOB_STALE_MS` | `300000` | [D356] 任务心跳过期阈值（毫秒）：`running` 任务的 `heartbeatAt` 超过它没更新，回收器把任务标 `error`（`error=heartbeat-timeout`）并释放并发槽（默认 5 分钟；若单请求超时调到分钟级，要同步调大） |
+| `SQLI_JOB_REAP_INTERVAL_MS` | `15000` | [D356] 心跳回收轮询间隔（毫秒）；`/api/health.jobs` 暴露 `checks/lastSwept/totalSwept` 与跨进程 `lastForeignSwept/totalForeignSwept` |
+| `SQLI_JOB_LEASE_MS` | `等于 SQLI_JOB_STALE_MS` | [D356-4] 任务租约长度（毫秒）：`start/beat` 写 `leaseUntil`；租约过期的 running 可被跨进程 reaper 收尾为 `interrupted/lease-expired`，全局额度随之释放。paused 且 owner 活着时不按租约回收 |
+| `SQLI_MULTI_WORKER` | `0` | [D356-4] 多 API 进程共享启动限速：`1` 时 `POST /scan/start` 使用 `<ledger>/rate-limit.json` 的共享固定窗口（文件锁 + token 摘要键），默认 `0` 仍是进程内 Map。全局扫描并发由任务账本 `claimJob` 保证，不依赖此开关 |
 
 > 台账保留策略默认关闭 —— 扫描产物是有损删除，不能因为升级静默清掉历史。
 > 需要时才配置上面两项，或手动清理：`node server/bin/cli.js ledger prune --max=50`（按条数）
@@ -378,7 +391,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（591 个用例）
 npm test
 
-# 服务端测试（4433 个用例）
+# 服务端测试（4582 个用例）
 cd server && npm test
 
 # 全部测试
@@ -390,8 +403,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 591/591 通过（覆盖率门禁 stmts 88.18 / branch 79.79 / func 84.57，阈值 88/77/67）
-- 服务端测试: 4433 用例（4427 pass / 0 fail / 6 skip，并发口径 2026-11-30 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.41 / branch 81.57 / func 89.55，阈值 85/74/77）
+- 前端测试: 591/591 通过（覆盖率门禁 stmts 85.53 / branch 78.11 / func 82.43，阈值 88/77/67）
+- 服务端测试: 4582 用例（4576 pass / 0 fail / 6 skip，并发口径 2026-12-02 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.44 / branch 81.72 / func 89.94，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

@@ -1,19 +1,22 @@
 # docs 导航索引
 
-> 由 `node scripts/gen-docs-index.mjs` 生成（2026-11-30），
-> 覆盖 docs/ 下 62 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
+> 由 `node scripts/gen-docs-index.mjs` 生成（2026-12-02），
+> 覆盖 docs/ 下 76 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
 
-## 其它（专题笔记与过程记录）（19）
+## 其它（专题笔记与过程记录）（22）
 
 - [AI-网关-runbook.md](./AI-%E7%BD%91%E5%85%B3-runbook.md) — AI 报告网关 Runbook（本地 LLM 网关 × ReportAI 流水线）
 - [Bearer令牌续期.md](./Bearer%E4%BB%A4%E7%89%8C%E7%BB%AD%E6%9C%9F.md) — Bearer/Token 自动续期（长扫描的会话维持）
 - [CI-集成.md](./CI-%E9%9B%86%E6%88%90.md) — 在 CI 里用 sqli-scanner 当 SQLi 门禁
+- [GitHub同类项目对比与优化路线-2026-12-02.md](./GitHub%E5%90%8C%E7%B1%BB%E9%A1%B9%E7%9B%AE%E5%AF%B9%E6%AF%94%E4%B8%8E%E4%BC%98%E5%8C%96%E8%B7%AF%E7%BA%BF-2026-12-02.md) — GitHub 同类项目对比与优化路线（2026-12-02）
 - [ReDoS-审计-2026-11-02.md](./ReDoS-%E5%AE%A1%E8%AE%A1-2026-11-02.md) — ReDoS 审计 —— 检测器正则的灾难性回溯面（D232）
 - [agent-装载.md](./agent-%E8%A3%85%E8%BD%BD.md) — 在 AI 代理宿主里装载 sqli-scanner（D175）
 - [blackbox-lab-已知问题与修复记录.md](./blackbox-lab-%E5%B7%B2%E7%9F%A5%E9%97%AE%E9%A2%98%E4%B8%8E%E4%BF%AE%E5%A4%8D%E8%AE%B0%E5%BD%95.md) — 黑盒评测：已知问题与修复记录
 - [ci-439-upload-evidence-2026-11-15.md](./ci-439-upload-evidence-2026-11-15.md) — #439 / #445 CI 日志取证 · 2026-11-15
 - [ci-456-benchmark-diagnosis-2026-11-18.md](./ci-456-benchmark-diagnosis-2026-11-18.md) — CI #456 Benchmark 接线首跑失败 · 诊断记录（2026-11-18）
+- [优化交接文档-2026-12-01.md](./%E4%BC%98%E5%8C%96%E4%BA%A4%E6%8E%A5%E6%96%87%E6%A1%A3-2026-12-01.md) — sqli-scanner 全方面评价与优化交接文档
 - [优化底账-2026-10-18.md](./%E4%BC%98%E5%8C%96%E5%BA%95%E8%B4%A6-2026-10-18.md) — 优化底账 · sqli-scanner（2026-10-18 建账）
+- [优化执行台账-2026-12-02.md](./%E4%BC%98%E5%8C%96%E6%89%A7%E8%A1%8C%E5%8F%B0%E8%B4%A6-2026-12-02.md) — 优化交接文档执行台账
 - [平台时序行为表.md](./%E5%B9%B3%E5%8F%B0%E6%97%B6%E5%BA%8F%E8%A1%8C%E4%B8%BA%E8%A1%A8.md) — 平台时序行为表（判据标定依据）
 - [新人接手最小路径.md](./%E6%96%B0%E4%BA%BA%E6%8E%A5%E6%89%8B%E6%9C%80%E5%B0%8F%E8%B7%AF%E5%BE%84.md) — 新人接手最小路径
 - [方言声明化-D256.md](./%E6%96%B9%E8%A8%80%E5%A3%B0%E6%98%8E%E5%8C%96-D256.md) — D256 · 方言声明化（2026-11-06）
@@ -24,6 +27,24 @@
 - [请求变换脚本.md](./%E8%AF%B7%E6%B1%82%E5%8F%98%E6%8D%A2%E8%84%9A%E6%9C%AC.md) — 自定义请求变换脚本（签名 / 加密参数接口）
 - [质量台账.md](./%E8%B4%A8%E9%87%8F%E5%8F%B0%E8%B4%A6.md) — 质量台账（自动生成）
 - [配方包规范.md](./%E9%85%8D%E6%96%B9%E5%8C%85%E8%A7%84%E8%8C%83.md) — 配方包规范（CVE 定向检测）
+
+## 实测口径与验证记录（数字怎么来的）（15）
+
+- [D353-前端响应式验证.md](./D353-%E5%89%8D%E7%AB%AF%E5%93%8D%E5%BA%94%E5%BC%8F%E9%AA%8C%E8%AF%81.md) — D353 前端响应式与稳定性验证
+- [D354-请求级并发与轻量状态验证.md](./D354-%E8%AF%B7%E6%B1%82%E7%BA%A7%E5%B9%B6%E5%8F%91%E4%B8%8E%E8%BD%BB%E9%87%8F%E7%8A%B6%E6%80%81%E9%AA%8C%E8%AF%81.md) — D354 请求级并发信号量 + 轻量状态端点（验证记录）
+- [D355-台账异步写盘验证.md](./D355-%E5%8F%B0%E8%B4%A6%E5%BC%82%E6%AD%A5%E5%86%99%E7%9B%98%E9%AA%8C%E8%AF%81.md) — D355 服务端子项 1：台账异步写队列与写盘失败可观测
+- [D355-导出流式写出验证.md](./D355-%E5%AF%BC%E5%87%BA%E6%B5%81%E5%BC%8F%E5%86%99%E5%87%BA%E9%AA%8C%E8%AF%81.md) — D355 服务端子项 3：报告导出流式写出
+- [D355-浏览器历史存储验证.md](./D355-%E6%B5%8F%E8%A7%88%E5%99%A8%E5%8E%86%E5%8F%B2%E5%AD%98%E5%82%A8%E9%AA%8C%E8%AF%81.md) — D355 浏览器历史存储子项
+- [D355-裁决append-only验证.md](./D355-%E8%A3%81%E5%86%B3append-only%E9%AA%8C%E8%AF%81.md) — D355 服务端子项 2：裁决 append-only + 快照合并
+- [D356-JobStore与崩溃恢复验证.md](./D356-JobStore%E4%B8%8E%E5%B4%A9%E6%BA%83%E6%81%A2%E5%A4%8D%E9%AA%8C%E8%AF%81.md) — D356-1 任务账本（Job Store）与崩溃恢复验证
+- [D356-多Worker租约与配额验证.md](./D356-%E5%A4%9AWorker%E7%A7%9F%E7%BA%A6%E4%B8%8E%E9%85%8D%E9%A2%9D%E9%AA%8C%E8%AF%81.md) — D356-4 多 Worker 租约与全局配额验证
+- [D356-心跳过期回收验证.md](./D356-%E5%BF%83%E8%B7%B3%E8%BF%87%E6%9C%9F%E5%9B%9E%E6%94%B6%E9%AA%8C%E8%AF%81.md) — D356-3 心跳过期回收验证
+- [D356-扫描Worker进程隔离验证.md](./D356-%E6%89%AB%E6%8F%8FWorker%E8%BF%9B%E7%A8%8B%E9%9A%94%E7%A6%BB%E9%AA%8C%E8%AF%81.md) — D356-2 扫描执行 Worker 进程隔离验证
+- [D357-Agent-first契约验证.md](./D357-Agent-first%E5%A5%91%E7%BA%A6%E9%AA%8C%E8%AF%81.md) — D357 三批：Agent-first MCP 契约验证（2026-12-02）
+- [udf-沙箱验证环境与边界.md](./udf-%E6%B2%99%E7%AE%B1%E9%AA%8C%E8%AF%81%E7%8E%AF%E5%A2%83%E4%B8%8E%E8%BE%B9%E7%95%8C.md) — UDF 接管：验证环境与边界（2026-09-18 起，如实说明，勿夸大）
+- [verification-2026-10-22-full-sweep.md](./verification-2026-10-22-full-sweep.md) — 全方面验证报告 · 2026-10-22（从头实跑，不引用历史结论）
+- [审计口径.md](./%E5%AE%A1%E8%AE%A1%E5%8F%A3%E5%BE%84.md) — 安全配置审计口径（`--audit`，D181）
+- [检测与定库-实测口径.md](./%E6%A3%80%E6%B5%8B%E4%B8%8E%E5%AE%9A%E5%BA%93-%E5%AE%9E%E6%B5%8B%E5%8F%A3%E5%BE%84.md) — 检测与定库：实测口径（真机靶场记录）
 
 ## 设计文档与 PRD（为什么这么设计）（11）
 
@@ -77,13 +98,6 @@
 - [release-readiness-2026-10-23.md](./release-readiness-2026-10-23.md) — 发布就绪度评估 · sqli-scanner（2026-10-23，v1.1.1 工作区）
 - [项目评价-2026-10-03-v2.md](./%E9%A1%B9%E7%9B%AE%E8%AF%84%E4%BB%B7-2026-10-03-v2.md) — sqli-scanner 项目评价 v2（2026-10-03 · 晚间复评）
 - [验收门禁-判定纪律与事故记录.md](./%E9%AA%8C%E6%94%B6%E9%97%A8%E7%A6%81-%E5%88%A4%E5%AE%9A%E7%BA%AA%E5%BE%8B%E4%B8%8E%E4%BA%8B%E6%95%85%E8%AE%B0%E5%BD%95.md) — 验收门禁：事故记录与历史口径
-
-## 实测口径与验证记录（数字怎么来的）（4）
-
-- [udf-沙箱验证环境与边界.md](./udf-%E6%B2%99%E7%AE%B1%E9%AA%8C%E8%AF%81%E7%8E%AF%E5%A2%83%E4%B8%8E%E8%BE%B9%E7%95%8C.md) — UDF 接管：验证环境与边界（2026-09-18 起，如实说明，勿夸大）
-- [verification-2026-10-22-full-sweep.md](./verification-2026-10-22-full-sweep.md) — 全方面验证报告 · 2026-10-22（从头实跑，不引用历史结论）
-- [审计口径.md](./%E5%AE%A1%E8%AE%A1%E5%8F%A3%E5%BE%84.md) — 安全配置审计口径（`--audit`，D181）
-- [检测与定库-实测口径.md](./%E6%A3%80%E6%B5%8B%E4%B8%8E%E5%AE%9A%E5%BA%93-%E5%AE%9E%E6%B5%8B%E5%8F%A3%E5%BE%84.md) — 检测与定库：实测口径（真机靶场记录）
 
 ## 批次纪要与推进记录（按时间序的战报）（1）
 

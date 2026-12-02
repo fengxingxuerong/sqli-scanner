@@ -5,6 +5,8 @@
 
 **English** | [简体中文](README.md)
 
+Scheduled CI runs cover the live WAF jobs only. Full frontend/backend checks run on Push/PR and manual triggers; scheduled success does not certify the full suite.
+
 > One-command SQL injection detection that produces a **delivery-grade report** and a **CI exit code**.
 > Web UI · CLI · desktop app. No command-line flags required to get a first result.
 
@@ -28,6 +30,9 @@ and no stable exit-code contract.
 
 ## Quick start
 
+On phones and tablets, the top bar menu contains navigation, help, language and theme settings. Wide screens keep the full top bar.
+Browser history keeps full reports in IndexedDB and shows 20 records per page. Legacy local history is removed only after migration commits. A visible retry action appears if local storage fails.
+
 > Full English guide: [docs/en/quickstart.md](docs/en/quickstart.md).
 
 ### Web UI
@@ -41,6 +46,12 @@ npm run dev        # terminal 2 — frontend on :5173
 ```
 
 Open <http://localhost:5173>.
+
+The backend keeps a restart-safe task ledger (`<ledger>/jobs.jsonl`). A failing process is reconciled
+on startup; a live process is not mistaken for a crash. With multiple API processes on one host, the
+same `scanId` can be claimed by only one process, and the global running-scan quota is derived from
+the ledger rather than from each process's local counter. `SQLI_MULTI_WORKER=1` additionally shares
+the `POST /scan/start` minute rate limit through `<ledger>/rate-limit.json`.
 
 ### Docker
 
