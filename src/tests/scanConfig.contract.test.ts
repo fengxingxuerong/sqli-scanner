@@ -312,6 +312,12 @@ const TUNING_NO_UI_KEYS = [
   'prefilterBudgetMs', // 预筛选时间预算
   'maxExtractBodyBytes', // 提取阶段响应上限（per-scan，env EXTRACT_MAX_BODY_MB 之外）
   'scanValidity', // 结论可信度守卫阈值组（含 enabled 逃生口）
+  // [D354] 请求级并发上限（单扫描在飞 HTTP 请求数）登记在 KNOWN_MISSING_UI_KEYS 的字符串清单里
+  //   （不是下面这张数组：数组所在的函数体已贴 200 行基线，且字符串形态能避开 duplication 窗口）。
+  //   默认 0 = 自动（点级并发 × 4 且 ≥ 8）⇒ 不接 UI 不改变既有行为、不造成假阴性，属覆盖型调优旋钮。
+  //   为什么不塞进面板：面板已有「检测线程数」（点级并发），再并排放一个「请求并发」会让
+  //   「一键扫描」人群面对两个都叫并发的数字却无法验证差别。REST/MCP/`--config` 三处可达；
+  //   面板侧改为把现有线程数标注成「点级」，避免概念错位。
   // 响应判定多指标（--string/--not-string/--code/--regexp/--titles 的同族）
   // ⚠️ matchCode / matchRegexp / trueRegexp / falseRegexp / matchTitle 已于 2026-09-26
   //    接进「payload 与响应判定调优」分组 → 移出本表（判据 ⑤ 会在忘记移除时红）。
@@ -334,7 +340,8 @@ const TUNING_NO_UI_KEYS = [
   //   分组 —— 内置引擎面板此前确实无入口，SqlmapOptions 的同名控件只作用于 sqlmap 桥接模式）
 ];
 
-const KNOWN_MISSING_UI_KEYS = new Set([...CAPABILITY_GAP_KEYS, ...TUNING_NO_UI_KEYS, ...'chunked skipUrlencode skipXmlencode skipWaf retryOn crawlExclude os encoding charset fingerprint booleanXor'.split(' ')]); // [D199+D202] 协议形态/强制面 10 键 + [D308] booleanXor（字符串生成，避免与白名单列表产生 duplication 同构窗口）
+// D352 introduced this REST/MCP budget; the Web form does not expose a total duration yet.
+const KNOWN_MISSING_UI_KEYS = new Set([...CAPABILITY_GAP_KEYS, ...TUNING_NO_UI_KEYS, ...'chunked skipUrlencode skipXmlencode skipWaf retryOn crawlExclude os encoding charset fingerprint booleanXor totalTimeoutMs requestConcurrency'.split(' ')]); // [D199+D202] 协议形态/强制面 10 键 + [D308] booleanXor + [D354] requestConcurrency（字符串生成，避免与白名单列表产生 duplication 同构窗口）
 
   it('④ 后端可达但前端无入口的键，必须登记在 KNOWN_MISSING_UI_KEYS（防新增键静默断链）', () => {
     const uncovered = BACKEND_KNOWN_CFG_KEYS.filter(

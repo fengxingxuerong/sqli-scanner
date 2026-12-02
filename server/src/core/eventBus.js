@@ -80,6 +80,17 @@ export function create(scanId) {
   return emitters.get(scanId);
 }
 
+/**
+ * [D356-3] 当前 scanId 的 'event' 订阅数（心跳回收器用它判断有没有治理监听者）。
+ * 不 create、不产生新命名空间：不存在的 scanId 返回 0。
+ * @param {string} scanId
+ * @returns {number}
+ */
+export function listenerCount(scanId) {
+  const em = emitters.get(scanId);
+  return em ? em.listenerCount('event') : 0;
+}
+
 // @public —— eventBus 公共 API：测试以 `import * as eventBus` 消费，静态无法判定
 export function emit(scanId, type, payload) {
   const em = emitters.get(scanId);

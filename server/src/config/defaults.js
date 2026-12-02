@@ -39,7 +39,13 @@ export const defaults = {
   ratePerSec: SHARED_SCAN_DEFAULTS.ratePerSec,
 
   // 调度
-  concurrency: SHARED_SCAN_DEFAULTS.concurrency, // 并发检测线程数
+  concurrency: SHARED_SCAN_DEFAULTS.concurrency, // 并发检测线程数（**点级**并发，不是请求级）
+  // [D354] 请求级并发上限（单扫描同时在飞的 HTTP 请求数）。0 = 自动（concurrency × 4，且 ≥ 8）。
+  // 为什么必须与 concurrency 分开：单个注入点内部多个检测器用 Promise.all 并行、检测器内部
+  // 还有采样并发 ⇒ 真实请求峰值 = 点级并发 × 检测器数 × 采样并发。旧文档只写 concurrency，
+  // 使用者按「并发 4」理解，实际可能几十路同时打出去（对目标与 Agent 池都是超预算）。
+  // 上限只在 HttpClient 出口的请求级信号量里生效（core/http/requestGate.js）。
+  requestConcurrency: 0,
   // 会话默认落盘（P2-P4）：true 时扫描自动用固定文件名 sqli-session-latest.json 落盘，
   // 下次对同一目标 URL 扫描自动 resume（跳过已完成点，复扫近乎 0 请求）。
   // 默认 false 保持现状（显式传 sessionFile 才落盘），避免静默副作用。

@@ -1,54 +1,7 @@
 import { create } from 'zustand';
 import type { ReportModel, ScanEvent, ScanStatus, HistoryRecord, EngineType, WafDetectedPayload } from '../shared/types';
-
-// 历史记录持久化 key（schemaVersion=1，便于后续升级）
-const HISTORY_KEY = 'sqli_scan_history_v1';
-const HISTORY_LIMIT = 100;
-
-// 从 localStorage 读取历史（容错：解析失败/不支持时回退空数组）
-function loadHistory(): HistoryRecord[] {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(HISTORY_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    // 兼容旧结构（仅有 {scanId,target,riskLevel}，无 report）：保留用于展示/删除
-    return parsed as HistoryRecord[];
-  } catch {
-    return [];
-  }
-}
-
-// 写入 localStorage（容错：不可用时静默忽略）
-function persistHistory(list: HistoryRecord[]): void {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return;
-    window.localStorage.setItem(HISTORY_KEY, JSON.stringify(list));
-  } catch {
-    /* 存储不可用（如隐私模式）时忽略 */
-  }
-}
-
-// 落盘前脱敏（P1-U8）：剥离 target.config 中的认证（basic/cookie/headers）与代理配置，
-// 避免明文凭据存进 localStorage。返回浅拷贝，不污染内存中的 report。
-function sanitizeReportForStorage(report: ReportModel): ReportModel {
-  if (!report?.target?.config) return report;
-  const { auth, proxy, ...restConfig } = report.target.config;
-  return {
-    ...report,
-    target: {
-      ...report.target,
-      config: {
-        ...restConfig,
-        // 认证/代理脱敏：置 null 表示「不落盘明文」，保留「曾配置过」语义通过 masked 布尔无法表达，
-        // 直接置 null（历史回溯不依赖认证信息，重扫时由用户重新填写）。
-        auth: null,
-        proxy: null,
-      } as ReportModel['target']['config'],
-    },
-  };
-}
+import { initialHistory, HISTORY_LIMIT, sanitizeHistoryReport } from './historyRecords';
+import { createHistoryPersistence } from './historyPersistence';
 
 // 扫描会话状态（zustand 单一数据源）
 interface ScanState {
@@ -71,6 +24,11 @@ interface ScanState {
   processedPointIds: Record<string, true>;
   processedCount: number;
   history: HistoryRecord[];
+  historyStorageStatus: 'idle' | 'saving' | 'error';
+  historyStorageError: string;
+  initializeHistory: () => Promise<void>;
+  flushHistory: () => Promise<void>;
+  loadHistoryReport: (scanId: string) => Promise<ReportModel | null>;
   // WAF 识别建议（waf_detected 事件载荷；仅推荐，不自动套用）
   wafSuggestion: WafDetectedPayload | null;
   setScanId: (id: string) => void;
@@ -86,14 +44,16 @@ interface ScanState {
   // WAF 建议：写入 / 清空（新扫描开始时清空，避免残留上一次建议）
   setWafSuggestion: (s: WafDetectedPayload | null) => void;
   clearWafSuggestion: () => void;
-  // 扫描完成时写入完整报告快照（去重、置顶、截断 100）
+  // 保存报告与摘要（去重、置顶、保留 100；正文在事务成功后从列表内存释放）。
   saveScanToHistory: (report: ReportModel) => void;
-  // 软性删除单条（仅从数组过滤，写回 localStorage）
+  // 删除本机记录及其 IndexedDB 正文；失败可通过全局提示重试。
   removeHistory: (scanId: string) => void;
   reset: () => void;
 }
 
-export const useScanStore = create<ScanState>((set) => ({
+export const useScanStore = create<ScanState>((set, get) => {
+  const persistence = createHistoryPersistence({ get, update: set });
+  return {
   scanId: null,
   scanEngine: null,
   status: 'pending',
@@ -103,7 +63,12 @@ export const useScanStore = create<ScanState>((set) => ({
   progressTotal: 0,
   processedPointIds: {},
   processedCount: 0,
-  history: loadHistory(),
+  history: initialHistory(),
+  historyStorageStatus: 'idle',
+  historyStorageError: '',
+  initializeHistory: persistence.initialize,
+  flushHistory: persistence.flush,
+  loadHistoryReport: persistence.loadReport,
   wafSuggestion: null,
   setScanId: (id) => set({ scanId: id }),
   setEngine: (e) => set({ engine: e }),
@@ -136,10 +101,10 @@ export const useScanStore = create<ScanState>((set) => ({
   clearWafSuggestion: () => set({ wafSuggestion: null }),
   saveScanToHistory: (report) =>
     set((st) => {
-      // P1-U8：落盘前剥离认证/代理等敏感配置，避免明文凭据存进 localStorage
-      const safeReport = sanitizeReportForStorage(report);
+      // Keep the existing credential redaction before handing the report to storage.
+      const safeReport = sanitizeHistoryReport(report);
       const record: HistoryRecord = {
-        schemaVersion: 1,
+        schemaVersion: 2,
         scanId: safeReport.scanId,
         target: safeReport.target.baseUrl,
         riskLevel: safeReport.riskLevel,
@@ -151,13 +116,13 @@ export const useScanStore = create<ScanState>((set) => ({
         0,
         HISTORY_LIMIT
       );
-      persistHistory(next);
+      persistence.schedule();
       return { history: next };
     }),
   removeHistory: (scanId) =>
     set((st) => {
       const next = st.history.filter((h) => h.scanId !== scanId);
-      persistHistory(next);
+      persistence.schedule(scanId);
       return { history: next };
     }),
   // P0-1：reset 同时清空 scanEngine 快照与进度聚合
@@ -166,4 +131,5 @@ export const useScanStore = create<ScanState>((set) => ({
       scanId: null, scanEngine: null, status: 'pending', report: null,
       events: [], wafSuggestion: null, progressTotal: 0, processedPointIds: {}, processedCount: 0,
     }),
-}));
+  };
+});

@@ -330,7 +330,10 @@ export function getScanClient(scanId, target) {
     if (connector !== this.httpClient || typeof connector.forScan !== 'function') return connector;
     if (!this._scanClients.has(scanId)) {
       const { ratePerSec, rateGroup } = deriveBucketOptions(target);
-      const sc = connector.forScan(scanId, ratePerSec, rateGroup);
+      // [D354] 请求级并发随视图下发：undefined/0 时由 requestGate 自动推导（同样只认 target.config，
+      // 不在 cfg 声明之前引用 cfg —— 见 deriveBucketOptions 的 TDZ 说明）。
+      const reqConc = target.config && target.config.requestConcurrency;
+      const sc = connector.forScan(scanId, ratePerSec, rateGroup, reqConc);
       const cfg = (target && target.config) || {};
       let view = sc;
       if (transformActiveForScan(scanId)) view = wrapRequestTransformLayer(view, scanId);

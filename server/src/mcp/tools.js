@@ -2,7 +2,7 @@
 // tools.js —— MCP 工具层：把 ScanManager / 台账 / TargetParser 暴露为 MCP tools
 //
 // [D43 2026-10-11] 工具集对标 dalfox mcp 的形态（run + 进度 + 结果 + **preflight**）：
-//   run_scan / get_scan_status / get_findings / get_report / list_scans /
+//   run_scan / get_scan_status / wait_for_scan / get_findings / get_report / list_scans /
 //   stop_scan / pause_scan / resume_scan / preflight
 //
 // 护栏继承（红线：MCP 不是旁路）：
@@ -18,29 +18,73 @@
 import { sanitizeStart } from '../api/scanRoutes.js';
 import { createTarget } from '../engine/models.js';
 import { TargetParser } from '../engine/TargetParser.js';
-import { httpClient } from '../core/httpClient.js';
 import { listScans, readReport } from '../services/scanLedger.js';
 import { attachTriage } from '../services/findingTriage.js';
 import { nextStepHints } from '../services/nextStepHints.js';
-import { parseHeaders } from '../../bin/cli/args.js';
-import { parseCookiePairs, resolveBodyChannel } from '../../bin/cli/config.js';
+import { buildMcpTarget, applyMcpTimeouts, prepareMcpArgs, runMcpPreflight } from './mcpRequest.js';
+import { AppError, ErrorCode } from '../core/errors.js';
+import { mcpError, findingsPage, reportPayload } from './mcpResults.js';
 
 const AUTH_NOTE =
   '仅限授权测试：只扫描你被明确授权的目标；verdict=inconclusive（会话失效/签名被拒等）不等于「未检出」。' +
   'MCP 默认拒绝回环/私网；授权内网目标需用户在宿主进程显式放行。';
 
+/** [D357] run_scan 预算 schema（抽成常量，守住 buildTools 的有效行数基线）。 */
+const MCP_BUDGET_SCHEMA = {
+  type: 'object',
+  description: '请求预算（可选）：ratePerSec/concurrency/requestConcurrency/totalTimeoutMs，走与 REST 相同的 sanitizeStart。',
+  properties: {
+    ratePerSec: { type: 'number', minimum: 0, description: '每秒请求数上限（0=不限速）' },
+    concurrency: { type: 'integer', minimum: 1, maximum: 10, description: '点级并发' },
+    requestConcurrency: { type: 'integer', minimum: 0, maximum: 64, description: '请求级并发上限（0=自动）' },
+    totalTimeoutMs: { type: 'integer', minimum: 0, maximum: 86400000, description: '整场扫描总超时毫秒（0=不限）' },
+  },
+};
+
+/** [D357] 同键重试不重复开扫；同键换目标会显式报错，不静默返回旧目标的结果。 */
+const MCP_IDEMPOTENCY_SCHEMA = {
+  type: 'string', maxLength: 128, description: '幂等键（同机跨进程/重启；键与目标只存 SHA-256）；同键重试返回同一 scanId',
+};
+
+/** [D357] authProfile 之后的原始请求导入：与 CLI -r / sqlmap -r 同形态。 */
+const MCP_REQUEST_SCHEMA = {
+  type: 'string',
+  maxLength: 1000000,
+  description: '原始 HTTP 请求（Burp/curl 复制）：METHOD path HTTP/1.1 + Host 头 + 空行 + body；与 url 二选一，显式 url/method/body 优先',
+};
+/** [D357] 认证配置：映射到既有 headers/cookie/auth 通道，不新建发送旁路。 */
+const MCP_AUTH_PROFILE_SCHEMA = {
+  type: 'object',
+  description: '认证配置（可选）：bearer/header/cookie 走显式请求形态；basic/digest 走引擎认证（Digest 挑战-重放）。',
+  properties: {
+    type: { type: 'string', enum: ['basic', 'digest', 'bearer', 'header', 'cookie'] },
+    token: { type: 'string', description: 'bearer token' },
+    username: { type: 'string', description: 'basic/digest 用户名' },
+    password: { type: 'string', description: 'basic/digest 密码（可为空）' },
+    name: { type: 'string', description: 'header 模式的头名' },
+    value: { type: 'string', description: 'header 模式的头值' },
+    cookie: { type: 'string', description: 'cookie 模式：a=b; c=d' },
+  },
+  required: ['type'],
+};
+
 /**
  * 组装工具依赖（测试可注入假 ScanManager）。
- * @param {{scanManager?: object}} [deps]
+ * @param {{scanManager?: object, idempotency?: Map<string, {scanId: string, target: string}>, idempotencyStore?: {run: Function}}} [deps]
  */
 export function createToolContext(deps = {}) {
   const scanManager = deps.scanManager || null; // 由 index.js 传入（避免 import 期实例化）
-  return { scanManager };
+  // [D357] 测试/单进程默认用内存 Map；MCP stdio 入口会注入文件存储（同机跨进程/重启）。
+  return {
+    scanManager,
+    idempotency: deps.idempotency || new Map(),
+    idempotencyStore: deps.idempotencyStore || null,
+  };
 }
 
-/** 报告三元取数：内存 → 台账（回收后）→ null */
-function loadReport(ctx, scanId) {
-  let report = ctx.scanManager ? ctx.scanManager.getReport(scanId) : null;
+/** 报告三元取数：内存 → 台账（回收后）→ null（[D356-2] getReport 可能是 Worker RPC，故 async） */
+async function loadReport(ctx, scanId) {
+  let report = ctx.scanManager ? await ctx.scanManager.getReport(scanId) : null;
   if (!report) report = readReport(scanId);
   // [D125] 与 REST/导出同一份人工裁决合并逻辑（MCP 不是取数旁路）
   return report ? attachTriage(report) : null;
@@ -109,18 +153,177 @@ function applyDumpIntent(cfg, args) {
   if (args.blindDump === true) cfg.extractScope = { ...(cfg.extractScope || {}), blindDump: true };
 }
 
+/**
+ * [D357] run_scan 本体：幂等键检查 → 同一条 sanitizeStart → 启动 → 记忆 scanId。
+ * 从 buildTools 的箭头中抽出，避免把工具对象推到复杂度门禁的硬上限。
+ */
+async function runScanTool(ctx, args) {
+  const effective = prepareMcpArgs(args);
+  const key = idempotencyKeyOf(effective.idempotencyKey);
+  const target = `${String(effective.method || 'GET').toUpperCase()} ${String(effective.url || '')}`;
+  const sanitized = sanitizeStart({ target: buildMcpTarget(effective), config: buildScanConfig(effective) });
+  const started = await startScanOnce(ctx, key, target, sanitized);
+  return text({
+    scanId: started.scanId,
+    status: 'started',
+    reused: started.reused,
+    next: started.reused
+      ? 'get_scan_status / wait_for_scan → get_findings 取漏洞'
+      : 'wait_for_scan 或 get_scan_status → get_findings 取漏洞 → get_report 取完整报告',
+    note: AUTH_NOTE,
+  });
+}
+
+/**
+ * [D357] 有 key 时把「查重 → 启动 → 落记录」交给同一临界区：
+ * - 文件存储（MCP stdio）：withFileLockAsync 串行化跨进程；
+ * - 内存 Map（测试/单进程）：保持原行为。
+ * @param {object} ctx
+ * @param {string|null} key
+ * @param {string} target
+ * @param {object} sanitized
+ * @returns {Promise<{scanId: string, reused: boolean}>}
+ */
+async function startScanOnce(ctx, key, target, sanitized) {
+  if (!key) return { scanId: await ctx.scanManager.start(sanitized), reused: false };
+  if (ctx.idempotencyStore) {
+    return ctx.idempotencyStore.run(key, target, () => ctx.scanManager.start(sanitized));
+  }
+  const prior = ctx.idempotency.get(key);
+  if (prior) {
+    if (prior.target !== target) {
+      throw new AppError(ErrorCode.INVALID_PARAM, 'idempotencyKey 已绑定其他目标；换目标请换键');
+    }
+    return { scanId: prior.scanId, reused: true };
+  }
+  const scanId = await ctx.scanManager.start(sanitized);
+  ctx.idempotency.set(key, { scanId, target });
+  return { scanId, reused: false };
+}
+
+/** @param {unknown} value @returns {string|null} */
+function idempotencyKeyOf(value) {
+  if (value == null) return null;
+  const key = String(value).trim();
+  if (!key) return null;
+  if (key.length > 128) throw new AppError(ErrorCode.INVALID_PARAM, 'idempotencyKey 最长 128 字符');
+  return key;
+}
+
+/** @param {unknown} value @returns {number|null} */
+function finiteNumber(value) {
+  if (value == null || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+/**
+ * [D357] budget → 引擎真实支持的四个旋钮。maxRequests 尚未实现，刻意不暴露，
+ * 避免「声明了预算但引擎不执行」的假承诺。与 top-level 超时冲突时显式报错。
+ */
+function applyBudget(cfg, args) {
+  const b = args.budget;
+  if (b == null) return;
+  if (typeof b !== 'object' || Array.isArray(b)) {
+    throw new AppError(ErrorCode.INVALID_PARAM, 'budget 必须是对象');
+  }
+  const total = finiteNumber(b.totalTimeoutMs);
+  if (total != null) {
+    if (cfg.totalTimeoutMs != null && Number(cfg.totalTimeoutMs) !== total) {
+      throw new AppError(ErrorCode.INVALID_PARAM, 'budget.totalTimeoutMs 与 totalTimeoutMs/timeoutMs 冲突');
+    }
+    cfg.totalTimeoutMs = total;
+  }
+  for (const key of ['ratePerSec', 'concurrency', 'requestConcurrency']) {
+    const value = finiteNumber(b[key]);
+    if (value != null) cfg[key] = value;
+  }
+}
+
+/**
+ * [D357] 状态取数：内存优先，归档回落台账（字段是 scanId）。get_scan_status 与
+ * wait_for_scan 共用，避免两条轮询路径对「已归档」给出不同结论。
+ * @returns {object|null}
+ */
+function scanStatus(ctx, id) {
+  const st = ctx.scanManager && typeof ctx.scanManager.status === 'function'
+    ? ctx.scanManager.status(id)
+    : null;
+  if (st) return st;
+  const row = listScans(500).find((r) => r.scanId === id);
+  return row ? { ...row, status: 'finished', source: 'ledger' } : null;
+}
+
+const WAIT_TERMINAL = new Set(['completed', 'stopped', 'error', 'failed', 'interrupted', 'finished']);
+
+/**
+ * [D357] wait_for_scan：终态或超时返回；不改变引擎状态，不额外发 HTTP 请求。
+ * paused 不是终态：继续等到超时，调用方可用 resume_scan 恢复。
+ */
+async function waitForScanTool(ctx, args) {
+  const id = String(args.scanId);
+  const timeoutMs = clampNumber(args.timeoutMs, 30000, 0, 300000);
+  const intervalMs = clampNumber(args.pollIntervalMs, 500, 10, 5000);
+  const started = Date.now();
+  let st = scanStatus(ctx, id);
+  for (;;) {
+    if (!st) {
+      const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
+      return text({ scanId: id, status: 'unknown', error: mcpError(err) }, { isError: true });
+    }
+    if (WAIT_TERMINAL.has(st.status)) {
+      const payload = await withExecutionError(ctx, id, st);
+      return text({ ...payload, terminal: true, timedOut: false, waitedMs: Date.now() - started, next: 'get_findings' });
+    }
+    const left = timeoutMs - (Date.now() - started);
+    if (left <= 0) {
+      return text({ ...st, terminal: false, timedOut: true, waitedMs: Date.now() - started });
+    }
+    await new Promise((resolve) => setTimeout(resolve, Math.min(intervalMs, left)));
+    st = scanStatus(ctx, id);
+  }
+}
+
+/** @param {unknown} value @param {number} def @param {number} min @param {number} max */
+function clampNumber(value, def, min, max) {
+  const n = finiteNumber(value);
+  if (n == null) return def;
+  return Math.min(Math.max(n, min), max);
+}
+
+/** [D357] wait_for_scan 工具对象独立成函数，避免 buildTools 有效行数越过复杂度基线。 */
+function createWaitScanTool(ctx) {
+  return {
+    name: 'wait_for_scan',
+    description:
+      '等待扫描到终态（completed/stopped/error）或超时，避免 agent 自己轮询。' +
+      '返回最后一次状态；timedOut=true 时扫描仍在跑，可继续 wait 或 get_scan_status。',
+    inputSchema: {
+      type: 'object',
+      required: ['scanId'],
+      properties: {
+        scanId: { type: 'string' },
+        timeoutMs: { type: 'integer', minimum: 0, maximum: 300000, description: '本次等待上限（默认 30000，0=只查一次）' },
+        pollIntervalMs: { type: 'integer', minimum: 10, maximum: 5000, description: '轮询间隔（默认 500）' },
+      },
+    },
+    run: (args) => waitForScanTool(ctx, args),
+  };
+}
+
 function buildTools(ctx) {
   return [
     {
       name: 'run_scan',
       description:
         '启动一次 SQL 注入扫描（异步，立即返回 scanId）。走与 REST 相同的配置白名单与 SSRF/scope 护栏；MCP 默认拒绝回环/私网。' +
-        '扫描进行中用 get_scan_status 轮询，结束后用 get_findings/get_report 取结果。' + AUTH_NOTE,
+        '目标用 url，或直接传 Burp/curl 复制的 request 原始请求；扫描进行中用 get_scan_status 轮询，结束后用 get_findings/get_report 取结果。' + AUTH_NOTE,
       inputSchema: {
         type: 'object',
-        required: ['url'],
+        required: [],
         properties: {
-          url: { type: 'string', description: '目标 URL（含注入参数，如 http://host/page?id=1）' },
+          url: { type: 'string', description: '目标 URL（含注入参数，如 http://host/page?id=1）；与 request 二选一' },
+          request: MCP_REQUEST_SCHEMA,
           method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
           body: { type: 'string', description: '请求体（JSON 对象字符串；嵌套对象自动走叶子路径发现）' },
           cookie: { type: 'string', description: '会话 Cookie（a=b; c=d），同时是注入面（level>=2 生成 cookie 注入点）' },
@@ -132,7 +335,10 @@ function buildTools(ctx) {
             description: '检测技术子集，逗号分隔：union,error,boolean,time,stacked,oob,inline,second_order',
           },
           tamper: { type: 'string', description: 'tamper 插件链（逗号分隔，如 space2comment,charencode）' },
-          timeoutMs: { type: 'integer', description: '整场扫描等待上限毫秒（0=不限）' },
+          // [D352] 两个超时分开声明：此前只有一个 timeoutMs 却写进单请求超时，整场上限从未生效
+          totalTimeoutMs: { type: 'integer', description: '整场扫描总超时毫秒（0=不限）；到点中断并返回 SCAN_TIMEOUT' },
+          requestTimeoutMs: { type: 'integer', description: '单次 HTTP 请求超时毫秒（与整场总超时分开）' },
+          timeoutMs: { type: 'integer', description: '整场扫描总超时毫秒（0=不限），等价 totalTimeoutMs；保留给旧调用方' },
           testParameter: { type: 'string', description: '只测指定参数（逗号分隔，对标 sqlmap -p）' },
           paramExclude: { type: 'string', description: '按正则排除参数' },
           paramFilter: { type: 'string', description: '按位置筛选（url/body/header/cookie/path）' },
@@ -140,86 +346,38 @@ function buildTools(ctx) {
           blindDump: { type: 'boolean', description: '[D300] 盲注 opt-in 拖库标量（逐字节提，默认关；' + '须用户明确同意，代理不得代答）' },
           scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀；缺省按目标同源）' },
           confirmDestructive: { type: 'boolean', description: '高危 payload 池确认（risk=3 必需）。**必须用户明确同意后才能设 true**——代理不得代答' },
+          // [D357] agent-first 预算：只暴露引擎真正支持的四个旋钮，不声明尚未实现的 maxRequests。
+          budget: MCP_BUDGET_SCHEMA,
+          // [D357] 同键重试不重复开扫；同键换目标会显式报错，不静默返回旧目标的结果。
+          idempotencyKey: MCP_IDEMPOTENCY_SCHEMA,
+          // [D357] 认证配置：basic/digest/bearer/header/cookie，走既有发送通道。
+          authProfile: MCP_AUTH_PROFILE_SCHEMA,
         },
       },
-      run: async (args) => {
-        const target = { url: String(args.url || '') };
-        if (args.method) target.method = String(args.method).toUpperCase();
-        // body：JSON 解析 → 嵌套走 jsonBody、扁平走 bodyParams（与 CLI [JSON-BODY-FIX] 同一判定）
-        if (typeof args.body === 'string' && args.body.trim()) {
-          let parsed = null;
-          try { parsed = JSON.parse(args.body); } catch { parsed = null; }
-          const ch = resolveBodyChannel(parsed);
-          if (ch.jsonBody) target.jsonBody = ch.jsonBody;
-          else if (Object.keys(ch.bodyParams).length) target.bodyParams = ch.bodyParams;
-        }
-        if (typeof args.cookie === 'string' && args.cookie.trim()) {
-          target.cookieParams = parseCookiePairs(args.cookie, {});
-        }
-        if (typeof args.headers === 'string' && args.headers.trim()) {
-          const h = parseHeaders(args.headers);
-          if (h) target.headerParams = h;
-        }
-        const cfg = {};
-        if (args.level != null) cfg.level = args.level;
-        if (args.risk != null) cfg.risk = args.risk;
-        if (typeof args.technique === 'string' && args.technique.trim()) {
-          cfg.techniques = String(args.technique).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
-        }
-        if (typeof args.tamper === 'string' && args.tamper.trim()) {
-          cfg.wafEvasion = {
-            tamper: {
-              enabled: true,
-              plugins: String(args.tamper).split(',').map((s) => s.trim()).filter(Boolean),
-              intensity: 'medium',
-            },
-          };
-        }
-        if (args.timeoutMs != null) cfg.timeoutMs = args.timeoutMs;
-        if (typeof args.testParameter === 'string' && args.testParameter.trim()) {
-          cfg.testParameter = String(args.testParameter).split(',').map((s) => s.trim()).filter(Boolean);
-        }
-        if (typeof args.paramExclude === 'string' && args.paramExclude.trim()) cfg.paramExclude = args.paramExclude;
-        if (typeof args.paramFilter === 'string' && args.paramFilter.trim()) cfg.paramFilter = args.paramFilter;
-        applyDumpIntent(cfg, args);
-        if (typeof args.scope === 'string' && args.scope.trim()) cfg.scope = String(args.scope).split(',').map((s) => s.trim()).filter(Boolean);
-        if (args.confirmDestructive === true) cfg.confirmDestructive = true;
-
-        // 与 REST /scan/start 同一条闸（白名单/clamp/直连判定全在其中）
-        const sanitized = sanitizeStart({ target, config: cfg });
-        const scanId = await ctx.scanManager.start(sanitized);
-        return text({
-          scanId,
-          status: 'started',
-          next: 'get_scan_status 轮询 → get_findings 取漏洞 → get_report 取完整报告',
-          note: AUTH_NOTE,
-        });
-      },
+      run: (args) => runScanTool(ctx, args),
     },
     {
       name: 'get_scan_status',
       description: '查询扫描运行状态（status/paused/points/vulns/dbms/elapsedMs）。上下文回收后回落台账。',
       inputSchema: { type: 'object', required: ['scanId'], properties: { scanId: { type: 'string' } } },
-      run: async ({ scanId }) => {
-        const st = ctx.scanManager ? ctx.scanManager.status(String(scanId)) : null;
-        if (st) return text(st);
-        // 台账回落（与 REST /scan/:id 的 source 回退同语义）
-        const row = listScans(500).find((r) => r.id === String(scanId));
-        if (!row) return text({ scanId: String(scanId), status: 'unknown' }, { isError: true });
-        return text({ ...row, status: 'finished', source: 'ledger' });
-      },
+      run: (args) => runStatusTool(ctx, args),
     },
+    createWaitScanTool(ctx),
     {
       name: 'get_findings',
       description:
         '取扫描的结构化漏洞清单（CWE/CVSS/受影响参数/PoC curl）+ nextSteps 下一步建议（[D153] 依据报告既有披露：' +
         '结论可信度/未验证面/未覆盖面/人工裁决，inconclusive 不等于「未检出」）。',
-      inputSchema: { type: 'object', required: ['scanId'], properties: { scanId: { type: 'string' } } },
-      run: async ({ scanId }) => {
-        const report = loadReport(ctx, String(scanId));
-        if (!report) return text({ error: `找不到扫描 ${scanId}（内存与台账均无）` }, { isError: true });
-        return text(findingsPayload(report));
+      inputSchema: {
+        type: 'object',
+        required: ['scanId'],
+        properties: {
+          scanId: { type: 'string' },
+          offset: { type: 'integer', minimum: 0, description: '[D352] 分页起点（缺省 0）' },
+          limit: { type: 'integer', minimum: 1, maximum: 100, description: '[D352] 每页条数（缺省 50，上限 100）' },
+        },
       },
+      run: (args) => runFindingsTool(ctx, args),
     },
     {
       name: 'get_report',
@@ -228,22 +386,16 @@ function buildTools(ctx) {
         type: 'object',
         required: ['scanId'],
         // [2026-10-12 §A3] 补 db-json（与 REST FORMAT_EXT / CLI --format 对齐；此前三缺一）
-        properties: { scanId: { type: 'string' }, format: { type: 'string', enum: ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'] } },
+        properties: {
+          scanId: { type: 'string' },
+          format: { type: 'string', enum: ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'] },
+          // [D352] 分节 / 字符窗口：旧实现超 20 万字符直接砍尾且不给游标，代理拿不到后半份
+          section: { type: 'string', enum: ['summary', 'target', 'points', 'vulns', 'data', 'validity'], description: '分节读取（仅 format=json）' },
+          offset: { type: 'integer', minimum: 0, description: '字符窗口起点' },
+          limit: { type: 'integer', minimum: 1, description: '字符窗口长度' },
+        },
       },
-      run: async ({ scanId, format }) => {
-        // 未知格式显式报错，不静默回落 JSON（exportReport 的兜底是 toJSON —— 对 MCP 调用方
-        // 那是"要了 db-json 拿到整份报告"的静默不一致；enum 已声明，越界即调用方 bug）
-        const MCP_FORMATS = ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'];
-        const fmt = typeof format === 'string' && format ? format : 'json';
-        if (!MCP_FORMATS.includes(fmt)) {
-          return text({ error: `format 非法：${fmt}（仅支持 ${MCP_FORMATS.join('|')}）` }, { isError: true });
-        }
-        const report = loadReport(ctx, String(scanId));
-        if (!report) return text({ error: `找不到扫描 ${scanId}` }, { isError: true });
-        let out = ctx.scanManager.exportReport(String(scanId), fmt, report);
-        if (out == null) out = JSON.stringify(report);
-        return { content: [{ type: 'text', text: slimReportText(out, fmt) }] };
-      },
+      run: (args) => runReportTool(ctx, args),
     },
     {
       name: 'list_scans',
@@ -252,7 +404,7 @@ function buildTools(ctx) {
       run: async ({ limit }) => {
         const n = Math.min(Math.max(Number(limit) || 20, 1), 200);
         const rows = listScans(n).map((r) => ({
-          scanId: r.id, target: r.target, finishedAt: r.finishedAt, vulns: r.vulns,
+          scanId: r.scanId, target: r.target, finishedAt: r.finishedAt, vulns: r.vulns,
           verdict: r.verdict || null, source: 'ledger',
         }));
         const inflight = [];
@@ -270,7 +422,7 @@ function buildTools(ctx) {
       description: '停止一次进行中的扫描（终态扫描不改写状态）。',
       inputSchema: { type: 'object', required: ['scanId'], properties: { scanId: { type: 'string' } } },
       run: async ({ scanId }) => {
-        const ok = ctx.scanManager.stop(String(scanId));
+        const ok = await ctx.scanManager.stop(String(scanId));
         return text({ scanId: String(scanId), stopped: ok === true, status: ctx.scanManager.status(String(scanId)) });
       },
     },
@@ -279,7 +431,7 @@ function buildTools(ctx) {
       description: '暂停扫描（在请求边界生效：期间不再向目标发包）。',
       inputSchema: { type: 'object', required: ['scanId'], properties: { scanId: { type: 'string' } } },
       run: async ({ scanId }) => {
-        const ok = ctx.scanManager.pause(String(scanId));
+        const ok = await ctx.scanManager.pause(String(scanId));
         return text({ scanId: String(scanId), paused: ok === true, status: ctx.scanManager.status(String(scanId)) });
       },
     },
@@ -288,82 +440,179 @@ function buildTools(ctx) {
       description: '恢复已暂停的扫描。',
       inputSchema: { type: 'object', required: ['scanId'], properties: { scanId: { type: 'string' } } },
       run: async ({ scanId }) => {
-        const ok = ctx.scanManager.resume(String(scanId));
+        const ok = await ctx.scanManager.resume(String(scanId));
         return text({ scanId: String(scanId), resumed: ok === true, status: ctx.scanManager.status(String(scanId)) });
       },
     },
     {
       name: 'preflight',
       description:
-        '扫描前侦察（**零 payload 投放**）：目标可达性（1 次基线 GET）+ 注入点发现（URL/body/Cookie 解析，' +
-        '不投放任何注入 payload）。开打前先跑这个：确认目标可达、有哪些参数、SSRF/scope 是否放行。',
+        '扫描前侦察（**零 payload 投放**）：目标可达性（1 次声明的基线请求）+ 注入点发现（URL/body/Cookie 解析，' +
+        '不投放任何注入 payload）。开打前先跑这个：确认目标可达、有哪些参数、SSRF/scope 是否放行。' +
+        '目标可用 url，或直接传 request 原始 HTTP 请求（method/header/cookie/body 原样保留）。',
       inputSchema: {
         type: 'object',
-        required: ['url'],
+        required: [],
         properties: {
-          url: { type: 'string' },
+          url: { type: 'string', description: '目标 URL；与 request 二选一' },
+          request: MCP_REQUEST_SCHEMA,
           method: { type: 'string' },
           body: { type: 'string', description: 'JSON 请求体（发现 body 叶子注入点）' },
           cookie: { type: 'string' },
           headers: { type: 'string' },
           level: { type: 'integer', minimum: 1, maximum: 5 },
+          authProfile: MCP_AUTH_PROFILE_SCHEMA,
         },
       },
-      run: async (args) => {
-        const url = String(args.url || '');
-        const notes = [];
-        // ① 可达性：1 次基线 GET（SSRF 防护在 httpClient 内逐请求执行——内网目标在这里就会被拒）
-        let baseline = null;
-        try {
-          const res = await httpClient.request({
-            url,
-            method: 'GET',
-            timeoutMs: 8000,
-            retry: 1,
-            headers: typeof args.headers === 'string' && args.headers.trim() ? parseHeaders(args.headers) || {} : {},
-          });
-          baseline = { status: res?.status ?? null, bytes: String(res?.data ?? '').length };
-        } catch (e) {
-          return text(
-            { reachable: false, error: e?.message || String(e), hint: 'MCP 默认拒绝内网/回环目标；需由用户在宿主进程设 SSRF_ALLOW_PRIVATE=1 或显式授权 CIDR，代理不得代解锁' },
-            { isError: true }
-          );
-        }
-        // ② 注入点发现（TargetParser 纯解析，不投 payload）
-        const target = { url };
-        if (args.method) target.method = String(args.method).toUpperCase();
-        if (typeof args.body === 'string' && args.body.trim()) {
-          let parsed = null;
-          try { parsed = JSON.parse(args.body); } catch { parsed = null; }
-          const ch = resolveBodyChannel(parsed);
-          if (ch.jsonBody) target.jsonBody = ch.jsonBody;
-          else if (Object.keys(ch.bodyParams).length) target.bodyParams = ch.bodyParams;
-        }
-        if (typeof args.cookie === 'string' && args.cookie.trim()) {
-          target.cookieParams = parseCookiePairs(args.cookie, {});
-          notes.push('Cookie 已作为会话携带；要测 Cookie 注入点需 run_scan 的 level>=2');
-        }
-        if (typeof args.headers === 'string' && args.headers.trim()) {
-          const h = parseHeaders(args.headers);
-          if (h) target.headerParams = h;
-        }
-        target.config = { level: Number(args.level) || 1 };
-        let points = [];
-        try {
-          const parser = new TargetParser();
-          points = (await parser.discover(createTarget(target))).map((p) => ({
-            location: p.location,
-            param: p.param,
-            originalValue: p.originalValue,
-            precisionMarked: !!p.precisionMarked,
-          }));
-        } catch (e) {
-          notes.push(`注入点发现失败：${e?.message || e}`);
-        }
-        return text({ reachable: true, baseline, points, pointCount: points.length, notes });
-      },
+      run: (args) => runPreflightTool(args),
     },
   ];
+}
+
+
+/**
+ * [D352] run_scan 的 config 字段映射（从工具闭包搬出：原内联体超复杂度软上限）。
+ */
+function buildScanConfig(args) {
+  const cfg = {};
+  if (args.level != null) cfg.level = args.level;
+  if (args.risk != null) cfg.risk = args.risk;
+  putCsv(cfg, 'techniques', args.technique, true);
+  putTamper(cfg, args.tamper);
+  // [D352] 单请求超时 / 整场总超时分流；旧 timeoutMs 保持"总超时"兼容语义（AGT-02）
+  applyMcpTimeouts(cfg, args);
+  putCsv(cfg, 'testParameter', args.testParameter, false);
+  putString(cfg, 'paramExclude', args.paramExclude);
+  putString(cfg, 'paramFilter', args.paramFilter);
+  applyDumpIntent(cfg, args);
+  putCsv(cfg, 'scope', args.scope, false);
+  if (args.confirmDestructive === true) cfg.confirmDestructive = true;
+  if (args._auth) cfg.auth = args._auth;
+  applyBudget(cfg, args);
+  return cfg;
+}
+
+/** 逗号分隔串 → 数组；空串/非字符串返回 null（调用方按"未声明"处理，不落空数组）。 */
+function csvList(value, lower) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parts = String(value).split(',').map((x) => x.trim()).filter(Boolean);
+  return lower ? parts.map((x) => x.toLowerCase()) : parts;
+}
+
+function putCsv(cfg, key, value, lower) {
+  const list = csvList(value, lower);
+  if (list && list.length) cfg[key] = list;
+}
+
+function putString(cfg, key, value) {
+  if (typeof value === 'string' && value.trim()) cfg[key] = value;
+}
+
+/** tamper 插件链：只有显式声明才开 wafEvasion（强度固定 medium，与 CLI 口径一致）。 */
+function putTamper(cfg, tamper) {
+  const plugins = csvList(tamper, false);
+  if (!plugins || !plugins.length) return;
+  cfg.wafEvasion = { tamper: { enabled: true, plugins, intensity: 'medium' } };
+}
+
+/**
+ * [D352] get_scan_status：内存态优先，归档后回落台账（台账字段是 scanId）。
+ */
+async function runStatusTool(ctx, args) {
+  const id = String(args.scanId);
+  const st = scanStatus(ctx, id);
+  if (!st) {
+    const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
+    return text({ scanId: id, status: 'unknown', error: mcpError(err) }, { isError: true });
+  }
+  return text(await withExecutionError(ctx, id, st));
+}
+
+/**
+ * [D352] get_findings：全量返回，仅显式传 offset/limit 时切片并带游标。
+ */
+async function runFindingsTool(ctx, args) {
+  const report = await loadReport(ctx, String(args.scanId));
+  if (!report) {
+    const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
+    return text({ error: mcpError(err) }, { isError: true });
+  }
+  const payload = findingsPayload(report);
+  // [D352] 只有显式传 offset/limit 才切片并带游标：不传保持 D43 全量返回（老调用方零影响）
+  if (args.offset != null || args.limit != null) {
+    const page = findingsPage(report, args);
+    payload.findings = payload.findings.slice(page.offset, page.offset + page.limit);
+    payload.page = page;
+  }
+  return text(payload);
+}
+
+/**
+ * [D352] get_report：格式校验 + 分节/字符窗口，不传游标时保持裸文本兼容。
+ */
+async function runReportTool(ctx, args) {
+  const { scanId, format } = args;
+  // 未知格式显式报错，不静默回落 JSON（exportReport 的兜底是 toJSON —— 对 MCP 调用方
+  // 那是"要了 db-json 拿到整份报告"的静默不一致；enum 已声明，越界即调用方 bug）
+  const MCP_FORMATS = ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'];
+  const fmt = typeof format === 'string' && format ? format : 'json';
+  if (!MCP_FORMATS.includes(fmt)) {
+    const err = new AppError(ErrorCode.INVALID_PARAM, `format 非法：${fmt}（仅支持 ${MCP_FORMATS.join('|')}）`);
+    return text({ error: mcpError(err) }, { isError: true });
+  }
+  const report = await loadReport(ctx, String(scanId));
+  if (!report) {
+    const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
+    return text({ error: mcpError(err) }, { isError: true });
+  }
+  let out = await ctx.scanManager.exportReport(String(scanId), fmt, report);
+  if (out == null) out = JSON.stringify(report);
+  // [D352] 不传 section/offset/limit → 仍是裸文本（D235 兼容）；传了 → 结构化窗口 + 游标
+  const res = reportPayload(out, fmt, report, args);
+  if (res.raw) return { content: [{ type: 'text', text: slimReportText(out, fmt) }] };
+  return text(res.payload);
+}
+
+/**
+ * [D352] preflight：真实 method/body/headers/cookie 基线 + 零 payload 的注入点发现。
+ */
+async function runPreflightTool(args) {
+  const effective = prepareMcpArgs(args);
+  const notes = [];
+  // ① 可达性：1 次**调用方声明的真实形态**基线（method / body / headers / cookie 全带）
+  //    [D352] 旧实现硬编码 GET：POST 目标于是"预检可达、run_scan 401"，代理据此做出的
+  //    下一步决策建立在假前提上。SSRF 防护仍在 httpClient 内逐请求执行。
+  let pre;
+  try {
+    pre = await runMcpPreflight(effective);
+  } catch (e) {
+    return text(
+      {
+        reachable: false,
+        error: mcpError(e),
+        hint: 'MCP 默认拒绝内网/回环目标；需由用户在宿主进程设 SSRF_ALLOW_PRIVATE=1 或显式授权 CIDR，代理不得代解锁',
+      },
+      { isError: true }
+    );
+  }
+  if (Object.keys(pre.target.cookieParams || {}).length) {
+    notes.push('Cookie 已作为会话携带；要测 Cookie 注入点需 run_scan 的 level>=2');
+  }
+  // ② 注入点发现（TargetParser 纯解析，不投 payload）：与基线请求共用同一份 target，
+  //    杜绝"预检按 A 形态发现点、开打按 B 形态发包"的两套语义。
+  let points = [];
+  try {
+    const parser = new TargetParser();
+    points = (await parser.discover(createTarget(pre.target))).map((p) => ({
+      location: p.location,
+      param: p.param,
+      originalValue: p.originalValue,
+      precisionMarked: !!p.precisionMarked,
+    }));
+  } catch (e) {
+    notes.push(`注入点发现失败：${e?.message || e}`);
+  }
+  return text({ reachable: true, baseline: pre.baseline, points, pointCount: points.length, notes });
 }
 
 /**
@@ -402,6 +651,31 @@ function text(obj, { isError } = {}) {
   return result;
 }
 
+/**
+ * [D352] 扫描执行失败归因随状态一并返回。
+ * 场景：总超时（SCAN_TIMEOUT）或引擎异常后，ScanManager.status() 只给 status='error'，
+ * 调用方看到 "error" 却不知道是"没跑完"还是"跑完了但出错"，也就无从判断能不能重试。
+ * @param {object} ctx 工具上下文
+ * @param {string} scanId 扫描 id
+ * @param {object} st ScanManager.status() 结果
+ * @returns {Promise<object>} 附带 error 字段的状态（无归因时原样返回）
+ */
+async function withExecutionError(ctx, scanId, st) {
+  const report = ctx.scanManager && typeof ctx.scanManager.getReport === 'function'
+    ? await ctx.scanManager.getReport(scanId)
+    : null;
+  const executionError = report && report.summary && report.summary.executionError;
+  if (!executionError) return st;
+  return {
+    ...st,
+    error: {
+      code: executionError.code || 'TOOL_CALL_FAILED',
+      message: String(executionError.message || ''),
+      retryable: executionError.retryable === true,
+    },
+  };
+}
+
 /** 供 index.js：工具名 → run 闭包映射 */
 export function buildToolDispatch(ctx) {
   const tools = buildTools(ctx);
@@ -418,7 +692,9 @@ export function buildToolDispatch(ctx) {
         // 业务错误（目标不可达 / 配置被闸拒绝 / 点位筛光等）：按 MCP 语义转成 isError **结果**
         // —— 调用方（AI 代理）需要拿到可读原因并自行决定下一步，而不是收到协议层 INTERNAL。
         // 只有真正的实现 bug 才向上抛（protocol.js 兜成 INTERNAL_ERROR）。
-        return text({ error: e?.message || String(e), tool: name }, { isError: true });
+        // [D352] 结构化错误（code/message/retryable）：代理要靠 code 判「换个参数重试」
+        // 还是「这条目标压根不能打」，纯字符串 message 只能让人去猜。
+        return text({ error: mcpError(e), tool: name }, { isError: true });
       }
     },
   };

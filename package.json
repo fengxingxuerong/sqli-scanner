@@ -127,6 +127,8 @@
     "targets:check": "node scripts/lab-targets-check.mjs",
     "tauri": "tauri",
     "test": "vitest run",
+    "test:layout": "node scripts/ui-layout-check.mjs",
+    "test:history": "node scripts/history-storage-check.mjs",
     "test:all": "npm run test && npm run test:server",
     "test:coverage": "node scripts/run-coverage.mjs",
     "test:detection": "node e2e/detection-runner/run.js",

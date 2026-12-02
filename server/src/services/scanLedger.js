@@ -15,6 +15,8 @@ import {
   mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync, readdirSync, rmSync, renameSync,
   // [D231] 尾部块读：只取索引末尾几 KB~MB，不必把整个索引读进内存
   openSync, fstatSync, readSync, closeSync,
+  // [D355] 异步落盘通道：writeFile/mkdir 走线程池，事件循环在等待期间可以继续跑
+  promises as fsp,
 } from 'node:fs';
 import { join, dirname, resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -81,12 +83,6 @@ function ledgerDir() {
   return d;
 }
 
-/** 落盘 HTML/Markdown 前统一过文本脱敏（调用方预渲染的文档也不豁免）。 */
-function writeDocs(write, docs) {
-  if (docs.html) write('report.html', redactPocText(docs.html));
-  if (docs.markdown) write('report.md', redactPocText(docs.markdown));
-}
-
 /**
  * [P0-SEC 2026-11-02] report.json 内容统一来源：优先调用方预渲染 JSON，但**必须重新解析并脱敏**；
  * 解析失败/缺省则回退到已脱敏的报告对象。
@@ -106,7 +102,180 @@ function buildReportJson(docsJson, safeReport) {
 }
 
 /**
- * 台账登记：把一次扫描的完整快照写入 ledger。
+ * [D355] 阶段一：脱敏 + scanId 收敛（**纯 CPU，不落盘**）。
+ *
+ * 为什么拆成两段而不是一个函数：服务端异步落盘要在「脱敏」与「序列化」之间让出一拍，
+ * 否则两段 CPU 会合并成一条长阻塞（实测 20MB：脱敏 37ms + 序列化 43ms = 一条 80ms 长条）。
+ * 落盘内容本身只由下面两个纯函数决定，同步/异步通道不会各写一套口径。
+ * @param {object} report 报告（已 attachPoc 的形态，见 recordScan 说明）
+ * @returns {{safeReport: object, scanId: string}}
+ */
+function prepareSnapshot(report) {
+  if (!report || typeof report !== 'object') throw new AppError(ErrorCode.INVALID_PARAM, 'recordScan: report required');
+  // [P0-SEC 2026-11-02] 台账是**长期留存**的第二份报告：内存里/导出时脱敏过，不代表落盘这份也脱敏。
+  // [FIX 2026-09-18] scanId 会拼进落盘路径，必须收敛为单层目录名（`../x` 可在根目录之外建目录）。
+  const safeReport = redactPersistedReport(report);
+  const scanId = safeScanId(safeReport.scanId || safeReport.id || `scan-${Date.now()}`);
+  return { safeReport, scanId };
+}
+
+/**
+ * [D355] 单条漏洞的 PoC 落盘条目（同一 payload 去重后编 m 号）。
+ * 拆出来只为压复杂度：编号规则与 ReportGenerator._pocEntries 一致（poc-N-M-point.txt）。
+ * @param {object} v 已脱敏的漏洞条目
+ * @param {number} n 漏洞序号（1 起）
+ * @returns {Array<{name: string, content: string}>}
+ */
+function pocEntriesForVuln(v, n) {
+  const point = String(v.pointId ?? '-');
+  const list = Array.isArray(v.payloads) && v.payloads.length ? v.payloads : [v.poc.payload];
+  const content = redactPocText(String(v.poc.raw || v.poc.curl || ''));
+  const seen = new Set();
+  const out = [];
+  let m = 0;
+  for (const pl of list) {
+    const p = String(pl ?? '');
+    if (!p || seen.has(p)) continue;
+    seen.add(p);
+    m += 1;
+    out.push({ name: `poc/poc-${n}-${m}-${point}.txt`, content });
+  }
+  return out;
+}
+
+/**
+ * [D355] 汇总 poc/ 下的全部条目（`n` 只在真正挂了 poc 的漏洞上递增，与旧实现一致）。
+ * @param {object} safeReport
+ * @returns {Array<{name: string, content: string}>}
+ */
+function buildPocEntries(safeReport) {
+  const out = [];
+  let n = 0;
+  for (const v of safeReport.vulns || []) {
+    if (!v || !v.poc) continue;
+    n += 1;
+    out.push(...pocEntriesForVuln(v, n));
+  }
+  return out;
+}
+
+/**
+ * [D355] meta 里的统计与风险字段（抽出来压复杂度：此处全是 `||` / `?:` 分支）。
+ * @param {object} safeReport
+ * @returns {object}
+ */
+function buildLedgerStats(safeReport) {
+  const vulns = safeReport.vulns || [];
+  return {
+    points: (safeReport.points || []).length,
+    vulns: vulns.length,
+    payloadHits: vulns.reduce((acc, v) => acc + (Array.isArray(v.payloads) ? v.payloads.length : 0), 0),
+    // [goal-FIX 2026-09-16] verdict 口径修正：vulns>0 时 summary.verdict 仍是阴性口径
+    verdict: vulns.length > 0 ? 'vulnerability_detected' : (safeReport.summary?.verdict || 'no_vulnerability_detected'),
+    // [2026-09-29] History 页由 `GET /api/scans` 供数，UI 要显示风险等级色标
+    highestRisk: highestRisk(vulns),
+  };
+}
+
+/**
+ * [D355] meta.json 的字段（同时是 index.jsonl 的一行）。
+ * @param {object} safeReport
+ * @param {string} scanId
+ * @param {string[]} files 除 meta.json 之外的文件清单
+ * @returns {object}
+ */
+function buildLedgerMeta(safeReport, scanId, files) {
+  return {
+    scanId,
+    target: safeReport.target?.url || safeReport.target?.baseUrl || '-',
+    method: safeReport.target?.method || 'GET',
+    startedAt: safeReport.startedAt || safeReport.meta?.startedAt || null,
+    finishedAt: safeReport.finishedAt || new Date().toISOString(),
+    ...buildLedgerStats(safeReport),
+    dbms: safeReport.dbms || null,
+    // 与旧实现同口径：meta.json 自身也计入 files，且排最后
+    files: [...files, 'meta.json'],
+    recordedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * [D355] 阶段二：把已脱敏的报告摊成「一串待写文件」（**纯 CPU，不落盘**）。
+ * @param {object} safeReport 已脱敏报告
+ * @param {string} scanId 已收敛的目录名
+ * @param {{html?:string, markdown?:string, json?:string}} docs 预渲染文档
+ * @returns {{entries: Array<{name: string, content: string}>, files: string[], meta: object}}
+ */
+function buildArtifactEntries(safeReport, scanId, docs) {
+  /** @type {Array<{name: string, content: string}>} */
+  const entries = [];
+  if (docs.html) entries.push({ name: 'report.html', content: redactPocText(docs.html) });
+  if (docs.markdown) entries.push({ name: 'report.md', content: redactPocText(docs.markdown) });
+  entries.push({ name: 'report.json', content: buildReportJson(docs.json, safeReport) });
+  entries.push(...buildPocEntries(safeReport));
+
+  const files = entries.map((e) => e.name);
+  const meta = buildLedgerMeta(safeReport, scanId, files);
+  entries.push({ name: 'meta.json', content: JSON.stringify(meta, null, 2) });
+  return { entries, files: meta.files, meta };
+}
+
+/**
+ * 同步写盘（CLI 路径）：与 D355 之前逐字等价 —— 目录建好、按序写、result 不变。
+ * @param {string} scanId 已收敛的单层目录名
+ * @param {Array<{name: string, content: string}>} entries
+ * @returns {string} 台账目录
+ */
+function writeArtifactsSync(scanId, entries) {
+  const dir = join(ledgerDir(), scanId);
+  mkdirSync(join(dir, 'poc'), { recursive: true });
+  for (const e of entries) {
+    const p = join(dir, e.name);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, e.content, 'utf-8');
+  }
+  return dir;
+}
+
+/**
+ * 异步写盘（服务端路径）：每个文件一次 `await`，等待期间事件循环可以继续跑。
+ * 注意这里**不合并**成大文件写 —— 分文件 await 才能把长条切成多段短阻塞。
+ * @param {string} scanId 已收敛的单层目录名
+ * @param {Array<{name: string, content: string}>} entries
+ * @returns {Promise<string>} 台账目录
+ */
+async function writeArtifactsAsync(scanId, entries) {
+  const dir = join(ledgerDir(), scanId);
+  await fsp.mkdir(join(dir, 'poc'), { recursive: true });
+  for (const e of entries) {
+    const p = join(dir, e.name);
+    await fsp.mkdir(dirname(p), { recursive: true });
+    await fsp.writeFile(p, e.content, 'utf-8');
+  }
+  return dir;
+}
+
+/** 追加全局索引一行（同步：单行 append 已是原子小写，改成异步反而会丢顺序）。 */
+function appendIndexRow(meta) {
+  appendFileSync(join(ledgerDir(), 'index.jsonl'), JSON.stringify(meta) + '\n', 'utf-8');
+}
+
+/**
+ * 保留策略收尾：失败只 warn 不传播（清理历史不能把"记录本次"带崩）。
+ * @param {string} scanId 仅用于日志定位
+ * @returns {object|null} prune 结果；异常时为 null
+ */
+function pruneAfterRecord(scanId) {
+  try {
+    return pruneLedger({ dir: ledgerDir() });
+  } catch (e) {
+    consoleWarn(`台账保留策略执行失败（不影响本次落盘，${scanId}）：${e?.message ?? e}`);
+    return null;
+  }
+}
+
+/**
+ * 台账登记（同步）：把一次扫描的完整快照写入 ledger。
  * @param {object} report 已导出形态的报告。**必须传 ReportGenerator.attachPoc() 的返回值**：
  *   poc 是惰性挂载且不可变的（_attachPoc 返回新对象），直接传原始 report 会让下面
  *   `if (!v.poc) continue` 全部命中 → poc/ 恒为空（2026-09-18 实测 163 次真实台账 0 个 poc 文件）。
@@ -116,86 +285,42 @@ function buildReportJson(docsJson, safeReport) {
  */
 export function recordScan(report, docs = {}, opts = {}) {
   void opts; // 预留参数：脱敏在 ReportGenerator 完成，此处不参与，显式声明以免误读
-  if (!report || typeof report !== 'object') throw new AppError(ErrorCode.INVALID_PARAM, 'recordScan: report required');
-  // [P0-SEC 2026-11-02] 台账是**长期留存**的第二份报告：内存里/导出时脱敏过，不代表落盘这份也脱敏。
-  // 统一在入口强制走 redactPersistedReport（auth/proxy/cookies/Authorization/token + PoC 凭据头）。
-  const safeReport = redactPersistedReport(report);
-  // [FIX 2026-09-18] scanId 会拼进落盘路径，必须收敛为单层目录名（原先 `../x` 可在
-  // ledger 根目录之外创建目录，实测复现）。scanId 缺省时的自动生成值不受影响。
-  const scanId = safeScanId(safeReport.scanId || safeReport.id || `scan-${Date.now()}`);
-  const dir = join(ledgerDir(), scanId);
-  const pocDir = join(dir, 'poc');
-  mkdirSync(pocDir, { recursive: true });
+  const { safeReport, scanId } = prepareSnapshot(report);
+  const plan = buildArtifactEntries(safeReport, scanId, docs);
+  const dir = writeArtifactsSync(scanId, plan.entries);
+  appendIndexRow(plan.meta);
+  // [D355] 保留策略默认关闭（两个环境变量都未设 ⇒ pruneLedger 直接返回、一个目录都不删）
+  return { dir, scanId, files: plan.files, pruned: pruneAfterRecord(scanId) };
+}
 
-  const files = [];
-  const write = (name, content) => {
-    const p = join(dir, name);
-    mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, content, 'utf-8');
-    files.push(name);
-  };
-  writeDocs(write, docs);
-  write('report.json', buildReportJson(docs.json, safeReport));
+/** [D355] 让出一拍宏任务（把两段 CPU 切成两条短阻塞）。 */
+function yieldToLoop() {
+  return new Promise((resolve) => setImmediate(resolve));
+}
 
-  // PoC 逐条落盘（与 ReportGenerator._pocEntries 同编号规则：poc-N-M-point.txt）
-  let n = 0;
-  for (const v of safeReport.vulns || []) {
-    if (!v || !v.poc) continue;
-    n += 1;
-    const point = String(v.pointId ?? '-');
-    const list = Array.isArray(v.payloads) && v.payloads.length ? v.payloads : [v.poc.payload];
-    let m = 0;
-    const seen = new Set();
-    for (const pl of list) {
-      const p = String(pl ?? '');
-      if (!p || seen.has(p)) continue;
-      seen.add(p);
-      m += 1;
-      const file = join(pocDir, `poc-${n}-${m}-${point}.txt`);
-      writeFileSync(file, redactPocText(String(v.poc.raw || v.poc.curl || '')), 'utf-8');
-      files.push(`poc/poc-${n}-${m}-${point}.txt`);
-    }
-  }
-
-  const startedAt = safeReport.startedAt || safeReport.meta?.startedAt || null;
-  const finishedAt = safeReport.finishedAt || new Date().toISOString();
-  const meta = {
-    scanId,
-    target: safeReport.target?.url || safeReport.target?.baseUrl || '-',
-    method: safeReport.target?.method || 'GET',
-    startedAt,
-    finishedAt,
-    points: (safeReport.points || []).length,
-    vulns: (safeReport.vulns || []).length,
-    payloadHits: (safeReport.vulns || []).reduce((acc, v) => acc + (Array.isArray(v.payloads) ? v.payloads.length : 0), 0),
-    // [goal-FIX 2026-09-16] verdict 口径修正：vulns>0 时 summary.verdict 仍是阴性口径
-    // （scanRunner 仅在无命中时区分 inconclusive/no_vulnerability_detected），台账若原样透传
-    // 会出现「vulns=3 verdict=no_vulnerability_detected」的交付级自相矛盾。
-    verdict: (safeReport.vulns || []).length > 0 ? 'vulnerability_detected' : (safeReport.summary?.verdict || 'no_vulnerability_detected'),
-    dbms: safeReport.dbms || null,
-    // [2026-09-29] History 页改由服务端 `GET /api/scans` 供数，UI 要显示风险等级色标；
-    // 而台账 meta 此前只存 vulns 条数 ⇒ 前端只能显示"—"，等于接了服务端反而丢了信息。
-    // 这里一次性把「最高风险」固化进 meta。**老台账读出来是 undefined ⇒ UI 显示"—"**，
-    // 不回填、不猜 —— 没有就是没有。
-    highestRisk: highestRisk(safeReport.vulns || []),
-    files,
-    recordedAt: new Date().toISOString(),
-  };
-  write('meta.json', JSON.stringify(meta, null, 2));
-
-  // 全局索引追加（一行一个扫描）
-  appendFileSync(join(ledgerDir(), 'index.jsonl'), JSON.stringify(meta) + '\n', 'utf-8');
-
-  // 保留策略：写完立刻收敛本次增长。默认关闭（两个环境变量都未设 ⇒ pruneLedger 直接返回、
-  // 一个目录都不删），因此既有行为零变化。失败不传播：prune 是附属动作，
-  // 不能让"清理历史"把"记录本次"带崩（本次落盘已成功，prune 只能是尽力而为）。
-  let pruned = null;
-  try {
-    pruned = pruneLedger({ dir: ledgerDir() });
-  } catch (e) {
-    consoleWarn(`台账保留策略执行失败（不影响本次落盘）：${e?.message ?? e}`);
-  }
-  return { dir, scanId, files, pruned };
+/**
+ * [D355] 台账登记（异步）：语义与 `recordScan` 逐字相同，只是把 IO 让给线程池。
+ *
+ * 为什么服务端要走这条：REST 进程里落一次 10MB 台账，同步版是一次 100ms+ 的长条
+ * （实测 20MB：脱敏 37ms + 序列化 43ms + 写盘 28ms），期间 SSE 推送、状态轮询全部停摆。
+ * 异步版把「写盘」移出主线程，并在脱敏与序列化之间显式让出一拍，长条被切成两段短阻塞。
+ *
+ * ⚠ 脱敏与 JSON.stringify 仍是主线程 CPU（各自与报告大小成正比），本函数只能保证
+ *   **不叠加**成一条长阻塞，不能把它们变没 —— 要彻底消除需要把整个快照搬进 Worker（属 D356）。
+ * @param {object} report 同 recordScan
+ * @param {{html?:string, markdown?:string, json?:string}} [docs] 同 recordScan
+ * @param {{redactAuth?:boolean}} [opts] 同 recordScan
+ * @returns {Promise<{dir:string, scanId:string, files:string[], pruned:object|null}>}
+ */
+export async function recordScanAsync(report, docs = {}, opts = {}) {
+  void opts;
+  const { safeReport, scanId } = prepareSnapshot(report);
+  // 脱敏（CPU）到此为止；先把控制权交回事件循环，再做序列化，两段不再累加
+  await yieldToLoop();
+  const plan = buildArtifactEntries(safeReport, scanId, docs);
+  const dir = await writeArtifactsAsync(scanId, plan.entries);
+  appendIndexRow(plan.meta);
+  return { dir, scanId, files: plan.files, pruned: pruneAfterRecord(scanId) };
 }
 
 /** [D231] 尾部块读的初始字节数（约 2700 行台账；不够时按 TAIL_GROW 倍扩） */

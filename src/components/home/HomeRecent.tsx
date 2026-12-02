@@ -6,6 +6,7 @@
 // ============================================================================
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { historyEngine } from '../../store/historyRecords';
 import { Box, Button, Chip, Divider, Stack, Typography } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -116,7 +117,7 @@ export default function HomeRecent({ rows, hasHistory }: HomeRecentProps) {
                     direction="row"
                     spacing={1}
                     sx={{ alignItems: "center", flexShrink: 0 }}>
-                    {h.report?.engine === 'sqlmap' && (
+                    {historyEngine(h) === 'sqlmap' && (
                       <Chip label="sqlmap" size="small" color="secondary" variant="outlined" />
                     )}
                     <Chip

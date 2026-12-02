@@ -23,6 +23,30 @@ function request(app, path) {
   });
 }
 
+test('GET /api/mcp/tools：工具清单与 stdio tools/list 同源，含 10 个 inputSchema', async () => {
+  const app = express();
+  app.use('/api', healthRoutes);
+  const res = await request(app, '/api/mcp/tools');
+  assert.equal(res.status, 200);
+  assert.equal(res.body.code, 0);
+  assert.equal(res.body.data.schemaVersion, '2026-12-02');
+  const tools = res.body.data.tools;
+  assert.equal(tools.length, 10);
+  assert.deepEqual(tools.map((t) => t.name).sort(), [
+    'get_findings', 'get_report', 'get_scan_status', 'list_scans', 'pause_scan',
+    'preflight', 'resume_scan', 'run_scan', 'stop_scan', 'wait_for_scan',
+  ]);
+  for (const tool of tools) {
+    assert.ok(tool.name && tool.description, `工具必须有 name/description：${JSON.stringify(tool)}`);
+    assert.equal(tool.inputSchema.type, 'object', `${tool.name} 的 inputSchema 必须是 object`);
+  }
+  const run = tools.find((t) => t.name === 'run_scan');
+  assert.ok(run.inputSchema.properties.budget, 'run_scan 必须公开 budget schema');
+  assert.ok(run.inputSchema.properties.idempotencyKey, 'run_scan 必须公开 idempotencyKey schema');
+  assert.ok(run.inputSchema.properties.authProfile, 'run_scan 必须公开 authProfile schema');
+  assert.ok(run.inputSchema.properties.request, 'run_scan 必须公开 request 原始请求 schema');
+});
+
 test('GET /health：返回统一响应包且 status=up', async () => {
   const app = express();
   app.use('/api', healthRoutes);
@@ -47,4 +71,38 @@ test('GET /health：ledger 概况（[D344] 只含计数与保留策略，无路�
   assert.ok('max' in led.retention && 'maxDays' in led.retention, 'retention 必须暴露 max/maxDays 两个维度（null=未配策略=不淘汰）');
   const flat = JSON.stringify(led);
   assert.ok(!/[A-Za-z]:[\\/]/.test(flat), '不得回显绝对路径（health 字段口径：只放布尔/计数）');
+});
+
+test('GET /health：jobs 心跳回收水位（[D356-3] 只给开关/阈值/计数，不回显 scanId/路径）', async () => {
+  const app = express();
+  app.use('/api', healthRoutes);
+  const res = await request(app, '/api/health');
+  const j = res.body.data.jobs;
+  assert.ok(j, '必须暴露 jobs 字段（心跳回收有没有在跑要能从监控看到）');
+  assert.equal(typeof j.enabled, 'boolean');
+  for (const k of ['intervalMs', 'maxAgeMs', 'checks', 'lastSwept', 'totalSwept']) {
+    assert.ok(Number.isInteger(j[k]), `${k} 必须是计数：${JSON.stringify(j[k])}`);
+  }
+  assert.ok(j.lastRunAt === null || typeof j.lastRunAt === 'string');
+  const flat = JSON.stringify(j);
+  assert.ok(!/[A-Za-z]:[\\/]/.test(flat), '心跳回收水位不得回显绝对路径');
+  assert.ok(!flat.includes('scanId'), '不得在 health 暴露 scanId（无鉴权端点）');
+});
+
+test('GET /health：ledger.queue 水位（[D355] 写盘失败/丢弃可观测，且不回显路径）', async () => {
+  const app = express();
+  app.use('/api', healthRoutes);
+  const res = await request(app, '/api/health');
+  const q = res.body.data.ledger.queue;
+  assert.ok(q, '必须暴露 ledger.queue（落盘失败只能靠它观测）');
+  for (const k of ['pending', 'inFlight', 'completed', 'failed', 'dropped']) {
+    assert.ok(Number.isInteger(q[k]), `${k} 必须是计数：${JSON.stringify(q[k])}`);
+  }
+  assert.ok(q.lastError === null || typeof q.lastError === 'string', 'lastError 必须是 null 或类别串');
+  assert.ok(
+    q.lastError === null || q.lastError === 'queue-overloaded' || q.lastError === 'write-failed',
+    `lastError 只能是类别（原始错误串含路径，只进日志）：${q.lastError}`
+  );
+  assert.ok(!/[A-Za-z]:[\\/]/.test(JSON.stringify(q)), '队列水位不得回显绝对路径');
+  assert.ok(!('lastScanId' in q), '不得在 health 暴露 scanId（无鉴权端点，等于泄露"有人扫过什么"）');
 });

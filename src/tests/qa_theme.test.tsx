@@ -19,7 +19,7 @@ function mockMatchMedia(matches: boolean) {
     removeListener: () => {},
     dispatchEvent: () => true,
   };
-  const spy = vi.fn(() => mql);
+  const spy = vi.fn((query: string) => ({ ...mql, media: query, matches: query === '(prefers-color-scheme: dark)' && matches }));
   vi.stubGlobal('matchMedia', spy);
   return spy;
 }

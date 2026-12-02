@@ -15,14 +15,18 @@ import { createInterface } from 'node:readline';
 import { ScanManager } from '../engine/ScanManager.js';
 import { createMcpServer } from './protocol.js';
 import { createToolContext, buildToolDispatch } from './tools.js';
+import { createMcpIdempotencyStore } from './mcpIdempotency.js';
 import { ENGINE_VERSION as version } from '../core/version.js';
 
 /**
  * 运行 MCP stdio 循环（阻塞至 stdin 关闭）。
- * @param {{scanManager?: object}} [deps] 测试可注入假 ScanManager
+ * @param {{scanManager?: object, idempotencyStore?: {run: Function}}} [deps] 测试可注入假依赖
  */
 export async function runMcpStdio(deps = {}) {
-  const ctx = createToolContext({ scanManager: deps.scanManager || new ScanManager() });
+  const ctx = createToolContext({
+    scanManager: deps.scanManager || new ScanManager(),
+    idempotencyStore: deps.idempotencyStore || createMcpIdempotencyStore(),
+  });
   const dispatch = buildToolDispatch(ctx);
   const server = createMcpServer({
     serverInfo: { name: 'sqli-scanner', version: version || '0.0.0' },

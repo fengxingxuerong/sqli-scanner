@@ -85,6 +85,8 @@ export function _disposeScan(scanId) {
       if (typeof this.httpClient.releaseGroupBucket === 'function') this.httpClient.releaseGroupBucket(scanId);
       // [sqlmap 对标] --max-requests：清理请求计数（防 Map 无界增长）
       if (typeof this.httpClient.removeRequestCount === 'function') this.httpClient.removeRequestCount(scanId);
+      // [D354] 请求级信号量：唤醒并拒绝该扫描仍在排队的请求 + 回收分桶（同一回收面，防按批次泄漏）
+      if (typeof this.httpClient.forgetRequestGate === 'function') this.httpClient.forgetRequestGate(scanId);
       // [P1-FIX 2026-09-05] Cookie Jar 随扫描退役清理（防跨扫描会话泄漏 + Map 无界增长）
       if (typeof this.httpClient.clearJar === 'function') this.httpClient.clearJar(scanId);
       this._scanClients.delete(scanId);

@@ -81,13 +81,13 @@ describe('差异登记：getReport 的三级判定不得被误合并', () => {
   // 结果「历史 sqlmap 记录回溯」又发回 /scan 路由（后端会话已回收 ⇒ 404）。
   // 判据直接从源码取，证明那三级分支还在。
   it('getReport 必须保留 history 回溯分支（用 rec.report.engine 而非 st.engine）', () => {
-    const body = SRC.slice(SRC.indexOf('const getReport = useCallback'));
+    const body = SRC.slice(SRC.indexOf('function reportEngine'), SRC.indexOf('async function cachedReport'));
     expect(body).toContain('st.history.find((h) => h.scanId === scanId)');
     expect(body).toContain('rec?.report?.engine');
   });
 
   it('getReport 仍必须优先用当前会话快照（第①优先级）', () => {
-    const body = SRC.slice(SRC.indexOf('const getReport = useCallback'));
+    const body = SRC.slice(SRC.indexOf('function reportEngine'), SRC.indexOf('async function cachedReport'));
     expect(body).toContain('st.scanId === scanId && st.scanEngine');
   });
 });

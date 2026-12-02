@@ -226,6 +226,9 @@
     "sourceLive": "进行中",
     "sourceLocal": "仅本机",
     "serverUnavailable": "服务端清单读取失败，当前显示的只是本机历史：{{message}}",
+    "storageFailed": "本机历史保存失败：{{message}}。当前记录仍保留在内存中。",
+    "retryStorage": "重试保存",
+    "pagination": "历史记录分页",
     "unknownTarget": "(未知)",
     "resumeDialog": {
       "title": "续跑前确认授权范围",
@@ -600,7 +603,7 @@
     "detectionIntensity": "检测强度",
     "levelLabel": "检测等级 level（1-5，越高越全越慢）：{{level}}",
     "riskLabel": "风险等级 risk（1-3，越高越激进）：{{risk}}",
-    "threadsLabel": "线程数 threads（1-10）：{{threads}}",
+    "threadsLabel": "检测线程数（点级并发 1-10）：{{threads}}",
     "targetDb": "目标数据库",
     "dbmsLabel": "DBMS（留空=自动识别）",
     "dbmsAuto": "自动识别",
@@ -834,6 +837,10 @@
     "low": "低危"
   },
   "topbar": {
+    "navigation": "主导航",
+    "openMenu": "打开菜单",
+    "closeMenu": "关闭菜单",
+    "menuTitle": "导航与设置",
     "scanning": "扫描中",
     "help": "帮助中心",
     "helpTip": "快速上手 / 术语表 / 结果判读",

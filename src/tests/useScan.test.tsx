@@ -6,7 +6,7 @@
 //   ⑤ exportReport 失败抛错 + 成功走 tauriBridge.saveFile
 //   ⑥ wrapSqlmapReport 纯函数（风险推导 / 字段容错）
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { useScan, wrapSqlmapReport } from '../hooks/useScan';
 import { useScanStore } from '../store/scanStore';
 import { apiClient, ApiError } from '../shared/apiClient';
@@ -183,6 +183,7 @@ describe('useScan · getReport', () => {
 
     const { result } = renderHook(() => useScan());
     const promiseA = result.current.getReport('a');
+    await waitFor(() => expect(mockedGet).toHaveBeenCalledWith('/scan/a/report'));
     const rB = await result.current.getReport('b');
     expect(rB!.scanId).toBe('b');
     resolveA({ scanId: 'a', engine: 'builtin' });

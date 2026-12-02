@@ -112,7 +112,7 @@ describe('P0-U1 useEvents sqlmap 结果闭环', () => {
     // 历史落库（历史页可回溯），目标 URL 取自 scan_started 载荷
     const h = useScanStore.getState().history;
     expect(h.find((r) => r.scanId === 'sq1')?.report?.sqlmap?.vulns[0].param).toBe('id');
-    expect(h[0].report.target.baseUrl).toBe('http://target/app?id=1');
+    expect(h[0].report?.target.baseUrl).toBe('http://target/app?id=1');
   });
 });
 

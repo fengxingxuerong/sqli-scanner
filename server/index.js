@@ -27,6 +27,8 @@ import { reportAiRoutes } from './src/api/reportAiRoutes.js';
 import { logger } from './src/core/logger.js';
 import { startEventLoopWatch, stopEventLoopWatch } from './src/core/eventLoopWatch.js';
 import { setAuthEnabled } from './src/core/apiAuthState.js';
+import { sweepOrphanJobs } from './src/services/jobStore.js';
+import { startJobReaper, stopJobReaper } from './src/services/jobReaper.js';
 import { oobReceiver } from './src/core/oobReceiver.js';
 import { httpClient } from './src/core/httpClient.js';
 
@@ -68,6 +70,10 @@ const PUBLIC_READONLY = new Set([
   '/api/exploit/capabilities',
   '/sqlmap/status',
   '/api/sqlmap/status',
+  '/mcp/tools',
+  '/api/mcp/tools',
+  '/openapi.json',
+  '/api/openapi.json',
 ]);
 
 // ── API Token 解析（[P0-SEC 2026-09-17] 默认鉴权）─────────────────────────────
@@ -126,6 +132,8 @@ const { token: API_TOKEN, source: TOKEN_SOURCE } = resolveApiToken({ host: HOST 
  */
 export function createApp() {
   const app = express();
+  // [D357] OpenAPI 路由需要知道哪些端点公开只读；传引用，后续路由表变化无需再同步一份。
+  app.locals.publicPaths = PUBLIC_READONLY;
 
   app.use(
     cors({
@@ -230,7 +238,7 @@ export function createApp() {
   }
   // 路由段白名单：这些前缀下挂的都是 API（注意路由同时挂在 /api 与 / 两个基址，
   // 所以 `/scan/:id/report` 也是 API——不能只按 /api 前缀判断）。
-  const API_SEGMENTS = new Set(['api', 'sqlmap', 'scan', 'exploit']);
+  const API_SEGMENTS = new Set(['api', 'sqlmap', 'scan', 'exploit', 'mcp']);
   const isApiPath = (p) => API_SEGMENTS.has(String(p || '').split('/')[1]);
   // [SPA-DEEPLINK-FIX 2026-09-19 真浏览器实测] 上面那个白名单把前端自己的两个路由
   // `/scan`、`/exploit` 一起当成 API 拦了：带 token 部署时，浏览器直接访问/刷新/收藏这两页
@@ -362,6 +370,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export function start() {
   const app = createApp();
   const PORT = process.env.PORT ? Number(process.env.PORT) : defaults.port;
+  // [D356] 崩溃收尾：上一个进程（owner 不同）没来得及写 finish 的 running 任务，
+  // 在这里统一标成 interrupted —— 否则 API 重启后它们会永久停在 running。
+  try {
+    const swept = sweepOrphanJobs();
+    if (swept.length) logger.warn(`启动收尾：${swept.length} 个上次未终结的任务标为 interrupted（${swept.slice(0, 5).join(', ')}…）`);
+  } catch (e) {
+    logger.warn(`启动收尾失败（不影响启动）：${e?.message || e}`);
+  }
+  // [D356-3] 进程活着但扫描卡死（心跳停）时，定时把任务收尾为 interrupted 并释放额度。
+  // 阈值 SQLI_JOB_STALE_MS（默认 5 分钟），轮询间隔 SQLI_JOB_REAP_INTERVAL_MS（默认 15s）。
+  try {
+    const intervalMs = Number(process.env.SQLI_JOB_REAP_INTERVAL_MS);
+    startJobReaper({
+      manager: defaultScanManager,
+      intervalMs: Number.isFinite(intervalMs) && intervalMs > 0 ? intervalMs : undefined,
+    });
+  } catch (e) {
+    logger.warn(`启动心跳回收失败（不影响启动）：${e?.message || e}`);
+  }
   // [D236] 事件循环滞后观测：卡死矩阵的「暗区」收口——大 body 同步长条拖慢 REST/SSE 时
   // 有日志（>阈值节流告警）也有指标（/api/health 的 eventLoop 字段）。CLI 一次性进程不接。
   startEventLoopWatch();
@@ -385,6 +412,7 @@ export function start() {
       process.exit(1);
     }, 10000);
     server.close();
+    stopJobReaper();
     await Promise.race([drainRunningScans(5000), sleep(5000)]);
     await oobReceiver.stop();
     httpClient.close();

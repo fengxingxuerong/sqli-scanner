@@ -69,6 +69,10 @@ export function buildKnownArgKeys(parseArgsFn) {
     'chunked', 'skipUrlencode', 'skipXmlencode', 'skipWaf', 'retryOn', 'crawlExclude',
     // [D202] 强制面四键（os / encoding / charset / fingerprint）；均经 buildConfig 严格校验。
     'os', 'encoding', 'charset', 'fingerprint',
+    // —— [D354] 请求级并发上限（点级 concurrency 之外的第二个旋钮）——
+    // 没有 CLI 旗标，但要能从档案预载：漏登记的后果与 oob/noSql 同型（--config 写它被
+    // 未知键硬拒 ⇒ CLI 用户完全开不了，只能吃自动推导值）。
+    'requestConcurrency',
     // —— [D46] 运维侦察枚举（-b/--statements/--procs）+ -U/--exclude 过滤 ——
     'banner', 'statements', 'procs', 'user', 'exclude',
     // —— [2026-10-12 §A2] 默认关通道组：旗标只开总开关，整组子键经档案透传 ——

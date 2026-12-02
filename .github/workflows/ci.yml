@@ -423,6 +423,22 @@ jobs:
         timeout-minutes: 10
       - run: npx vite build
         name: Frontend build
+      - run: npx playwright install --with-deps chromium
+        name: Install layout browser
+      - run: node scripts/ui-layout-check.mjs --selftest
+        name: Layout assertion selftest
+      - run: npm run test:layout
+        name: Responsive layout and navigation (390 / 768 / 1440, dark / light)
+      - run: npm run test:history
+        name: Browser history migration, large reports and retry
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: frontend-layout-review
+          path: |
+            output/ui-layout/
+            output/history-storage/
+          if-no-files-found: warn
 
   test-server:
     runs-on: ubuntu-latest

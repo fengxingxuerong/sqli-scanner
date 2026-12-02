@@ -123,8 +123,8 @@
       "limitComplexity": 15
     },
     "server/bin/cli.js::main": {
-      "lines": 269,
-      "complexity": 101,
+      "lines": 241,
+      "complexity": 86,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -135,8 +135,8 @@
       "limitComplexity": 15
     },
     "server/bin/cli.js::runSingleScanInner": {
-      "lines": 74,
-      "complexity": 31,
+      "lines": 67,
+      "complexity": 25,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -167,12 +167,6 @@
     "server/bin/cli/batchPool.js::runBatch": {
       "lines": 34,
       "complexity": 16,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/bin/cli/batchPool.js::summarizeBatch": {
-      "lines": 17,
-      "complexity": 18,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -225,8 +219,8 @@
       "limitComplexity": 15
     },
     "server/src/api/scanConfigTuning.js::applyTuningKnobs": {
-      "lines": 49,
-      "complexity": 27,
+      "lines": 46,
+      "complexity": 25,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -254,19 +248,7 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/api/scanRoutes.js::<arrow@503>": {
-      "lines": 68,
-      "complexity": 34,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/src/api/scanRoutes.js::<arrow@646>": {
-      "lines": 65,
-      "complexity": 30,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/src/api/scanRoutes.js::<arrow@844>": {
+    "server/src/api/scanRoutes.js::<arrow@1039>": {
       "lines": 27,
       "complexity": 26,
       "limitLines": 100,
@@ -279,8 +261,8 @@
       "limitComplexity": 15
     },
     "server/src/api/scanRoutes.js::createRoutes": {
-      "lines": 295,
-      "complexity": 133,
+      "lines": 229,
+      "complexity": 86,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -393,8 +375,8 @@
       "limitComplexity": 15
     },
     "server/src/core/httpClient.js::HttpClient.request": {
-      "lines": 42,
-      "complexity": 18,
+      "lines": 29,
+      "complexity": 16,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -632,12 +614,6 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/ScanManager.js::ScanManager.start": {
-      "lines": 63,
-      "complexity": 17,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
     "server/src/engine/TargetParser.js::TargetParser.discover": {
       "lines": 144,
       "complexity": 79,
@@ -706,19 +682,19 @@
     },
     "server/src/engine/detectors/BooleanBlindDetector.js::BooleanBlindDetector._getBooleanPairs": {
       "lines": 57,
-      "complexity": 23,
+      "complexity": 22,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/detectors/BooleanBlindDetector.js::BooleanBlindDetector._legacyDetect": {
-      "lines": 75,
-      "complexity": 41,
+      "lines": 72,
+      "complexity": 39,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/detectors/BooleanBlindDetector.js::BooleanBlindDetector._probeBooleanPairs": {
-      "lines": 101,
-      "complexity": 26,
+      "lines": 100,
+      "complexity": 24,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -831,7 +807,7 @@
       "limitComplexity": 15
     },
     "server/src/engine/extractScope.js::extractAll": {
-      "lines": 62,
+      "lines": 61,
       "complexity": 28,
       "limitLines": 100,
       "limitComplexity": 15
@@ -896,7 +872,7 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/detect.js::<arrow@313>": {
+    "server/src/engine/scan/detect.js::<arrow@410>": {
       "lines": 162,
       "complexity": 76,
       "limitLines": 100,
@@ -1022,21 +998,9 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/mcp/tools.js::<arrow@134>": {
-      "lines": 50,
-      "complexity": 29,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/src/mcp/tools.js::<arrow@301>": {
-      "lines": 51,
-      "complexity": 25,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
     "server/src/mcp/tools.js::buildTools": {
-      "lines": 247,
-      "complexity": 70,
+      "lines": 152,
+      "complexity": 9,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1107,19 +1071,13 @@
       "limitComplexity": 15
     },
     "server/src/services/scanLedger.js::pruneLedger": {
-      "lines": 86,
-      "complexity": 30,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/src/services/scanLedger.js::recordScan": {
-      "lines": 62,
-      "complexity": 39,
+      "lines": 73,
+      "complexity": 25,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "src/App.tsx::AppThemeProvider": {
-      "lines": 166,
+      "lines": 162,
       "complexity": 26,
       "limitLines": 100,
       "limitComplexity": 15
@@ -1155,7 +1113,7 @@
       "limitComplexity": 15
     },
     "src/components/ReportSummarySection.tsx::ReportSummarySection": {
-      "lines": 191,
+      "lines": 187,
       "complexity": 31,
       "limitLines": 100,
       "limitComplexity": 15
@@ -1167,7 +1125,7 @@
       "limitComplexity": 15
     },
     "src/components/SqlmapOptions.tsx::SqlmapOptions": {
-      "lines": 174,
+      "lines": 173,
       "complexity": 37,
       "limitLines": 100,
       "limitComplexity": 15
@@ -1175,12 +1133,6 @@
     "src/components/TargetForm.tsx::TargetForm": {
       "lines": 158,
       "complexity": 16,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "src/components/TopBar.tsx::TopBar": {
-      "lines": 117,
-      "complexity": 4,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1208,12 +1160,6 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "src/components/scanConfig/DataExtractionSection.tsx::DataExtractionSection": {
-      "lines": 121,
-      "complexity": 11,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
     "src/components/scanConfig/NetworkAuthSection.tsx::NetworkAuthSection": {
       "lines": 170,
       "complexity": 43,
@@ -1227,13 +1173,13 @@
       "limitComplexity": 15
     },
     "src/components/scanConfig/RequestControlSection.tsx::RequestControlSection": {
-      "lines": 195,
+      "lines": 145,
       "complexity": 16,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "src/components/scanConfig/SecondOrderSection.tsx::SecondOrderSection": {
-      "lines": 95,
+      "lines": 93,
       "complexity": 19,
       "limitLines": 100,
       "limitComplexity": 15
@@ -1250,27 +1196,21 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "src/hooks/useScan.ts::<arrow@119>": {
+    "src/hooks/useScan.ts::<arrow@134>": {
       "lines": 60,
       "complexity": 24,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "src/hooks/useScan.ts::useScan": {
-      "lines": 161,
-      "complexity": 48,
+      "lines": 157,
+      "complexity": 42,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "src/pages/ExploitPage.tsx::ExploitPage": {
       "lines": 189,
       "complexity": 38,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "src/pages/HistoryPage.tsx::HistoryPage": {
-      "lines": 87,
-      "complexity": 18,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1310,7 +1250,7 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "src/tests/sqlmapOptions.test.tsx::<arrow@182>": {
+    "src/tests/sqlmapOptions.test.tsx::<arrow@184>": {
       "lines": 102,
       "complexity": 3,
       "limitLines": 100,

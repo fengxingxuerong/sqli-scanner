@@ -27,18 +27,20 @@ description: 在已获授权的目标上做 SQL 注入检测与交付型报告�
    先跑它，既能省请求，也能提前暴露「这个目标压根没参数」这类结论不成立的场景。
 2. **`run_scan`** —— 异步启动，返回 `scanId`。高危 payload 池（`risk: 3`）**必须由用户本人同意**，
    你在工具调用里传 `confirmDestructive: true` 前要先问一句；不得替用户代开。
-3. **`get_scan_status`** —— 轮询进度；长扫描不要阻塞式等待。
+3. **`wait_for_scan`** —— 等扫描到终态或超时；需要看快照时再用 `get_scan_status`。长扫描不要
+   在客户端里自己写忙轮询。
 4. **`get_findings`** —— 取结论：CWE/CVSS、受影响参数、PoC curl，以及 `verdictNote` 与 `nextSteps`。
 5. **`get_report`** —— 需要交付物时取 `json | markdown | html | csv | sarif | db-json`。
 6. 需要收尾/让路：**`stop_scan`** / **`pause_scan`** / **`resume_scan`**；要列历史：**`list_scans`**。
 
-## 9 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
+## 10 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
 
 | 工具 | 用途 |
 |---|---|
 | `preflight` | 零 payload 侦察：可达性 + 注入点 + 覆盖缺口 |
-| `run_scan` | 启动扫描（异步，返回 scanId） |
-| `get_scan_status` | 进度与阶段 |
+| `run_scan` | 启动扫描（异步，返回 scanId；支持 `budget`、`idempotencyKey`（同机跨进程/重启）、`authProfile`，或用 `request` 导入 Burp/curl 原始请求） |
+| `get_scan_status` | 进度与阶段快照 |
+| `wait_for_scan` | 等待终态或超时，替代客户端忙轮询 |
 | `get_findings` | 结论 + PoC + `nextSteps` |
 | `get_report` | 导出 json/markdown/html/csv/sarif/db-json |
 | `list_scans` | 历史扫描 |

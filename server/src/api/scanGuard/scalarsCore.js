@@ -51,10 +51,19 @@ function applyRateGovernance(config, cfg) {
 function applySchedulingScalars(config, cfg) {
   const concurrency = pickInt(cfg, 'concurrency', defaults.concurrency, 1, 10);
   if (concurrency !== undefined) config.concurrency = concurrency;
+  // [D354] 请求级并发上限（0 = 自动：concurrency × 4 且 ≥ 8）。上限 64 与连接池容量同量级，
+  // 再高已无意义（Agent 侧本来就会排队）；真正的全局额度在 requestGate 的全局上限。
+  const requestConcurrency = pickInt(cfg, 'requestConcurrency', defaults.requestConcurrency, 0, 64);
+  if (requestConcurrency !== undefined) config.requestConcurrency = requestConcurrency;
   const retry = pickInt(cfg, 'retry', defaults.retry, 0, 5);
   if (retry !== undefined) config.retry = retry;
   const timeoutMs = pickInt(cfg, 'timeoutMs', defaults.timeoutMs, 1000, 60000);
   if (timeoutMs !== undefined) config.timeoutMs = timeoutMs;
+  // [D352] 扫描总超时（整场上限，0=不限）：**不给默认值** —— "不传"就是"不限"。
+  // 若拿 defaults.timeoutMs 顶替，等于把单请求超时又当整场上限用，正是 AGT-02 的老缺陷。
+  // 上限 24h 是防"写个天文数字等于永不触发"的静默失效：要关就显式传 0。
+  const totalTimeoutMs = pickInt(cfg, 'totalTimeoutMs', undefined, 0, 86400000);
+  if (totalTimeoutMs !== undefined) config.totalTimeoutMs = totalTimeoutMs;
   const timeThresholdMs = pickInt(cfg, 'timeThresholdMs', defaults.timeThresholdMs, 100, 60000);
   if (timeThresholdMs !== undefined) config.timeThresholdMs = timeThresholdMs;
   // [D53] 时间提取基线漂移重采样间隔（0=关闭跟踪）。上限 1000 是防「写成 999999 等于永不补采」

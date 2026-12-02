@@ -63,7 +63,7 @@ export function mergeHistory(
       // 服务端先发言；服务端没存（老台账）就退回本地快照的值 —— 两条事实源挑有信息的那条，
       // **都不许兜底成 'Low'**：编出来的风险等级会污染 list/readme 之外的第二个地方。
       riskLevel: isRisk(s.riskLevel) ? s.riskLevel : (isRisk(local?.riskLevel) ? local!.riskLevel : null),
-      vulns: typeof s.vulns === 'number' ? s.vulns : (local?.report?.vulns?.length ?? 0),
+      vulns: typeof s.vulns === 'number' ? s.vulns : (local?.vulnCount ?? local?.report?.vulns?.length ?? 0),
       local,
       source: s.source === 'live' ? 'live' : 'ledger',
     });
@@ -76,7 +76,7 @@ export function mergeHistory(
       target: h.target || h.report?.target?.baseUrl || '',
       finishedAt: h.finishedAt ?? null,
       riskLevel: isRisk(h.riskLevel) ? h.riskLevel : null,
-      vulns: h.report?.vulns?.length ?? 0,
+      vulns: h.vulnCount ?? h.report?.vulns?.length ?? 0,
       local: h,
       source: 'local',
     });

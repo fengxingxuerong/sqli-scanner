@@ -26,6 +26,18 @@ import { ensureScanTransform } from '../core/requestTransform.js';
 import { ensureResponseTransform } from '../core/responseTransform.js';
 
 /**
+ * [D356-4] 外部 scanId 形状/重复校验（抽出来只为让 start 的行数回到基线）。
+ * @param {string} scanId
+ * @param {Map<string, any>} scans
+ * @returns {void}
+ */
+function assertScanIdAvailable(scanId, scans) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(scanId) || scans.has(scanId)) {
+    throw new AppError(ErrorCode.SCAN_ID_INVALID, `scanId 非法或已存在：${scanId}`);
+  }
+}
+
+/**
  * [D253] 执行失败写进报告摘要（纯函数）。抽到模块级：ScanManager.start 的复杂度/行数
  * 基线只许持平或下降，不能在 catch 里塞对象展开与 ?? 分支。
  * @param {object} report 扫描报告
@@ -45,14 +57,70 @@ function summaryWithExecutionError(report, err) {
  * @param {object} err 引擎异常
  */
 function markScanFailed(s, err) {
+  // [D352] 总超时已定性：保留 SCAN_TIMEOUT 归因、finishedAt 保持 null。
+  // 超时 abort 会让在途请求抛 AbortError 并走到这里；若在此覆盖成 AbortError + 回写
+  // finishedAt，调用方就再也分不清"总超时没跑完"与"目标主动断连后跑完了"。
+  if (s && s._totalTimeoutFired) return;
   s.status = 'error';
   s.report.finishedAt = new Date().toISOString();
   s.report.summary = summaryWithExecutionError(s.report, err);
 }
 
+/**
+ * [D352] 武装扫描总超时（副作用集中在此，守 start 的复杂度基线）。
+ *
+ * 背景（AGT-02）：MCP 的 timeoutMs 曾被直接写进 config.timeoutMs —— 那是**单请求**超时，
+ * 于是"整场扫描最多跑 N 毫秒"其实没有任何一层执行过，长跑扫描没有硬上限。
+ * 现在总超时独立成 config.totalTimeoutMs（0/缺省=不限），由这里到点 abort 扫描级在途请求，
+ * 并把归因写进 summary.executionError（code=SCAN_TIMEOUT, retryable=true）。
+ *
+ * 刻意**不写 finishedAt**：总超时意味着"没跑完"，而 finishedAt 是"已完成"的时间戳；
+ * 回写它会让下游（交付件 / CLI exit 判定）把半程扫描当成完整结论。
+ * @param {object} manager ScanManager 实例
+ * @param {string} scanId 扫描 id
+ * @param {object} s scans 条目
+ * @returns {object|null} 定时器（未配置总超时则为 null）
+ */
+/**
+ * 把一条"本次被抑制/变换/续期"的约束追加进 report.summary.constraints。
+ * requestScript / postprocess / bearerRefresh 三处原本各写一遍同样的 4 行，去重后
+ * ScanManager.start 也回到基线下（存量长函数只许持平或变浅）。
+ * @param {object} report 扫描报告
+ * @param {string} line 约束说明
+ */
+function pushConstraint(report, line) {
+  report.summary = report.summary || {};
+  const list = Array.isArray(report.summary.constraints) ? report.summary.constraints : [];
+  list.push(line);
+  report.summary.constraints = list;
+}
+
+function armTotalTimeout(manager, scanId, s) {
+  const totalMs = Number(s?.target?.config?.totalTimeoutMs);
+  if (!Number.isFinite(totalMs) || totalMs <= 0) return null;
+  const timer = setTimeout(() => {
+    const cur = manager.scans.get(scanId);
+    if (!cur || TERMINAL_STATUSES.includes(cur.status)) return;
+    const message = `扫描总超时（totalTimeoutMs=${totalMs}ms）：已中断在途请求，本次结论不完整`;
+    cur._totalTimeoutFired = true;
+    cur.status = 'error';
+    cur.report.summary = {
+      ...(cur.report.summary || {}),
+      executionError: { code: 'SCAN_TIMEOUT', message, retryable: true },
+    };
+    try { cur.abortController?.abort(); } catch { /* 已 abort 或不存在 */ }
+    eventBus.emit(scanId, 'scan_error', { code: 'SCAN_TIMEOUT', message });
+  }, totalMs);
+  // 不因这个定时器拖住进程退出（CLI 一次性调用跑完即退）
+  timer.unref?.();
+  s.totalTimeoutTimer = timer;
+  return timer;
+}
+
 // [D36 实战 P0-2] Bearer/Token 自动续期（回收同样挂在 lifecycle._disposeScan）
 import { normalizeRefreshConfig, registerScanRefresh } from '../core/bearerKeeper.js';
 import { runScanLoop } from './scanRunner.js';
+import { renderReportExport } from './reportExport.js';
 import { extractAll, extractByScope } from './extractScope.js';
 // [大文件拆分 2026-09-20] 注入点预过滤家族（~390 行、9 个方法）外移至 scan/prefilter.js。
 // 该簇内部耦合极低（6 个方法完全不引用 this），唯一的实例依赖 _mapPool 改为
@@ -166,13 +234,17 @@ export class ScanManager {
   }
 
   /**
-   * 启动扫描（异步执行，立即返回 scanId）
+   * 启动扫描（异步执行，立即返回 scanId）。
+   * [D356-4] 可选外部 scanId：REST 路由先 claim 账本/配额，再把这个 id 交给引擎，
+   * 保证「账本里的任务」与「真正执行的扫描」是同一个 id，不会出现两份身份。
    * @param {object} input 目标输入
+   * @param {{scanId?: string}} [opts]
    * @returns {Promise<string>} scanId
    */
-  async start(input) {
+  async start(input, opts = {}) {
     const target = createTarget(input);
-    const scanId = nanoid(12);
+    const scanId = opts.scanId || nanoid(12);
+    assertScanIdAvailable(scanId, this.scans);
     const report = createReport(scanId, target);
     // [P0-FIX 2026-09-09] 把「本次被抑制的能力」写进报告：抑制本身是对的，**不可见才是问题**。
     // 否则使用者只能靠猜「risk=3 到底投了没有」，而交付文档里一句「已按最高风险等级测试」
@@ -192,15 +264,13 @@ export class ScanManager {
     // **没有**重算签名，直接复制必然失败，这句不写就是不实交付。
     const xform = await ensureScanTransform(scanId, target.config);
     if (xform) {
-      report.summary = report.summary || {};
-      const list = Array.isArray(report.summary.constraints) ? report.summary.constraints : [];
-      list.push(
+      pushConstraint(
+        report,
         `本次扫描/检测阶段的每条出站请求都经过自定义变换脚本 ${xform.file}` +
-        `（sha256=${xform.sha256.slice(0, 16)}…，含保活/CSRF 取页/登录这些非注入请求；` +
-        '注入点发现阶段的爬虫请求不经此层）：报告中的 PoC curl 未重算签名，' +
-        '直接复制会因签名/加密不匹配而失败，复现必须带同一脚本重放',
+          `（sha256=${xform.sha256.slice(0, 16)}…，含保活/CSRF 取页/登录这些非注入请求；` +
+          '注入点发现阶段的爬虫请求不经此层）：报告中的 PoC curl 未重算签名，' +
+          '直接复制会因签名/加密不匹配而失败，复现必须带同一脚本重放',
       );
-      report.summary.constraints = list;
     }
     // [D52] 自定义响应解密（--postprocess，与 requestScript 对偶）。**失败即不启动扫描**
     // （await 抛出）—— 与 requestScript/customPayloads 同口径：「收了路径却没加载成功」
@@ -208,15 +278,13 @@ export class ScanManager {
     // summary.constraints：报告判读基于解密后的响应体，这句不写就是不实交付。
     const pp = await ensureResponseTransform(scanId, target.config);
     if (pp) {
-      report.summary = report.summary || {};
-      const list = Array.isArray(report.summary.constraints) ? report.summary.constraints : [];
-      list.push(
+      pushConstraint(
+        report,
         `本次扫描/检测阶段比较的每条响应体都经过自定义解密脚本 ${pp.file}` +
-        `（sha256=${pp.sha256.slice(0, 16)}…，含保活/CSRF 取页/登录这些非注入请求；` +
-        '注入点发现阶段的爬虫请求不经此层）：检测/提取判据作用于解密后的明文，' +
-        '脚本执行失败时该响应按失败处理（宁漏不误），不会用密文继续比对',
+          `（sha256=${pp.sha256.slice(0, 16)}…，含保活/CSRF 取页/登录这些非注入请求；` +
+          '注入点发现阶段的爬虫请求不经此层）：检测/提取判据作用于解密后的明文，' +
+          '脚本执行失败时该响应按失败处理（宁漏不误），不会用密文继续比对',
       );
-      report.summary.constraints = list;
     }
     // [D36 实战 P0-2] Bearer/Token 自动续期登记（形状非法 ⇒ 扫描不启动）。
     // 注册必须在这里而不是 getScanClient：视图按 scanId 缓存，等到建视图时才校验就晚了 ——
@@ -236,7 +304,10 @@ export class ScanManager {
         report.summary.constraints = list2;
       }
     }
-    this.scans.set(scanId, { target, report, status: 'running', cancelled: false, createdAt: Date.now(), abortController: new AbortController(), redactPasswords: !!input.redactPasswords });
+    const scanState = { target, report, status: 'running', cancelled: false, createdAt: Date.now(), abortController: new AbortController(), redactPasswords: !!input.redactPasswords };
+    this.scans.set(scanId, scanState);
+    // [D352] 整场扫描总超时（config.totalTimeoutMs，0/缺省=不限）：到点中断并留 SCAN_TIMEOUT 归因
+    armTotalTimeout(this, scanId, scanState);
     eventBus.create(scanId);
     // [MERGED: security] 事件脱敏：SSE 不再携带 target 凭据（auth/cookie/header）
     eventBus.emit(scanId, 'scan_started', { scanId, target: publicTarget(target) });
@@ -385,22 +456,9 @@ export class ScanManager {
     const s = this.scans.get(scanId);
     const report = reportArg !== undefined ? reportArg : s && s.report;
     if (!report) return null;
-    // [D-REDACT 2026-10-12] 注入脱敏 opts：扫描启动时 redactPasswords 或导出时 opts.redactPasswords
-    // [P1-PERF 2026-11-02] 不再往 report 上原地写 `_redactOpts`：终态快照是共享只读视图，
-    // 原地写会让下一次读取拿到带导出痕迹的报告；改为生成带 opts 的浅拷贝再交给渲染器。
-    const exportReport =
-      ((s && s.redactPasswords) || opts.redactPasswords) && !report._redactOpts
-        ? { ...report, _redactOpts: { redactPasswords: true, redactAuth: true, redactTarget: true } }
-        : report;
-    // [D243 对标 sqlmap --no-truncate] 取证场景：长 payload / 长响应不截断。同样走浅拷贝注入，
-    // 不往共享只读快照上写（P1-PERF 的教训）。
-    const finalReport = opts.noTruncate ? { ...exportReport, _noTruncate: true } : exportReport;
-    if (format === 'html') return this.reportGen.toHTML(finalReport);
-    if (format === 'csv') return this.reportGen.toCSV(finalReport);
-    if (format === 'markdown' || format === 'md') return this.reportGen.toMarkdown(finalReport);
-    if (format === 'sarif') return this.reportGen.toSARIF(finalReport); // [批次 9 2026-09-15] SARIF 2.1.0
-    if (format === 'db-json') return this.reportGen.toDBJSON(finalReport); // 仅拖库数据（库/表/列/行；[2026-10-12] 单源化到 ReportGenerator.toDBJSON）
-    return this.reportGen.toJSON(finalReport);
+    // [D356-2] 渲染逻辑抽到 reportExport.js：Worker 进程模式（扫描在子进程）也用同一份，
+    // 避免「内存报告能导出的格式、Worker 报告少一个」的漂移。
+    return renderReportExport(report, format, this.reportGen, Boolean(s && s.redactPasswords), opts);
   }
 
   // 扫描流水线

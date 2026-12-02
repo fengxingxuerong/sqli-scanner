@@ -21,7 +21,7 @@ const ACTIVE_SX = {
   boxShadow: '0 0 12px rgba(0,212,255,0.15)',
 };
 
-export default function TopNav() {
+export default function TopNav({ vertical = false, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const location = useLocation();
   // 扫描进行中：呼吸灯常驻顶栏——用户滚到任何页面都知道"还在扫"（D80）
@@ -35,22 +35,26 @@ export default function TopNav() {
   ];
 
   return (
-    <Box className="flex gap-1 items-center">
+    <Box component="nav" aria-label={t('topbar.navigation')}
+      sx={{ display: 'flex', gap: 0.5, alignItems: vertical ? 'stretch' : 'center', flexDirection: vertical ? 'column' : 'row' }}>
       {scanning && (
         <CyberLed state="busy" label={t('topbar.scanning')} />
       )}
       {items.map((it) => {
         const active = it.to === '/' ? location.pathname === '/' : location.pathname.startsWith(it.to);
         return (
-          <Tooltip key={it.to} title={t(`${it.key}Desc`)} placement="bottom" arrow>
+          <Tooltip key={it.to} title={t(`${it.key}Desc`)} describeChild placement="bottom" arrow>
             <Button
               component={RouterLink}
               to={it.to}
+              onClick={onNavigate}
+              aria-current={active ? 'page' : undefined}
               color="inherit"
               variant={active ? 'outlined' : 'text'}
               size="small"
               startIcon={it.icon}
-              sx={active ? ACTIVE_SX : { opacity: 0.82, '&:hover': { opacity: 1 } }}
+              sx={{ ...(active ? ACTIVE_SX : { opacity: 0.82, '&:hover': { opacity: 1 } }),
+                ...(vertical ? { justifyContent: 'flex-start', minHeight: 44, px: 2, color: 'text.primary', opacity: 1, boxShadow: 'none' } : {}) }}
             >
               <Typography component="span" variant="body2" sx={{ fontWeight: active ? 700 : 500 }}>
                 {t(it.key)}

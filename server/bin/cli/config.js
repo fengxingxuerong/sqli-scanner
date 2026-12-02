@@ -848,6 +848,9 @@ export function buildConfig(args) {
   /** @type {Record<string, any>} */
   const config = {
     concurrency: args.concurrencyDet,
+    // [D354] 请求级并发上限：与 concurrencyDet（点级）分开。CLI 走 --config 档案预载
+    // （configFile 动态键登记表已收此键）；不给默认值 = 引擎按 concurrency×4 自动推导。
+    ...(Number.isFinite(args.requestConcurrency) ? { requestConcurrency: args.requestConcurrency } : {}),
     ratePerSec: args.ratePerSec,
     enableExtract: args.dump || enumActive,
     // [D181] 只读安全配置审计（对标 sqlmap --audit）：仅在 -d 直连下有意义，

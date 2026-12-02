@@ -207,7 +207,9 @@ test('D199 chunked 纯判据：默认零变化；开启时字符串体转 Readab
 test('D199 接线守卫（剔注释）：retry-on/chunked/alert/skip-waf 真的被调度层调用', () => {
   const hc = code('server/src/core/httpClient.js');
   assert.match(hc, /const retryOnRe = compileRetryOn\(opts\.retryOn\)/);
-  assert.match(hc, /shouldRetryOnStatus\(retryOnRe, res, attempt, retry\)/);
+  // [D354] 单次尝试抽成 _attempt（request 贴复杂度基线，请求级信号量必须另拆一层），
+  // 判据随之指向新的调用点；强度不变：仍是「判据真的被调用」，不是「字符串出现在注释里」。
+  assert.match(hc, /shouldRetryOnStatus\(ctx\.retryOnRe, res, ctx\.attempt, ctx\.retry\)/);
   const tr = code('server/src/core/http/transport.js');
   assert.match(tr, /const chunked = applyChunkedBody\(opts, opts\.data, headers\)/);
   assert.match(tr, /data: chunked\.data/);

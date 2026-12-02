@@ -26,7 +26,7 @@ export default function HomeStats({ history }: { history: HistoryRecord[] }) {
   const { t } = useTranslation();
 
   const totalScans = history.length;
-  const totalVulns = history.reduce((acc, h) => acc + (h.report?.vulns?.length ?? 0), 0);
+  const totalVulns = history.reduce((acc, h) => acc + (h.vulnCount ?? h.report?.vulns?.length ?? 0), 0);
   const highRiskScans = history.filter((h) => {
     const r = h.report?.riskLevel ?? h.riskLevel;
     return r === 'Critical' || r === 'High';

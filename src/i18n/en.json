@@ -226,6 +226,9 @@
     "sourceLive": "Running",
     "sourceLocal": "Local only",
     "serverUnavailable": "Could not load the server-side list; showing local history only: {{message}}",
+    "storageFailed": "Local history could not be saved: {{message}}. The current records remain in memory.",
+    "retryStorage": "Retry save",
+    "pagination": "History pages",
     "unknownTarget": "(Unknown)",
     "resumeDialog": {
       "title": "Confirm authorization scope before resuming",
@@ -600,7 +603,7 @@
     "detectionIntensity": "Detection Intensity",
     "levelLabel": "Detection level (1-5, higher = thorough but slower): {{level}}",
     "riskLabel": "Risk level (1-3, higher = more aggressive): {{risk}}",
-    "threadsLabel": "Threads (1-10): {{threads}}",
+    "threadsLabel": "Detection threads (point-level, 1-10): {{threads}}",
     "targetDb": "Target DBMS",
     "dbmsLabel": "DBMS (empty = auto-detect)",
     "dbmsAuto": "Auto-detect",
@@ -834,6 +837,10 @@
     "low": "Low"
   },
   "topbar": {
+    "navigation": "Main navigation",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu",
+    "menuTitle": "Navigation and settings",
     "scanning": "Scanning",
     "help": "Help",
     "helpTip": "Quick start / Glossary / Reading results",

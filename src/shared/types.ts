@@ -181,14 +181,19 @@ export interface WafEvasionConfig {
   tamper: TamperConfig; // 可插拔 tamper 链式体系（对标 sqlmap --tamper）
 }
 
-/** 历史记录（持久化到 localStorage） */
+/** History index; full reports are stored separately in IndexedDB. */
 export interface HistoryRecord {
   schemaVersion: number; // 存储结构版本，便于后续升级
   scanId: string;
   target: string; // 目标 URL（冗余存储，便于旧结构兼容展示）
   riskLevel: RiskLevel;
   finishedAt: string | null;
-  report: ReportModel; // 完整报告快照（离线回溯用）
+  report?: ReportModel; // Legacy or unsaved body; released after a successful commit.
+  engine?: EngineType;
+  vulnCount?: number;
+  hasReport?: boolean;
+  resumable?: boolean;
+  historyOrder?: number;
 }
 
 /** 扫描配置 */

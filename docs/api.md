@@ -11,6 +11,7 @@
 - **监听地址**：默认 `127.0.0.1`，仅本机可达；容器 / 局域网需显式 `HOST=0.0.0.0`（务必同时配置 `SCAN_API_TOKEN` 与 `ALLOWED_ORIGINS`）。
 - **端口**：默认 `4567`，`PORT=xxxx` 覆盖。
 - **CORS**：仅放行白名单源（Vite 开发服 + 本机直连 + Tauri 同源），可通过 `ALLOWED_ORIGINS`（逗号分隔）覆盖；无 `Origin` 头（curl / 服务端 / Tauri webview）默认放行。
+- **扫描执行模式**：[D356] 设 `SQLI_SCAN_WORKER=1` 时每个扫描在独立子进程执行（崩溃不影响 API，任务会收 `scan_error` 并落 job `error`）。HTTP 契约不变；差异只在服务端内部（报告按需取快照、终态缓存 30s 后回落台账），以及按 `scanId` 利用时不继承扫描会话。
 
 ---
 
@@ -34,6 +35,8 @@
 | `/tampers`、`/api/tampers` | tamper 插件清单 |
 | `/exploit/capabilities`、`/api/exploit/capabilities` | 利用能力清单 |
 | `/sqlmap/status`、`/api/sqlmap/status` | sqlmap 可用性预检 |
+| `/mcp/tools`、`/api/mcp/tools` | [D357] MCP 工具清单 + `inputSchema`（与 stdio `tools/list` 同源；只读、不含目标/凭据，不启动扫描） |
+| `/openapi.json`、`/api/openapi.json` | [D357] REST API 的 OpenAPI 3.1 清单（从真实 Express 路由表生成；只读、不含目标/凭据/运行时数据） |
 
 ### 2.3 报告 token 护栏（重要）
 
@@ -103,6 +106,33 @@ curl http://127.0.0.1:4567/api/health
 `version` 与 `package.json` 同源（构建期/启动期解析，不再写死字面量）。
 字段口径：只放布尔与计数，不放绝对路径/环境变量原文 —— 这条端点是公开只读的。
 
+[D355] `data.ledger.queue` = 台账落盘队列水位：`{pending, inFlight, completed, failed, dropped, lastDurationMs, maxDurationMs, lastError}`。
+`failed > 0` 或 `dropped > 0` 说明审计在丢（写盘失败 / 队列溢出），必须查盘；`lastError` 只给类别
+（`write-failed` / `queue-overloaded`），原始错误串含路径，只进服务端日志。不暴露 `scanId`。
+`lastDurationMs`/`maxDurationMs` 是**入队到落盘完成**的端到端耗时（含排队等待），不是纯写盘耗时。
+
+[D356] `data.jobs` = 心跳过期回收器水位：`{enabled, intervalMs, maxAgeMs, checks, lastRunAt, lastSwept, totalSwept, lastForeignSwept, totalForeignSwept}`。
+`enabled=true` 表示当前进程启动了回收器（`server/index.js` 的 `start()`）；`checks` 是轮询次数，
+`lastSwept`/`totalSwept` 是收掉的**本进程**过期 `running` 任务数；`lastForeignSwept`/`totalForeignSwept`
+是收掉的**别的 owner** 过期租约数。只给计数与阈值，不暴露 `scanId`、目标或路径。
+回收语义：`heartbeatAt` 超过 `maxAgeMs`（默认 5 分钟，`SQLI_JOB_STALE_MS` 可调）→ 任务 `error`
+（`error=heartbeat-timeout` 或心跳文案）+ 释放并发槽 + `manager.stop()`；`paused` 扫描在 owner
+活着时豁免。别的 owner 的 `leaseUntil` 过期则由 reaper 锁内写成 `interrupted` / `lease-expired`，
+只释放全局额度、不跨进程停止对方引擎。[D356-4]
+
+#### `GET /mcp/tools`
+
+[D357] MCP 工具清单 + `inputSchema`（公开只读）。返回与 stdio `tools/list` 同源的 `data.tools[]`：
+`{ name, description, inputSchema }`，当前 10 个工具；不接收参数、不启动扫描、不含目标或凭据。
+适用于 CI、代码生成器、无法先跑 stdio 握手的宿主。
+
+#### `GET /openapi.json`
+
+[D357] REST API 的 OpenAPI 3.1 清单（公开只读）。`servers` 给出 `/api` 与 `/` 两个前缀，
+`paths` 只保留一份规范路径（例如 `/scan/{id}/status`），不会把 Tauri 别名重复成两份 operationId。
+清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 40 条路径。
+请求/响应字段仍以本文档为准，OpenAPI 只承诺方法、路径、路径参数、鉴权与响应类型，不编造字段级 schema。
+
 #### `GET /scans?limit=50`
 
 服务端历史清单（**需要 token**：清单含目标 URL 与结论）。数据来自两处合并，同名以内存为准：
@@ -125,6 +155,29 @@ curl http://127.0.0.1:4567/api/health
   "message": "ok"
 }
 ```
+
+#### `GET /jobs?limit=50` / `GET /jobs/:id`
+
+[D356] 任务账本（**需要 token**：任务含目标主机）。每次扫描的 `start` / 节流后的 `beat` /
+`finish` 追加在 `<data>/jobs.jsonl`，进程重启后仍可查询 —— 这是「API 重启后任务可查询」的落点。
+
+```json
+{ "code": 0, "data": { "jobs": [
+  { "jobId": "…", "status": "interrupted", "owner": "12345-mf3k-a1b2c3",
+    "target": "http://…/item", "startedAt": "…", "updatedAt": "…",
+    "heartbeatAt": "…", "endedAt": "…", "error": "owner-gone" } ] }, "message": "ok" }
+```
+
+- `status`：`running` / `completed` / `error` / `stopped` / `interrupted`。
+- `interrupted` 由两类收尾产生：启动时发现 `owner` pid 已死/无法证明活着；或跨进程 reaper 发现
+  `leaseUntil` 过期（`error=lease-expired`）。活着的别的 API 进程不会被启动 sweep 误标。
+- `owner` 是每次进程启动生成的 bootId（`<pid>-<time>-<rand>`），所以重启必然不同；pid 部分用于
+  启动 sweep 的存活判断。
+- `target` 只记 origin+path（剥掉 userinfo 与 query），账本里没有凭据。
+- 单个任务不存在 → 404（`2001`）。
+- [D356-4] 账本同时是跨进程额度：同一 `scanId` 只能 `claimJob` 一次；全局 `running` 数量由所有
+  owner 的账本行派生，`paused` 也占额度。`claimJob` 只解决“同一任务不重复执行”，请求级
+  `idempotencyKey` 仍属 D357。
 
 `source` 区分 `live`（引擎内存）与 `ledger`（磁盘台账）。
 
@@ -269,6 +322,7 @@ curl -X POST http://127.0.0.1:4567/api/scan/start \
 | `concurrency` | 1-10（默认 4） | 并发检测线程数 |
 | `retry` | 0-5（默认 3） | 失败重试次数（含指数退避）。[P0-FIX 对标 sqlmap] 2→3；本表此前仍写 2 |
 | `timeoutMs` | 1000-60000（默认 30000） | 单请求超时。[P0-FIX 对标 sqlmap] 10s→30s（慢目标上短超时会把正常响应判成失败，并压缩时间盲注判定窗口）；本表此前仍写 10000 |
+| `totalTimeoutMs` | 0-86400000（缺省/0 为不限） | 整场扫描上限；超时留下 `SCAN_TIMEOUT` 和未完成结论。与单请求 `timeoutMs` 分开，当前 Web 表单尚无独立入口 |
 | `prefix` / `suffix` | string，≤200 字符，默认空 | 注入点原值前 / payload 后拼接（对标 sqlmap `--prefix`/`--suffix`），用于闭合引号/括号 |
 | `sessionFile` | 文件名或临时目录路径 | 显式会话文件（白名单校验，拒绝绝对路径/`..`）；下次传同名文件即续跑 |
 | `sessionDefault` | bool（默认 false） | 自动落盘 `sqli-session-latest.json`，同 URL 扫描自动 resume（SSE 推 `point_skipped`） |
@@ -341,6 +395,25 @@ SSRF 与 scope 是两条独立判据：`SSRF_ALLOW_PRIVATE=1`（打内网靶站�
 #### `GET /scan/:id`
 
 **请求文件导入**：前端 TargetForm 提供「从请求文件导入」按钮，支持粘贴或上传 Burp/curl HTTP 请求文本，自动解析 URL、方法、请求头、请求体及 Cookie，无需手动填写；CLI 对应 `-r request.txt`。
+
+#### `GET /scan/:id/status`
+
+[D354] 轻量运行态，**只读状态、不读报告正文** —— 轮询/Agent 等待走这条，KB 级且不随报告大小增长。
+载荷就是 `ScanManager.status()` 的字段（外加 `source`）：
+
+```json
+{
+  "code": 0,
+  "data": { "scanId": "abc123", "status": "running", "paused": false, "retired": false,
+            "startedAt": "…", "finishedAt": null, "points": 3, "vulns": 1,
+            "dbms": "MySQL", "elapsedMs": 4200, "source": "live" },
+  "message": "ok"
+}
+```
+
+上下文已回收时回落台账行（`status="finished"`、`source="ledger"`、`retired=true`）；未知 id 回
+`SCAN_NOT_FOUND`（**不回 code:0**，否则调用方会把"不存在"读成"已完成"）。完整报告仍走
+`GET /scan/:id` / `GET /scan/:id/report`。
 
 #### `GET /scan/:id`
 
@@ -442,6 +515,12 @@ SSE 实时进度流，事件结构 `{ type, scanId, ts, payload, seq }`（帧内
 `vuln.triage` 与 `summary.triage`（SARIF 误报映射为 external suppression）。错误：
 `1003` 非法状态/字段/备注过长；`2001` 扫描或 finding 不存在。
 
+落盘（[D355]）：`<ledger>/triage.json` 是快照（`{version:2, findings, logBytes}`），
+`<ledger>/triage.json.log.jsonl` 是 append-only 日志 —— 每次 PATCH 只追加一行，读时「快照 + 重放
+`logBytes` 之后的尾巴」。因此多进程（桌面端 + CLI / 双实例）共用一个 data 目录时不会互相覆盖裁决；
+日志攒到 256KB 会把两者压实成新快照，但**不截断日志**（截断需要跨进程锁）。语义仍是
+last-write-wins：同一 finding 被两人同时改，后写的生效。
+
 #### `GET /scan/:id/report`
 
 完整报告（`ReportModel`），附 `source`（`live` 内存 / `ledger` 台账回读）。
@@ -470,6 +549,9 @@ SSE 实时进度流，事件结构 `{ type, scanId, ts, payload, seq }`（帧内
 
 导出报告，返回**裸内容**（非 `{code,data,message}` 包装），`Content-Disposition` 附带文件名。
 历史扫描（内存已回收）同样可导出：读台账里的原始报告，走同一条渲染路径，不另写一套格式。
+
+[D355] 响应是**分块写出**（chunked transfer）：正文按 32K 字符分段写、尊重 socket 回压，
+**不带 `Content-Length`**。所以别指望从响应头读文件大小；下载端按流落盘即可。
 
 | format | 说明 |
 |------|------|
@@ -790,6 +872,11 @@ Windows 注册表面（对标 sqlmap `--reg-*`；仅 MSSQL `xp_reg*`，非 MSSQL
 `pending → running → completed | stopped | error`。
 
 并发上限默认 `8`（`MAX_SCAN_API_CONCURRENT` 覆盖）；扫描进入终态（completed/stopped/error）自动释放并发槽位。
+[D356-4] 该上限现在是**跨进程全局额度**：REST 启动先 `claimJob` 把同一个 `scanId` 与 start 行写进
+任务账本，再启动引擎；全局 running（含 paused）已满时返回 `ENGINE_BUSY`，不会先启动再补账。
+账本关闭（`SQLI_JOB_STORE=0`）时退回本进程 `activeScanCount` 的旧语义。`interrupted` 任务不计入
+running，额度随收尾释放。启动限速的跨进程共享另由 `SQLI_MULTI_WORKER=1` 控制（只覆盖
+`POST /scan/start` 的分钟级窗口）。
 
 ---
 

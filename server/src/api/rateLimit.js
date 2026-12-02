@@ -1,5 +1,9 @@
 // ============================================================================
-// rateLimit.js —— API 速率限制（固定窗口 · 进程内 · 零新增依赖）
+// rateLimit.js —— API 速率限制（固定窗口 · 默认进程内 · 多 Worker 可共享文件 · 零新增依赖）
+//
+// [D356-4] 多 API/Worker 进程时，进程内 Map 会把同一 token 的配额放大 N 倍；
+// `SQLI_MULTI_WORKER=1` 时 `scanStartLimiter` 改用 rateLimitStore 的共享文件计数器
+// （文件锁内读-判-写，key 仍是 token 摘要）。默认 0 保持单进程零磁盘开销。
 //
 // [全方位优化建议 2026-09-30 §1.2] 审计认定「持有 token 即可无限调 /scan/start、
 // /exploit/*、/report/ai」是唯一明显的安全缺口。修法与审计建议的差异（有意为之）：
@@ -27,6 +31,8 @@
 import { createHash } from 'node:crypto';
 import { ErrorCode } from '../core/errors.js';
 import { logger } from '../core/logger.js';
+import { ledgerFile } from '../services/jobStore.js';
+import { createFileCounter } from './rateLimitStore.js';
 
 /**
  * 从请求中提取 token 计额键（与 index.js 鉴权中间件的取值顺序一致：x-api-token 优先，
@@ -54,9 +60,10 @@ export function tokenKeyOf(req) {
  * @param {number} opts.max 窗口内允许的最大请求数；<=0 时返回直通中间件（限流关闭）
  * @param {string} opts.name 限流档名（日志与错误文案用，如 'scan-start'）
  * @param {(req: import('express').Request) => string} [opts.keyOf] 计额键（默认 tokenKeyOf）
+ * @param {string} [opts.file] 共享窗口文件（多 Worker）；不传则进程内 Map
  * @returns {(req: import('express').Request, res: import('express').Response, next: import('express').NextFunction) => void} Express 中间件（带 `enabled` 标记）
  */
-export function createRateLimiter({ windowMs, max, name, keyOf = tokenKeyOf }) {
+export function createRateLimiter({ windowMs, max, name, keyOf = tokenKeyOf, file }) {
   // 关闭档（max<=0）：直通。测试/本地压测可用环境变量显式关掉。
   if (!Number.isFinite(max) || max <= 0) {
     /** @param {any} _req @param {any} _res @param {Function} next @returns {void} */
@@ -66,29 +73,48 @@ export function createRateLimiter({ windowMs, max, name, keyOf = tokenKeyOf }) {
   }
   /** @type {Map<string, {count:number, windowStart:number}>} */
   const hits = new Map();
-  /** @param {number} now 当前时间戳（ms） @returns {void} */
-  const sweep = (now) => {
-    for (const [k, v] of hits) {
-      if (v.windowStart + windowMs <= now) hits.delete(k);
+  const shared = file ? createFileCounter(file, windowMs) : null;
+
+  /**
+   * 进程内计数；共享模式下失败时回落到这里，保证限流不会把扫描启动带崩。
+   * @param {string} key
+   * @param {number} now
+   * @returns {{count:number, windowStart:number}}
+   */
+  const memoryHit = (key, now) => {
+    if (hits.size > 10000) {
+      for (const [k, v] of hits) {
+        if (v.windowStart + windowMs <= now) hits.delete(k);
+      }
+    }
+    const cur = hits.get(key);
+    if (!cur || cur.windowStart + windowMs <= now) {
+      const fresh = { count: 1, windowStart: now };
+      hits.set(key, fresh);
+      return fresh;
+    }
+    cur.count += 1;
+    return cur;
+  };
+
+  /** @param {string} key @param {number} now @returns {{count:number, windowStart:number}} */
+  const hit = (key, now) => {
+    if (!shared) return memoryHit(key, now);
+    try {
+      return shared.hit(key, now);
+    } catch (e) {
+      logger.warn(`共享限速窗口不可用，回落进程内计数（${name}）：${e?.message || e}`);
+      return memoryHit(key, now);
     }
   };
+
   /** @param {import('express').Request} req @param {import('express').Response} res @param {import('express').NextFunction} next @returns {void} */
   const middleware = (req, res, next) => {
     // CORS 预检不计额（它不代表业务动作）
     if (req.method === 'OPTIONS') return next();
     const now = Date.now();
-    // 惰性清扫：窗口翻新过的条目即时回收；表过大时强制全量清一次（防长期驻留膨胀）
-    if (hits.size > 10000) sweep(now);
     const key = keyOf(req);
-    const entry = hits.get(key);
-    if (!entry || entry.windowStart + windowMs <= now) {
-      hits.set(key, { count: 1, windowStart: now });
-      res.setHeader('RateLimit-Limit', String(max));
-      res.setHeader('RateLimit-Remaining', String(max - 1));
-      res.setHeader('RateLimit-Reset', String(Math.ceil(windowMs / 1000)));
-      return next();
-    }
-    entry.count += 1;
+    const entry = hit(key, now);
     const resetSec = Math.max(1, Math.ceil((entry.windowStart + windowMs - now) / 1000));
     res.setHeader('RateLimit-Limit', String(max));
     res.setHeader('RateLimit-Reset', String(resetSec));
@@ -122,6 +148,8 @@ export const scanStartLimiter = createRateLimiter({
   windowMs: 60_000,
   max: envMax('RATE_LIMIT_SCAN_MAX', 10),
   name: 'scan-start',
+  // [D356-4] 多进程部署显式开 SQLI_MULTI_WORKER=1 才落共享文件；默认单进程零磁盘开销。
+  file: process.env.SQLI_MULTI_WORKER === '1' ? ledgerFile('rate-limit.json') : undefined,
 });
 
 // [2026-10-05 删除] 原先此处还导出了 exploitLimiter（30/分钟）与 aiReportLimiter（20/小时），

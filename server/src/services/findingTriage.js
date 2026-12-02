@@ -14,7 +14,7 @@
 //     因此走同一条「attachTriage」路径，不会出现「界面有、导出没有」的两套口径。
 //   · 裁决**不改变** verdict、exit code、风险等级或漏洞条数 —— 它是标注，不是重新检测。
 // ============================================================================
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AppError, ErrorCode } from '../core/errors.js';
@@ -22,8 +22,13 @@ import { logger } from '../core/logger.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LEDGER_DIR = pathResolve(HERE, '../../data/ledger');
-const STORE_VERSION = 1;
+const STORE_VERSION = 2;
 const NOTE_MAX = 2000;
+/**
+ * [D355] 日志超过这个字节数就把「快照 + 日志」压成新快照（只写快照，不截断日志）。
+ * 256KB ≈ 1200 条裁决；压实后 readStore 只需重放 offset 之后的尾巴。
+ */
+const COMPACT_BYTES = 256 * 1024;
 
 /** @typedef {'open'|'confirmed'|'false_positive'|'accepted_risk'} TriageStatus */
 /** @typedef {{status: TriageStatus, note: string, updatedAt: string|null}} TriageView */
@@ -66,16 +71,26 @@ function storePath() {
 }
 
 /**
- * 读裁决存储；文件缺失/损坏时返回空存储（裁决是增强数据，不能把报告读取带崩）。
- * @returns {{version: number, findings: Record<string, object>}}
+ * 裁决日志（append-only）：每条裁决一行 JSON，O_APPEND 追加。
+ * 为什么不跟快照放一个文件：旧实现每次 PATCH 都「读全量 → 改一条 → 重写全量」，
+ * 两个进程（桌面端 + CLI、或两个服务实例）同时裁决时后写的那份会覆盖先写的那些条目。
+ * @returns {string}
  */
-function readStore() {
-  const empty = { version: STORE_VERSION, findings: {} };
+function logPath() {
+  return `${storePath()}.log.jsonl`;
+}
+
+/**
+ * 读快照（triage.json）。旧版快照没有 `logBytes`，按 0 处理 ⇒ 日志从头重放（向后兼容）。
+ * @returns {{findings: Record<string, object>, logBytes: number}}
+ */
+function readSnapshot() {
+  const empty = { findings: /** @type {Record<string, object>} */ ({}), logBytes: 0 };
   try {
-    const raw = readFileSync(storePath(), 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(readFileSync(storePath(), 'utf8'));
     if (!parsed || typeof parsed !== 'object' || !parsed.findings || typeof parsed.findings !== 'object') return empty;
-    return { version: STORE_VERSION, findings: parsed.findings };
+    const logBytes = Number.isInteger(parsed.logBytes) && parsed.logBytes >= 0 ? parsed.logBytes : 0;
+    return { findings: parsed.findings, logBytes };
   } catch (e) {
     if (e && /** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') {
       logger.warn(`[triage] 读取裁决存储失败，按空存储继续（${e?.message || e}）`);
@@ -85,16 +100,150 @@ function readStore() {
 }
 
 /**
- * 原子写裁决存储（同目录临时文件 + rename），避免进程中断留下半份 JSON。
- * @param {{version: number, findings: Record<string, object>}} store
+ * 读日志尾巴（从 offset 起，最多 limit 字节）。
+ *
+ * 容错口径：日志是**别的进程也在写**的文件，末尾可能是半行；解析失败的行直接跳过。
+ * 半行会在下次追加补全后自然变成合法行 —— 所以这里不能抛，也不能把整个存储判为损坏。
+ * @param {number} offset 已并入快照的字节数
+ * @param {number} [limit] 只读这么多字节（压实时固定住"我合并到哪"）
+ * @returns {Array<{key: string, cleared?: boolean, rec?: object, updatedAt?: string}>}
+ */
+function readLogTail(offset, limit = Infinity) {
+  /** @type {Buffer} */
+  let buf;
+  try {
+    buf = readFileSync(logPath());
+  } catch (e) {
+    if (e && /** @type {NodeJS.ErrnoException} */ (e).code !== 'ENOENT') {
+      logger.warn(`[triage] 读取裁决日志失败，按空日志继续（${e?.message || e}）`);
+    }
+    return [];
+  }
+  const start = Math.min(Math.max(0, offset), buf.length);
+  const end = Math.min(buf.length, start + limit);
+  const events = [];
+  for (const line of buf.subarray(start, end).toString('utf8').split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const ev = JSON.parse(line);
+      if (ev && typeof ev.key === 'string') events.push(ev);
+    } catch {
+      /* 半行/损坏行：跳过（见上方容错口径） */
+    }
+  }
+  return events;
+}
+
+/**
+ * 把一条事件合并进 findings（last-write-wins；`cleared` = 回到 open 且无备注）。
+ * @param {Record<string, object>} findings
+ * @param {{key: string, cleared?: boolean, rec?: object, updatedAt?: string}} ev
  * @returns {void}
  */
-function writeStore(store) {
+function applyEvent(findings, ev) {
+  if (ev.cleared) delete findings[ev.key];
+  else if (ev.rec && typeof ev.rec === 'object') findings[ev.key] = ev.rec;
+}
+
+/**
+ * 读裁决存储 = 快照 + 重放日志尾巴。文件缺失/损坏时返回空存储（裁决是增强数据，不能把报告读取带崩）。
+ * @returns {{version: number, findings: Record<string, object>}}
+ */
+function readStore() {
+  const snap = readSnapshot();
+  const findings = /** @type {Record<string, object>} */ ({ ...snap.findings });
+  for (const ev of readLogTail(snap.logBytes)) applyEvent(findings, ev);
+  return { version: STORE_VERSION, findings };
+}
+
+/**
+ * 原子写快照（同目录临时文件 + rename），避免进程中断留下半份 JSON。
+ * `logBytes` = 这份快照已经并进去的日志字节数；日志本身**不截断**（见 compactIfNeeded）。
+ * @param {{findings: Record<string, object>}} store
+ * @param {number} logBytes
+ * @returns {void}
+ */
+function writeStore(store, logBytes) {
   const file = storePath();
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
-  writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8');
+  writeFileSync(tmp, JSON.stringify({ version: STORE_VERSION, findings: store.findings, logBytes }, null, 2), 'utf8');
   renameSync(tmp, file);
+}
+
+/**
+ * 追加一条事件（O_APPEND：跨进程各写各的，不覆盖彼此的条目）。
+ * @param {{key: string, cleared?: boolean, rec?: object, updatedAt?: string}} ev
+ * @returns {void}
+ */
+function appendEvent(ev) {
+  const file = logPath();
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, JSON.stringify(ev) + '\n', 'utf8');
+}
+
+/**
+ * 已并入快照的日志字节数缓存（按路径失效）。
+ *
+ * 为什么必须缓存：压实判断在**每次写入**都要跑，若每次都解析一遍 1000 条的快照，
+ * 写一条裁决的成本就从 O(1) 变成 O(库大小)——实测 1.30ms/次，比旧的全量重写还慢。
+ * 进程内缓存后每写一次只剩一次 append + 一次 stat。
+ * @type {{path: string, bytes: number}|null}
+ */
+let offsetCache = null;
+
+/**
+ * 当前快照已并入的日志字节数（首次访问时读一次快照）。
+ * @returns {number}
+ */
+function mergedOffset() {
+  const path = storePath();
+  if (!offsetCache || offsetCache.path !== path) {
+    offsetCache = { path, bytes: readSnapshot().logBytes };
+  }
+  return offsetCache.bytes;
+}
+
+/** 测试隔离：清掉 offset 缓存（换文件/删文件后必须调用）。 */
+export function _resetTriageCacheForTest() {
+  offsetCache = null;
+}
+
+/**
+ * [D355] 日志攒到 COMPACT_BYTES 就把「快照 + 日志」压成新快照。
+ *
+ * 三条安全约束：
+ *   ① 只合并**自己读到的前缀**（limit 固定住大小），压实期间别的进程追加的尾巴不会被吞；
+ *   ② 不截断日志 —— 截断需要跨进程锁，收益（体积）不抵风险（丢别人刚写的行）；
+ *      offset 已把重放开销压回常数级，日志本身按裁决条数线性增长（≈200B/条）。
+ *   ③ 写快照走 tmp+rename，两个进程同时压实最多是同一份内容互相覆盖，不产生半份文件。
+ *
+ * 重放口径：这里从 0 全量重放（而不是从 offset 续），因为事件语义是 last-write-wins，
+ * 全量重放与增量重放结果一致；这样即使别的进程推进过快照、本进程的 offset 过期也不会算错。
+ * @returns {void}
+ */
+function compactIfNeeded() {
+  /** @type {number} */
+  let size = 0;
+  try {
+    size = statSync(logPath()).size;
+  } catch {
+    return;
+  }
+  if (size - mergedOffset() < compactThreshold()) return;
+  const findings = /** @type {Record<string, object>} */ ({ ...readSnapshot().findings });
+  for (const ev of readLogTail(0)) applyEvent(findings, ev);
+  writeStore({ findings }, size);
+  offsetCache = { path: storePath(), bytes: size };
+}
+
+/**
+ * 压实阈值；`SQLI_TRIAGE_COMPACT_BYTES` 可覆盖（测试用小阈值逼出压实路径）。
+ * @returns {number}
+ */
+function compactThreshold() {
+  const v = Number(process.env.SQLI_TRIAGE_COMPACT_BYTES);
+  return Number.isFinite(v) && v > 0 ? v : COMPACT_BYTES;
 }
 
 /**
@@ -263,13 +412,14 @@ export function setFindingTriage({ report, scanId, findingId, status, note }) {
   const triageStatus = validateStatus(status);
   const text = validateNote(note);
   const { vuln, point, key } = locateFinding(report, findingId);
-  const store = readStore();
   const updatedAt = new Date().toISOString();
+  // [D355] 写路径只追加一行：不再「读全量 → 改一条 → 重写全量」。
+  // 旧写法在同进程内是同步的、不会互相插队，但跨进程（桌面端 + CLI / 双实例）必然丢更新。
   if (triageStatus === 'open' && !text) {
-    delete store.findings[key];
+    appendEvent({ key, cleared: true, updatedAt });
   } else {
-    store.findings[key] = triageRecord({ status: triageStatus, note: text, updatedAt, scanId, report, point, vuln });
+    appendEvent({ key, rec: triageRecord({ status: triageStatus, note: text, updatedAt, scanId, report, point, vuln }), updatedAt });
   }
-  writeStore(store);
+  compactIfNeeded();
   return { findingKey: key, triage: { status: triageStatus, note: text, updatedAt } };
 }

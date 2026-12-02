@@ -1,6 +1,6 @@
 # 在 AI 代理宿主里装载 sqli-scanner（D175）
 
-> 目标：把「有能力」变成「装得上」。MCP 9 工具自 [D43] 起就有，但此前只写在 `AGENTS.md`
+> 目标：把「有能力」变成「装得上」。MCP 10 工具自 [D43] 起就有，但此前只写在 `AGENTS.md`
 > 的一段 JSON 里——用户得自己抄、自己找入口、自己知道 `mcp` 子命令。本文与三个仓库内文件
 > 是这套装载面的唯一真源，一致性由 `npm run agent:check` 守着（版本号、工具名、口径关键词）。
 >
@@ -62,6 +62,24 @@ npm run agent:check:selftest
 npm run mcp:compat && npm run mcp:compat:selftest
 ```
 
+需要不跑 stdio 就生成强类型客户端时，读同一个 schema 出口（D357，公开只读）：
+
+```bash
+curl -s http://127.0.0.1:4567/api/mcp/tools
+```
+
+返回 `data.tools[]`（`name` / `description` / `inputSchema`），与 `tools/list` 同源，不含目标与凭据。
+
+REST 端点清单读 OpenAPI 3.1 出口（同样公开只读；从真实 Express 路由表生成）：
+
+```bash
+curl -s http://127.0.0.1:4567/api/openapi.json
+```
+
+`servers` 同时给 `/api`（Web/Vite）与 `/`（Tauri）两个前缀，`paths` 只保留一份规范路径，
+避免同一操作出现两份 `operationId`；只承诺方法/路径/路径参数/鉴权/响应类型，字段细节仍以
+[docs/api.md](api.md) 为准。
+
 第 1 步的 stdout 必须是**一行一个 JSON**（MCP stdio 分帧）；日志一律走 stderr——
 若你的宿主报「解析失败」，先确认没有别的东西往 stdout 打。
 第 4 步覆盖协议版本 / id 形态 / 通知习惯 / 资源与提示探测 / CRLF+BOM / 坏输入 / batch /
@@ -69,6 +87,26 @@ npm run mcp:compat && npm run mcp:compat:selftest
 不能替代真机装载（见 §五）。
 
 ## 四、红线（装上也不变）
+
+### 已有 MCP 契约（D352 + D357 三批，2026-12-02 本机复核）
+
+- `requestTimeoutMs` 控制单次 HTTP 请求，`totalTimeoutMs` 控制整场扫描；旧 `timeoutMs` 在 MCP 中是总超时别名。两个总超时参数不能给不同值。REST 配置里的 `timeoutMs` 仍是单请求超时，勿混用。
+- `wait_for_scan` 等待 `completed/stopped/error/finished` 或超时；`paused` 不是终态，继续等或显式 `resume_scan`。`timedOut=true` 不代表扫描失败。
+- `run_scan.budget` 的 `ratePerSec/concurrency/requestConcurrency/totalTimeoutMs` 走真实 `sanitizeStart`；与 top-level 总超时冲突会报 `INVALID_PARAM`。`maxRequests` 尚未实现，工具不暴露。
+- `run_scan.idempotencyKey` 在同机跨 MCP 进程/重启范围复用同一 `scanId`；同键换目标报 `INVALID_PARAM`，
+  不静默返回旧目标结果。索引落 `server/data/mcp-idempotency/`（键/目标只存 SHA-256），
+  跨主机/NFS 不承诺；崩溃窗口见 [D357 §2.3](D357-Agent-first契约验证.md)。
+- `run_scan.authProfile` / `preflight.authProfile` 支持 `bearer/header/cookie/basic/digest`：前三种进显式请求形态（cookie/header 仍可被识别为注入点），basic/digest 进 `config.auth`（Digest 走挑战-重放）。密码/Token 不回显；非法类型、空 token、头名/值换行在启动前报 `INVALID_PARAM`。
+- `run_scan.request` / `preflight.request` 接收 Burp/curl 原始 HTTP 请求：`Host` 补 URL、`Cookie` 拆 cookieParams、`Content-Length` 由传输层重算；表单/multipart 原始 body 原样留给基线，显式 `url/method/body` 优先。`url` 与 `request` 至少给一个。
+- `preflight` 使用声明的 method/body/headers/cookie 发送基线请求；POST 不会被替换成 GET。`authProfile` 的 basic/digest 也会带到这条基线。
+- 归档状态按台账 `scanId` 回落，`list_scans.recent[].scanId` 保留同一标识。
+- `get_findings` 显式传 `offset/limit` 才启用分页（默认页长 50，上限 100）；不传保持全量兼容。
+- `get_report` 可传 `section`（仅 JSON）或字符窗口 `offset/limit`。结构化窗口返回 `content/totalChars/nextOffset/truncated`，每窗最多 200000 字符；`nextOffset=null` 表示已读完。不传这些参数保持原始文本响应。
+- 错误包含 `{code, message, retryable}`；`SCAN_TIMEOUT` 表示整场未完成，不能汇报为“未检出”。
+
+复核命令：在 `server/` 下运行 `node --env-file=.env.test --import ./tests/_setup.mjs --test tests/mcp.contract.d352.test.js`，本机 7/7、0 skip；测试使用临时台账与回环 HTTP 夹具。这不是 §五 的真实宿主 GUI 装载记录。
+
+### 授权与结论边界
 
 - 只扫**用户明确给出**的目标；技能里不提供目标发现/批量清单来源，也不接受搜索引擎结果当目标；
 - MCP 默认拒绝内网/回环目标（`SSRF_ALLOW_PRIVATE=1` 或 CIDR 才放行），这是特性；CLI 为本机靶场默认允许回环/私网，`SSRF_STRICT=1` 可收紧；

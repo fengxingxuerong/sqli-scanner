@@ -12,6 +12,7 @@ import router, { PageFallback } from './router';
 import DisclaimerDialog from './components/DisclaimerDialog';
 import OnboardingTour from './components/OnboardingTour';
 import ErrorBoundary from './components/ErrorBoundary';
+import HistoryPersistenceBootstrap from './components/HistoryPersistenceBootstrap';
 import { tauriBridge } from './shared/tauriBridge';
 import { useEngineRecovery } from './hooks/useEngineRecovery';
 import './i18n';
@@ -251,6 +252,7 @@ export default function App() {
           App/主题/DisclaimerDialog/OnboardingTour 任一渲染抛错都是整树卸载 ⇒ 纯白屏且
           无任何可见反馈。上移一层后运行时错误至少渲染出错误文案（含 message），可诊断。 */}
       <ErrorBoundary>
+        <HistoryPersistenceBootstrap />
         <DisclaimerDialog open={!disclaimerAccepted} onAccept={acceptDisclaimer} />
         {disclaimerAccepted && (
           // 外层兜底 Suspense：真实页面懒加载由 router.tsx 内层 Suspense（包裹 Outlet）

@@ -3,6 +3,10 @@
 // 注意：beforeExit/exit 回调不能 await，此处用同步方式清理
 import { oobReceiver } from '../src/core/oobReceiver.js';
 
+// [D356] 任务账本默认关闭：绝大多数用例不关心它，开着会往仓库 data/ledger 写 jobs.jsonl。
+// 专项测试（jobStore / jobStore.governance）自己置 SQLI_JOB_STORE=1 并指定临时文件。
+process.env.SQLI_JOB_STORE = process.env.SQLI_JOB_STORE || '0';
+
 process.on('beforeExit', () => {
   // 同步清理（不等待 close 回调，但 closeAllConnections 会释放端口）
   try {

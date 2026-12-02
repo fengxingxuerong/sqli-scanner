@@ -29,7 +29,9 @@ const routes = read('server/src/api/scanRoutes.js');
 const cli = read('server/bin/cli.js');
 
 test('① 生产侧：forScan 支持第三参 rateKey，且组桶已存在时不重建', () => {
-  assert.match(httpClient, /forScan\(scanId, ratePerSec, rateKey\)/, 'forScan 未接受 rateKey');
+  // [D354] 第 4 参 requestConcurrency 是请求级并发上限（与 rateKey 无关）；本判据盯的仍是
+  // 「rateKey 是第 3 参、真的被接收」—— 顺序错位会让组桶挂到错误的键上。
+  assert.match(httpClient, /forScan\(scanId, ratePerSec, rateKey, requestConcurrency\)/, 'forScan 未接受 rateKey');
   assert.match(
     httpClient,
     /if \(!\(rateKey && this\.buckets\.has\(bucketKey\)\)\) this\.createBucket/,
@@ -54,7 +56,8 @@ test('② 限速解析：rateKey 独占优先 + 缺失时惰性重建（绝不�
 });
 
 test('③ 扫描视图：getScanClient 把 cfg.rateGroup 传给 forScan', () => {
-  assert.match(scanClient, /forScan\(scanId, ratePerSec, rateGroup\)/, 'getScanClient 没把 rateGroup 传下去');
+  // [D354] 第 4 参是请求级并发（reqConc）；rateGroup 仍必须是第 3 参 —— 错位会让组桶失效。
+  assert.match(scanClient, /forScan\(scanId, ratePerSec, rateGroup, reqConc\)/, 'getScanClient 没把 rateGroup 传下去');
   // ⚠ 不能引用下面才声明的 `cfg`（const 有 TDZ，提前引用会 ReferenceError）—— 这条是踩过的坑
   assert.match(scanClient, /target && target\.config && target\.config\.rateGroup/, 'rateGroup 的取数源不对');
 });

@@ -60,7 +60,7 @@ export default function HistoryRowCard({
   const { t } = useTranslation();
   const risk: RiskLevel | null = row.riskLevel;
   const targetUrl = row.target || t('history.unknownTarget');
-  const isSqlmap = row.local?.report?.engine === 'sqlmap';
+  const isSqlmap = (row.local?.report?.engine ?? row.local?.engine) === 'sqlmap';
   const meta = SOURCE_LABEL[row.source];
 
   return (

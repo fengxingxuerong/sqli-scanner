@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
+import { availableParallelism } from 'node:os';
 
 // 前端单元测试配置：jsdom 环境 + React 插件
 // [P0-FIX] 并行策略按环境区分：CI（GITHUB_ACTIONS=1）恢复文件级并行提速；
@@ -40,13 +41,10 @@ export default defineConfig({
     // + 关文件并行，即旧姿态），复发时不必改配置。
     // CI 不受影响（GITHUB_ACTIONS 下本就并行，forks 池）。
     fileParallelism: process.env.VITEST_SERIAL === '1' ? false : true,
+    // Keep file-level parallelism bounded: host CPU count can greatly exceed its available memory.
+    maxWorkers: process.env.VITEST_SERIAL === '1' ? 1 : Math.min(6, availableParallelism()),
     // 线程池：本地 threads 多线程；CI 用默认 forks 池（多 worker 并行）。
     pool: IS_CI ? 'forks' : 'threads',
-    poolOptions: IS_CI
-      ? {}
-      : {
-          threads: { singleThread: process.env.VITEST_SERIAL === '1' },
-        },
     // [FLAKY-FIX 2026-10-04] 单用例超时 5s → 15s：CI runner 上**重渲染型**用例实测比本机慢
     // 2–3 倍 —— `src/tests/scanPage.test.tsx` 的「显式关闭 enableExtract」在 CI（run #137）
     // 跑了 5544ms 直接撞默认 5000ms 超时（同文件另两条 4053 / 3460ms 也贴线，
@@ -88,4 +86,3 @@ export default defineConfig({
     },
   },
 });
-

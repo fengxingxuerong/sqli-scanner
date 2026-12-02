@@ -9,7 +9,9 @@
 
 import { Router } from 'express';
 import crypto from 'node:crypto';
+import { nanoid } from 'nanoid';
 import { ScanManager, TERMINAL_STATUSES } from '../engine/ScanManager.js';
+import { ScanWorkerManager } from '../engine/worker/scanWorkerManager.js';
 import * as eventBus from '../core/eventBus.js';
 import { ErrorCode, AppError } from '../core/errors.js';
 import { PAYLOADS, FINGERPRINT } from '../engine/payloads.js';
@@ -38,8 +40,13 @@ import { buildGuardedConfig } from './scanConfigGuard.js';
 import { applyDropInjectionOverlap } from '../core/authInjectionOverlap.js';
 // 报告回退与历史列表的数据源（引擎上下文完成后 30s 回收，台账才是服务端那一份）
 import { readReport, listScans, ledgerRoot, highestRisk } from '../services/scanLedger.js';
+// [D356] 任务账本（重启后可查、崩溃收尾 interrupted）
+// [D356-4] claimJob：预生成 scanId 后原子认领 + 全局并发判定
+import { listJobs, getJob, claimJob, recordJobFinish } from '../services/jobStore.js';
 // [D125] 人工裁决：报告读取时合并，PATCH 写入；REST/MCP/导出共用同一份合并逻辑
 import { attachTriage, setFindingTriage } from '../services/findingTriage.js';
+// [D355] 导出分块写出（详见 reportStream.js 头注释：生成仍是整串，只把"写出去"切段）
+import { streamText } from './reportStream.js';
 // 抽到守卫模块后仍从本文件 re-export，保住既有引用路径（与 acquireScanSlot 同一做法）
 export { sanitizeExtractScope } from './scanConfigGuard.js';
 
@@ -53,6 +60,12 @@ export { acquireScanSlot, _scanGovernance };
 // 白名单字段全集（原逻辑不变）
 const KNOWN_CFG_KEYS = new Set([
   'ratePerSec', 'concurrency', 'retry', 'timeoutMs', 'timeThresholdMs', 'enableExtract',
+  // [D354] 请求级并发上限（单扫描在飞 HTTP 请求数）。与 concurrency（点级）分开治理：
+  // 不登记 ⇒ REST/MCP 传了会被白名单丢掉，使用者以为限住了、实际仍是几十路并发。
+  'requestConcurrency',
+  // [D352] 扫描总超时：与单请求超时 timeoutMs **分开治理**（0/缺省=不限）。
+  // 此前 MCP 把"整场扫描等待上限"塞进 timeoutMs（= 单请求超时），总超时实际从未被执行。
+  'totalTimeoutMs',
   'extractConcurrency', 'dumpMaxRows', 'timeBlindSamples', 'maxColumnsGuess', 'dumpRowLimit',
   'dumpConcurrency', 'dumpDatabaseConcurrency', 'crawlForms', 'crawlDepth', 'auth', 'proxy', 'techniques',
   // [sqlmap 对标] 行范围导出 + 保活探测（--start/--stop/--safe-url/--safe-freq）
@@ -407,6 +420,55 @@ function triageErrorOf(e) {
 }
 
 /**
+ * [D356] 注册任务账本路由：重启后仍能回答「上次跑到哪 / 哪些被中断」。
+ *
+ * 抽成模块级函数的原因同 D354 的 registerStatusRoute：`createRoutes` 的 295 行/133 复杂度
+ * 是存量基线（只许持平），两条路由直接内联会把它顶破。
+ * @param {object} router Express Router
+ * @param {Function} requireReport 鉴权守卫（任务含目标，属扫描数据，必须带 token）
+ * @returns {void}
+ */
+function registerJobRoutes(router, requireReport) {
+  /** GET /jobs —— 任务列表（含 interrupted）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  router.get('/jobs', requireReport, (req, res) => {
+    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
+    res.json({ code: 0, data: { jobs: listJobs({ limit }) }, message: 'ok' });
+  });
+
+  /** GET /jobs/:id —— 单个任务状态（不存在 404）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  router.get('/jobs/:id', requireReport, (req, res) => {
+    const job = getJob(req.params.id);
+    if (!job) return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '任务不存在' });
+    return res.json({ code: 0, data: job, message: 'ok' });
+  });
+}
+
+/**
+ * [D355] 把导出内容分块写进响应，并兜住写失败。
+ *
+ * 为什么抽成模块级函数：`createRoutes` 的行数与圈复杂度都在基线上（存量只许持平），
+ * 内联 try/catch 直接把它顶破。这里只负责"写 + 错误映射"，不含任何导出格式判断。
+ * @param {import('express').Response} res
+ * @param {string} out 已渲染好的导出正文
+ * @param {string} scanId 仅用于日志定位
+ * @param {string} format 仅用于日志定位
+ * @returns {Promise<void>}
+ */
+async function respondExport(res, out, scanId, format) {
+  try {
+    await streamText(res, out);
+  } catch (e) {
+    logger.warn(`导出写出失败（${scanId}/${format}）：${e?.message || e}`);
+    // 头已发出时不能改状态码，也不能再塞 JSON 错误体（会把附件写坏）：直接断连。
+    if (!res.headersSent) {
+      res.status(500).json({ code: ErrorCode.UNKNOWN, data: null, message: '导出写出失败' });
+      return;
+    }
+    res.destroy();
+  }
+}
+
+/**
  * [D125] 注册人工裁决路由（从 createRoutes 抽出，避免门面函数体继续膨胀）。
  * @param {object} router Express Router
  * @param {Function} requireReport 报告鉴权守卫
@@ -415,12 +477,12 @@ function triageErrorOf(e) {
  */
 function registerFindingTriageRoute(router, requireReport, reportWithFallback) {
   /** PATCH /scan/:id/findings/:findingId/triage —— 人工裁决写入（open/confirmed/false_positive/accepted_risk）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.patch('/scan/:id/findings/:findingId/triage', requireReport, (req, res) => {
+  router.patch('/scan/:id/findings/:findingId/triage', requireReport, async (req, res) => {
     const parsed = validateTriageRequest(req);
     if (parsed.error) {
       return res.status(parsed.error.status).json({ code: parsed.error.code, data: null, message: parsed.error.message });
     }
-    const found = reportWithFallback(req.params.id);
+    const found = await reportWithFallback(req.params.id);
     if (!found) {
       return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
@@ -441,15 +503,60 @@ function registerFindingTriageRoute(router, requireReport, reportWithFallback) {
 }
 
 /**
+ * [D354] 注册轻量状态路由（从 createRoutes 抽出：createRoutes 的函数体与圈复杂度贴基线）。
+ *
+ * 为什么必须拆：`GET /scan/:id` 走完整报告读取 + PoC 挂载 + 脱敏，而状态轮询是
+ * Agent/REST 最高频的动作（每秒一次也合理）——10MB 报告每次轮询都付整份序列化成本。
+ * 本端点只回 `ScanManager.status()` 的字段（KB 级、不读报告正文）；上下文回收后回落台账行。
+ * @param {object} router Express Router
+ * @param {Function} requireReport 报告鉴权守卫
+ * @param {object} sm ScanManager
+ * @returns {void}
+ */
+function registerStatusRoute(router, requireReport, sm) {
+  /** GET /scan/:id/status —— 轻量运行态（轮询用；完整报告请走 /scan/:id/report）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  router.get('/scan/:id/status', requireReport, (req, res) => {
+    const id = req.params.id;
+    const st = sm.status(id);
+    if (st) return res.json({ code: 0, data: { ...st, source: 'live' }, message: 'ok' });
+    const row = listScans(500).find((r) => r.scanId === id);
+    if (!row) {
+      return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
+    }
+    return res.json({
+      code: 0,
+      data: { ...row, status: 'finished', source: 'ledger', paused: false, retired: true },
+      message: 'ok',
+    });
+  });
+}
+
+/**
+ * [D354] 报告「元信息面」路由注册：轻量状态（`GET /scan/:id/status`）+ 人工裁决
+ * （`PATCH …/triage`）。两者都只操作报告的元信息（运行态 / 交付标注），**不返回整份报告**
+ * —— 与 `GET /scan/:id`（完整快照）刻意分开。合到一个入口是为守住 createRoutes 的函数体基线
+ * （门禁口径是「先拆，不许抬基线」）。
+ * @param {object} router Express Router
+ * @param {Function} requireReport 报告鉴权守卫
+ * @param {object} sm ScanManager
+ * @param {Function} reportWithFallback 报告读取（内存→台账）
+ * @returns {void}
+ */
+function registerReportMetaRoutes(router, requireReport, sm, reportWithFallback) {
+  registerStatusRoute(router, requireReport, sm);
+  registerFindingTriageRoute(router, requireReport, reportWithFallback);
+}
+
+/**
  * [D125] 报告读取（内存优先，台账兜底；两者都合并人工裁决）。
  * 为什么必须有台账这一路：ScanManager 完成后 30s 回收上下文，而台账才是服务端留存的那一份。
  * @param {object} sm ScanManager
- * @returns {(scanId: string) => ({report: object, source: 'live'|'ledger'}|null)}
+ * @returns {(scanId: string) => Promise<{report: object, source: 'live'|'ledger'}|null>}
  */
 function makeReportWithFallback(sm) {
-  /** @param {string} scanId 扫描 id @returns {{report: object, source: 'live'|'ledger'}|null} */
-  return (scanId) => {
-    const live = sm.getReport(scanId);
+  /** @param {string} scanId 扫描 id @returns {Promise<{report: object, source: 'live'|'ledger'}|null>} */
+  return async (scanId) => {
+    const live = await sm.getReport(scanId);
     if (live) return { report: attachTriage(live), source: 'live' };
     const persisted = readReport(scanId);
     if (persisted) return { report: attachTriage(persisted), source: 'ledger' };
@@ -474,9 +581,180 @@ function exportOverride(query) {
 }
 
 /**
+ * [D356-4] 主目标 SSRF 校验（从 start 路由抽出，避免路由箭头复杂度顶破硬上限）。
+ * @param {any} sanitized
+ * @returns {Promise<void>}
+ */
+async function assertPrimaryTarget(sanitized) {
+  if (sanitized.mode === 'direct') return;
+  await assertSafeHttpTarget(/** @type {string} */ (sanitized.url)).catch((e) => {
+    throw e instanceof AppError ? e : new AppError(ErrorCode.INVALID_PARAM, e.message || '目标 URL 校验失败');
+  });
+}
+
+/**
+ * [D356-4] 二阶触发页 SSRF/scope 校验（非法项剔除）。
+ * @param {any} config
+ * @returns {Promise<void>}
+ */
+async function checkSecondOrderTriggers(config) {
+  const soTrigger = config?.secondOrder?.triggerUrls;
+  if (!Array.isArray(soTrigger) || !soTrigger.length) return;
+  const scopeRules = parseScope(config?.scope);
+  const checked = [];
+  for (const u2 of soTrigger) {
+    try {
+      // 逐项校验；外层 validateStartTarget 负责按顺序 await 各个校验器
+      await assertSafeHttpTarget(u2);
+      if (scopeRules.enabled) assertInScope(u2, scopeRules);
+      checked.push(u2);
+    } catch (e) {
+      logger.warn(`二阶触发页 ${u2} 未通过 SSRF/授权范围校验，已剔除：${e.message}`);
+    }
+  }
+  config.secondOrder.triggerUrls = checked;
+}
+
+/**
+ * [D356-4] 读写分离的 secondUrl 与触发页同权：校验不过清空，回退触发页。
+ * @param {any} config
+ * @returns {Promise<void>}
+ */
+async function checkSecondUrl(config) {
+  const secondUrl = config?.secondOrder?.secondUrl;
+  if (typeof secondUrl !== 'string' || !secondUrl) return;
+  try {
+    await assertSafeHttpTarget(secondUrl);
+    const rules = parseScope(config.scope);
+    if (rules.enabled) assertInScope(secondUrl, rules);
+  } catch (e) {
+    logger.warn(`二阶读取页 ${secondUrl} 未通过 SSRF/授权范围校验，已清空（回退触发页）：${e.message}`);
+    config.secondOrder.secondUrl = '';
+  }
+}
+
+/**
+ * [D356-4] 整请求触发页与 secondUrl 同权：校验不过整体丢弃。
+ * @param {any} config
+ * @returns {Promise<void>}
+ */
+async function checkTriggerRequest(config) {
+  const trigReq = config?.secondOrder?.triggerRequest;
+  if (!trigReq || typeof trigReq.url !== 'string' || !trigReq.url) return;
+  try {
+    await assertSafeHttpTarget(trigReq.url);
+    const rules = parseScope(config.scope);
+    if (rules.enabled) assertInScope(trigReq.url, rules);
+  } catch (e) {
+    logger.warn(`二阶触发请求 ${trigReq.url} 未通过 SSRF/授权范围校验，已整体丢弃（回落 URL 触发源）：${e.message}`);
+    config.secondOrder.triggerRequest = null;
+  }
+}
+
+/**
+ * 启动前的目标校验总入口。
+ * @param {any} sanitized
+ * @returns {Promise<void>}
+ */
+async function validateStartTarget(sanitized) {
+  await assertPrimaryTarget(sanitized);
+  await checkSecondOrderTriggers(sanitized.config);
+  await checkSecondUrl(sanitized.config);
+  await checkTriggerRequest(sanitized.config);
+}
+
+/**
+ * [D356-4] 认领 + 启动 + 接线一条扫描：把两个路由共用的跨进程 claim 逻辑收在一处。
+ *
+ * 失败语义：
+ *   · 全局额度满 / 抢锁失败 → 释放进程内槽并抛 ENGINE_BUSY（路由层统一映射）；
+ *   · 引擎启动失败 → 账本补 finish(error, start-failed)，避免 running 占着全局额度；
+ *   · 成功后由 trackScanTerminal 接管终态；`jobStarted:true` 防止重复写 start。
+ * @param {{sm: any, bus: any, input: object, target: string, scope?: any, release: () => void}} p
+ * @returns {Promise<string>} 真正启动的 scanId
+ */
+async function startClaimedScan({ sm, bus, input, target, scope, release }) {
+  const scanId = nanoid(12);
+  if (!claimJob({
+    jobId: scanId,
+    target,
+    maxConcurrent: _scanGovernance.maxConcurrent,
+  })) {
+    release();
+    throw new AppError(ErrorCode.ENGINE_BUSY, '引擎忙：全局并发扫描已达上限，请稍后再试');
+  }
+  try {
+    const started = await sm.start(input, { scanId });
+    try {
+      registerScanScope(started, parseScope(scope));
+    } catch { /* 登记失败不影响扫描启动（启动前已做过入口校验） */ }
+    trackScanTerminal(sm, bus, started, release, { jobStarted: true });
+    return started;
+  } catch (e) {
+    recordJobFinish({ jobId: scanId, status: 'error', error: 'start-failed' });
+    throw e;
+  }
+}
+
+/**
+ * @param {any} base
+ * @param {string} pointId
+ * @returns {{point: any, target: any}}
+ */
+function retestContextOf(base, pointId) {
+  if (!base) throw new AppError(ErrorCode.SCAN_NOT_FOUND, '基线扫描不存在');
+  const point = (base.points || []).find((p) => p.id === pointId);
+  if (!point) throw new AppError(ErrorCode.SCAN_NOT_FOUND, '注入点不存在（pointId 需来自同一份报告）');
+  const target = base.target || {};
+  if (!target.baseUrl) throw new AppError(ErrorCode.INVALID_PARAM, '基线报告缺少目标信息，无法重测');
+  return { point, target };
+}
+
+/**
+ * @param {any} target
+ * @param {any} point
+ * @param {any} body
+ * @returns {Promise<{payload: object, merged: any}>}
+ */
+async function buildRetestPayload(target, point, body) {
+  const override = (body && body.config) || {};
+  const merged = sanitizeStart({
+    url: target.baseUrl,
+    method: target.method || 'GET',
+    config: { ...(target.config || {}), ...override },
+  }).config;
+  delete merged.extractScope;
+  merged.onlyPoint = { location: point.location, param: point.param };
+  const payload = {
+    url: target.baseUrl, method: target.method || 'GET',
+    bodyParams: target.bodyParams || {}, jsonBody: target.jsonBody || null,
+    cookieParams: target.cookieParams || {}, headerParams: target.headerParams || {},
+    config: merged,
+  };
+  await assertSafeHttpTarget(payload.url).catch((e) => {
+    throw e instanceof AppError ? e : new AppError(ErrorCode.INVALID_PARAM, e.message || '目标 URL 校验失败');
+  });
+  return { payload, merged };
+}
+
+/**
+ * [D356-4] 单点重测的前置校验/配置合并（从路由箭头抽出，压回硬上限内）。
+ * 找不到基线/点位/目标时抛 AppError，由路由统一映射为原错误码。
+ * @param {any} base
+ * @param {string} pointId
+ * @param {any} body
+ * @returns {Promise<{payload: object, merged: any, point: any}>}
+ */
+async function prepareRetest(base, pointId, body) {
+  const { point, target } = retestContextOf(base, pointId);
+  const { payload, merged } = await buildRetestPayload(target, point, body);
+  return { payload, merged, point };
+}
+
+/**
  * 创建扫描相关路由。
  * @param {object} [opts]
- * @param {import('../engine/ScanManager.js').ScanManager} [opts.scanManager] 不传则内部自建
+ * @param {import('../engine/ScanManager.js').ScanManager | import('../engine/worker/scanWorkerManager.js').ScanWorkerManager} [opts.scanManager] 不传则内部自建
  * @param {any} [opts.eventBus] 事件总线（默认取模块级 eventBus 单例）
  * @param {string} [opts.reportToken] 报告导出接口的访问令牌
  * @returns {import('express').Router}
@@ -513,69 +791,16 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
     }
     try {
       const sanitized = sanitizeStart(req.body); // 同步（测试契约）
-      // [P0-1] SSRF 校验在路由层执行（DNS 解析需 async）：基础层无条件拒绝，严格层按入口策略执行
-      // （CLI 允许本机靶场；MCP/非回环 HOST 默认严格；SSRF_ALLOW_PRIVATE=1 / CIDR 显式放行授权目标）
-      // 直连模式（mode=direct）不发起 HTTP 请求，跳过 SSRF 校验（无 SSRF 面）。
-      // ⚠ 但**只跳过 SSRF 这一条**：scope 是另一条红线（"别打没授权的人"），它在
-      //   sanitizeStart 的直连分支里对数据库主机单独判定 —— 过去这句注释把两条一起
-      //   免掉了，读起来像"直连不受任何范围约束"是既定设计，其实不是。
-      if (sanitized.mode !== 'direct') {
-        await assertSafeHttpTarget(/** @type {string} */ (sanitized.url)).catch((e) => {
-          throw e instanceof AppError ? e : new AppError(ErrorCode.INVALID_PARAM, e.message || '目标 URL 校验失败');
-        });
-      }
-      // 二阶触发页逐个 SSRF 校验（剔除非法项）
-      const soTrigger = sanitized.config?.secondOrder?.triggerUrls;
-      if (Array.isArray(soTrigger) && soTrigger.length) {
-        // [P0-SEC 2026-09-08] 二阶触发页同步受 scope 约束：存储点在圈内不代表回显页在圈内
-        // （“写入 admin 后台、回显在另一个域”很常见），而触发页会携带会话 Cookie。
-        const scopeRules = parseScope(sanitized.config?.scope);
-        const checked = [];
-        for (const u2 of soTrigger) {
-          try {
-            await assertSafeHttpTarget(u2);
-            if (scopeRules.enabled) assertInScope(u2, scopeRules);
-            checked.push(u2);
-          } catch (e) {
-            logger.warn(`二阶触发页 ${u2} 未通过 SSRF/授权范围校验，已剔除：${e.message}`);
-          }
-        }
-        sanitized.config.secondOrder.triggerUrls = checked;
-      }
-      // [P0-REACH 2026-09-23] 读写分离的 secondUrl 与触发页**同级**：它同样会携带会话 Cookie
-      // 发出真实请求，故适用同一条 SSRF + 授权范围判据。校验不过就清空 —— 引擎侧
-      // `so.secondUrl || url` 恰好把空串当「回退触发页」，语义天然安全，不会带病进引擎。
-      const secondUrl = sanitized.config?.secondOrder?.secondUrl;
-      if (typeof secondUrl === 'string' && secondUrl) {
-        try {
-          await assertSafeHttpTarget(secondUrl);
-          const readScopeRules = parseScope(sanitized.config?.scope);
-          if (readScopeRules.enabled) assertInScope(secondUrl, readScopeRules);
-        } catch (e) {
-          logger.warn(`二阶读取页 ${secondUrl} 未通过 SSRF/授权范围校验，已清空（回退触发页）：${e.message}`);
-          sanitized.config.secondOrder.secondUrl = '';
-        }
-      }
-      // [D42 2026-10-11] --second-req 整请求触发页与 secondUrl **同级**：它同样携带（抓包带来的）
-      // 会话 Cookie 发出真实请求。校验不过就整体丢弃该请求（回落 URL 触发源），不带病进引擎。
-      const trigReq = sanitized.config?.secondOrder?.triggerRequest;
-      if (trigReq && typeof trigReq.url === 'string' && trigReq.url) {
-        try {
-          await assertSafeHttpTarget(trigReq.url);
-          const trScopeRules = parseScope(sanitized.config?.scope);
-          if (trScopeRules.enabled) assertInScope(trigReq.url, trScopeRules);
-        } catch (e) {
-          logger.warn(`二阶触发请求 ${trigReq.url} 未通过 SSRF/授权范围校验，已整体丢弃（回落 URL 触发源）：${e.message}`);
-          sanitized.config.secondOrder.triggerRequest = null;
-        }
-      }
-      const scanId = await sm.start(sanitized);
-      // [P0-SEC] 把本次扫描的授权范围登记到 scopeGuard：HttpClient 在「每一跳重定向」前取用，
-      // 防止目标 302 到未授权主机（统一登录/CDN 回源/灰度切流）后，后续全部注入请求默默跑出圈。
-      try {
-        registerScanScope(scanId, parseScope(sanitized.config?.scope));
-      } catch { /* 登记失败不影响扫描启动（启动前已做过入口校验） */ }
-      trackScanTerminal(sm, bus, scanId, release);
+      // [D356-4] SSRF/scope 校验已抽到模块级 validateStartTarget，避免路由箭头复杂度顶破 25。
+      await validateStartTarget(sanitized);
+      const scanId = await startClaimedScan({
+        sm,
+        bus,
+        input: sanitized,
+        target: sanitized.url,
+        scope: sanitized.config?.scope,
+        release,
+      });
       res.json({ code: 0, data: { scanId }, message: 'ok' });
     } catch (e) {
       release();
@@ -593,8 +818,8 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
 
   // [P2-11] 实时报告快照同样挂报告守卫（token 未设置时为 no-op，行为不变）
   /** GET /scan/:id —— 扫描状态与进度。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.get('/scan/:id', requireReport, (req, res) => {
-    const found = reportWithFallback(req.params.id);
+  router.get('/scan/:id', requireReport, async (req, res) => {
+    const found = await reportWithFallback(req.params.id);
     if (!found) {
       return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
@@ -616,7 +841,7 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
   });
 
   /** POST /scan/:id/stop —— 停止扫描（未知 id 不回 code:0）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.post('/scan/:id/stop', requireReport, (req, res) => {
+  router.post('/scan/:id/stop', requireReport, async (req, res) => {
     // 三种情形必须可区分（接口靶场实测：旧实现对不存在的 scanId 也返回 code:0 +
     // {stopped:false}，调用方据此以为"已经停了"；而终态扫描被改写成 'stopped'，
     // 交付报告里一次正常跑完的扫描成了"被人中断"）。
@@ -635,7 +860,7 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
         message: `扫描已处于终态 ${st.status}，无需停止`,
       });
     }
-    const ok = sm.stop(req.params.id);
+    const ok = await sm.stop(req.params.id);
     res.json({ code: ok ? 0 : ErrorCode.SCAN_NOT_FOUND, data: { stopped: ok, status: ok ? 'stopped' : st.status }, message: ok ? 'ok' : '停止失败' });
   });
 
@@ -651,51 +876,17 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
       return res.json({ code: ErrorCode.ENGINE_BUSY, data: null, message: '引擎忙：并发扫描已达上限，请稍后再试' });
     }
     try {
-      const baseFound = reportWithFallback(req.params.id);
-      const base = baseFound?.report || null;
-      if (!base) {
-        release();
-        return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '基线扫描不存在' });
-      }
-      const point = (base.points || []).find((p) => p.id === req.params.pointId);
-      if (!point) {
-        release();
-        return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '注入点不存在（pointId 需来自同一份报告）' });
-      }
-      const target = base.target || {};
-      if (!target.baseUrl) {
-        release();
-        return res.json({ code: ErrorCode.INVALID_PARAM, data: null, message: '基线报告缺少目标信息，无法重测' });
-      }
-      const override = (req.body && req.body.config) || {};
-      // 走与 /scan/start 同一套 config 守卫（白名单 / clamp / 类型归一 / dumpWhere 拒分号 /
-      // techniques 白名单 / scope 断言）—— 历史上这里 merged 直送 sm.start，整条被绕开。
-      // 参数形状仍取自 base 报告：它们在原扫描启动时已经过同一条守卫，不必二次加工。
-      const merged = sanitizeStart({
-        url: target.baseUrl,
-        method: target.method || 'GET',
-        config: { ...(target.config || {}), ...override },
-      }).config;
-      // 重测只做检测：带上原 extractScope 会重复枚举，既慢又可能误触发写入
-      delete merged.extractScope;
-      // onlyPoint 是服务端从报告真实点位算出的内部字段，刻意不在 KNOWN_CFG_KEYS 里
-      // （见 configOrphanKeys.guard.test.js）⇒ 必须净化**之后**贴回：既不被白名单丢掉
-      // （那样重测静默退化成整站重扫），也让 override 伪造的 onlyPoint 进不来。
-      merged.onlyPoint = { location: point.location, param: point.param };
-      const payload = {
-        url: target.baseUrl, method: target.method || 'GET',
-        bodyParams: target.bodyParams || {}, jsonBody: target.jsonBody || null,
-        cookieParams: target.cookieParams || {}, headerParams: target.headerParams || {},
-        config: merged,
-      };
-      await assertSafeHttpTarget(payload.url).catch((e) => {
-        throw e instanceof AppError ? e : new AppError(ErrorCode.INVALID_PARAM, e.message || '目标 URL 校验失败');
+      const baseFound = await reportWithFallback(req.params.id);
+      // 配置守卫 / onlyPoint 净化 / SSRF 校验都在 prepareRetest 内（与 /scan/start 同口径）。
+      const { payload, merged, point } = await prepareRetest(baseFound?.report, req.params.pointId, req.body);
+      const scanId = await startClaimedScan({
+        sm,
+        bus,
+        input: payload,
+        target: payload.url,
+        scope: merged.scope,
+        release,
       });
-      const scanId = await sm.start(payload);
-      try {
-        registerScanScope(scanId, parseScope(merged.scope));
-      } catch { /* 登记失败不影响已启动的扫描 */ }
-      trackScanTerminal(sm, bus, scanId, release);
       res.json({
         code: 0,
         data: {
@@ -726,24 +917,25 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
 
   // [P0-FIX] 暂停/续跑扫描（对标 sqlmap Ctrl+C 暂停语义；仅 running 可暂停、paused 可恢复）
   /** POST /scan/:id/pause —— 暂停扫描。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.post('/scan/:id/pause', requireReport, (req, res) => {
-    const ok = sm.pause(req.params.id);
+  router.post('/scan/:id/pause', requireReport, async (req, res) => {
+    const ok = await sm.pause(req.params.id);
     res.json({ code: ok ? 0 : ErrorCode.SCAN_NOT_FOUND, data: { paused: ok }, message: ok ? 'ok' : '扫描不在运行中，无法暂停' });
   });
 
   /** POST /scan/:id/resume —— 继续已暂停的扫描。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.post('/scan/:id/resume', requireReport, (req, res) => {
-    const ok = sm.resume(req.params.id);
+  router.post('/scan/:id/resume', requireReport, async (req, res) => {
+    const ok = await sm.resume(req.params.id);
     res.json({ code: ok ? 0 : ErrorCode.SCAN_NOT_FOUND, data: { resumed: ok }, message: ok ? 'ok' : '扫描未处于暂停状态' });
   });
 
   // [D125 2026-10-22] 人工裁决（confirmed / false_positive / accepted_risk / open）
   // 裁决是交付层标注：不改 verdict、exit code、风险等级或漏洞条数；复扫后按稳定指纹继续生效。
-  registerFindingTriageRoute(router, requireReport, reportWithFallback);
+  // [D354] 同一入口顺带注册轻量状态路由（`GET /scan/:id/status`），见 registerReportMetaRoutes。
+  registerReportMetaRoutes(router, requireReport, sm, reportWithFallback);
 
   /** GET /scan/:id/report —— 完整报告（内存优先，台账兜底）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.get('/scan/:id/report', requireReport, (req, res) => {
-    const found = reportWithFallback(req.params.id);
+  router.get('/scan/:id/report', requireReport, async (req, res) => {
+    const found = await reportWithFallback(req.params.id);
     if (!found) {
       return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
@@ -767,36 +959,35 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
   //   用它比对会把「同一个注入点」算成新增+已修复各一条，结果毫无意义）。
   //   输出三组：fixed（基线有、本次无）/ new（本次有、基线无）/ remaining（两次都有）。
   /** GET /scan/:id/diff?base= —— 与基线扫描对比（新增/修复/未变）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.get('/scan/:id/diff', requireReport, (req, res) => {
+  router.get('/scan/:id/diff', requireReport, async (req, res) => {
     const baseId = String(req.query.base || '').trim();
     if (!baseId) {
       return res.json({ code: ErrorCode.INVALID_ARGUMENT ?? 1, data: null, message: '缺少 base 参数（基线扫描 id）：/api/scan/<id>/diff?base=<scanId>' });
     }
-    const cur = reportWithFallback(req.params.id);
-    const base = reportWithFallback(baseId);
+    const cur = await reportWithFallback(req.params.id);
+    const base = await reportWithFallback(baseId);
     if (!cur) return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '当前扫描不存在' });
     if (!base) return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '基线扫描不存在' });
 
     res.json({ code: 0, data: diffReports(base.report, cur.report), message: 'ok' });
   });
 
-  /** GET /scan/:id/report/export?format=json|html|markdown|sarif|csv —— 报告导出（attachment）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
-  router.get('/scan/:id/report/export', requireReport, (req, res) => {
-    const rawFormat = (req.query.format || 'json').toString().toLowerCase();
+  /** GET /scan/:id/report/export?format=json|html|markdown|sarif|csv —— 报告导出（attachment）。@param {import('express').Request} req @param {import('express').Response} res @returns {Promise<void>} */
+  router.get('/scan/:id/report/export', requireReport, async (req, res) => {
+    const format = (req.query.format || 'json').toString().toLowerCase();
     // [P0-SEC 2026-09-08] format 白名单：它既进 Content-Type 又拼进 Content-Disposition 文件名，
     // 原实现直接透传 `req.query.format` → 带 `"` / CR / LF 的取值可闭合头字段或注入额外响应头。
     const FORMAT_EXT = { json: 'json', html: 'html', csv: 'csv', markdown: 'markdown', md: 'markdown', 'db-json': 'db.json', sarif: 'sarif' };
-    if (!Object.prototype.hasOwnProperty.call(FORMAT_EXT, rawFormat)) {
+    if (!Object.prototype.hasOwnProperty.call(FORMAT_EXT, format)) {
       return res.status(400).json({ code: ErrorCode.INVALID_PARAM, data: null, message: 'format 非法，仅支持 json/html/csv/markdown/md/db-json/sarif' });
     }
-    const format = rawFormat;
     // [D125] 导出与查看/差异走同一个 reportWithFallback：内存优先、台账兜底，并统一合并
     // 人工裁决。此前导出自己再读一次台账，等于把「报告从哪来」复制成两份真相。
     // [D-REDACT 2026-10-12] ?redactPasswords=1 运行时覆盖（spec 5.3.1 规则 2）
     // [D243] 导出覆盖项（脱敏 / 不截断）抽成模块级函数：createRoutes 的行数与圈复杂度都贴基线，
     // 两个 `?xxx=1` 判断直接写在这里会让它超。
     const redactOverride = exportOverride(req.query);
-    const found = reportWithFallback(req.params.id);
+    const found = await reportWithFallback(req.params.id);
     if (!found) {
       // 必须是 4xx：这是一条**文件下载**端点。历史上它返回 200 + `application/json` 且不带
       // Content-Disposition，而前端只判 `res.ok` 就把响应体另存盘 ⇒ 用户拿到一个装着
@@ -805,7 +996,7 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
       // 只改这一条端点的状态码：`/scan/:id/diff` 那类 JSON 接口按 200+code 契约被前端正常解包。
       return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
-    const out = sm.exportReport(req.params.id, format, found.report, redactOverride);
+    const out = await sm.exportReport(req.params.id, format, found.report, redactOverride);
     if (out == null) {
       return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
@@ -834,9 +1025,11 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
       'Content-Disposition',
       `attachment; filename="report_${req.params.id}.${ext}"`
     );
-    return res.send(out);
+    // [D355] 分块写出（生成仍整串，属 D356）；不设 Content-Length，改走 chunked transfer。
+    return respondExport(res, out, req.params.id, format);
   });
 
+  registerJobRoutes(router, requireReport); // [D356] 任务账本：重启后仍可查
   // GET /api/scans —— 历史与在途扫描清单（台账 + 内存合并，服务端才是事实源）
   // 为什么必须有这条：Web/桌面端此前**没有**任何服务端历史可读 —— 上下文 30s 回收后
   // 报告就取不到，History 页显示的是浏览器 localStorage（换机器/清缓存/服务重启即丢）。
@@ -892,8 +1085,12 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
   return router;
 }
 
-// 默认单例扫描管理器（供 index.js 优雅关闭时访问在途扫描状态）
-export const defaultScanManager = new ScanManager();
+// 默认单例扫描管理器（供 index.js 优雅关闭时访问在途扫描状态）。
+// [D356-2] `SQLI_SCAN_WORKER=1` 时换成子进程代理：扫描在独立 Worker 里跑，API 只拿快照；
+// 默认仍是进程内 ScanManager（行为、测试、CLI 零变化）。
+export const defaultScanManager = process.env.SQLI_SCAN_WORKER === '1'
+  ? new ScanWorkerManager()
+  : new ScanManager();
 
 // 默认单例路由
 export const scanRoutes = createRoutes({ scanManager: defaultScanManager });

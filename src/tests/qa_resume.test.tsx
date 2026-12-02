@@ -77,9 +77,9 @@ describe('P2-S11 saveScanToHistory 保留会话配置', () => {
     saveScanToHistory(report);
 
     const stored = useScanStore.getState().history[0];
-    expect(stored.report.target.config.sessionFile).toBe('sqli-session-abc.json');
-    expect(stored.report.target.config.sessionDefault).toBe(true);
-    expect(stored.report.target.config.auth).toBeNull(); // 明文凭证不落盘
+    expect(stored.report?.target.config.sessionFile).toBe('sqli-session-abc.json');
+    expect(stored.report?.target.config.sessionDefault).toBe(true);
+    expect(stored.report?.target.config.auth).toBeNull(); // 明文凭证不落盘
   });
 });
 

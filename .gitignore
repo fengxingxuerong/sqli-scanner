@@ -150,6 +150,8 @@ e2e/results/acceptance-report.partial.md
 # 这些地址会直接进 git 历史。ledgerDir() 每次都会 mkdirSync，listScans() 也容忍
 # index.jsonl 不存在，所以新克隆没有这个目录一样能跑。
 server/data/ledger/
+# [D357] MCP 跨进程幂等索引：键/目标只存哈希，但仍是运行数据，不入库。
+server/data/mcp-idempotency/
 
 # [2026-09-17] 一键扫描产物：scripts/one-click-scan.mjs 默认输出到 reports/<host>-<时间戳>/，
 # 每次扫描一个目录、含可能敏感的目标地址与拖库数据，必须忽略。

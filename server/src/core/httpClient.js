@@ -76,6 +76,8 @@ export { agentsForTls, buildProxyAgent };
 // [五期拆分] attachResMeta 在 request() 内仍在用，需同时 import（re-export 不绑定本模块作用域）。
 import { attachResMeta } from './http/responseCodec.js';
 import { AGENT_MAX_SOCKETS } from './http/agentPool.js';
+// [D354] 请求级并发信号量：concurrency 只是点级并发，真实在飞请求 = 点级 × 检测器 × 采样并发。
+import { autoPerScanLimit, createRequestGate, resolvePerScanLimit } from './http/requestGate.js';
 export {
   decompressResponseBody,
   detectResponseCharset,
@@ -186,6 +188,20 @@ export class HttpClient {
       connections: AGENT_MAX_SOCKETS,
       pipelining: 1,
     });
+    // [D354] 请求级信号量：全局上限默认 = 连接池容量（本就不可能同时开更多 socket），
+    // 单扫描默认 = 点级并发 × 每点并行检测器数（见 autoPerScanLimit）。0/未配置 config
+    // .requestConcurrency 即走这条自动值，故默认路径的吞吐不被压低，只是把上限显式化。
+    this._requestGate = createRequestGate(AGENT_MAX_SOCKETS, autoPerScanLimit(defaults.concurrency));
+  }
+
+  /** [D354] 请求级在飞计数（观测面，供 /api/health 与真实探针读取）。 */
+  gateStats() {
+    return this._requestGate.stats();
+  }
+
+  /** [D354] 扫描退役时回收该扫描的排队者与桶（防长驻进程按批次泄漏）。 */
+  forgetRequestGate(scanId) {
+    this._requestGate.forget(scanId);
   }
 
   /**
@@ -209,8 +225,11 @@ export class HttpClient {
    *   ≤ ratePerSec（单桶天然保证，不依赖"均分"是否精确）；② 队列排空后剩下的目标
    *   自动拿到全部预算（别的扫描没在用），不再是启动时算死的 1/并发度。
    *   ⚠ 组桶的 rate 由**第一个**建桶的扫描决定：批量里必须给所有成员传同一个 ratePerSec。
+   * @param {number} [requestConcurrency] [D354] 该扫描的在飞 HTTP 请求上限（0/未传 = 自动：
+   *   点级并发 × 4 且不低于 8）。与 `concurrency`（点级并发）**不是同一个旋钮**：
+   *   旧文档只讲 concurrency，实际请求峰值还会乘上检测器数与采样并发。
    */
-  forScan(scanId, ratePerSec, rateKey) {
+  forScan(scanId, ratePerSec, rateKey, requestConcurrency) {
     const bucketKey = rateKey || scanId;
     // ⚠ 组桶**已存在时必须沿用，不能重建**。`createBucket` 是 `buckets.set(key, new TokenBucket)`，
     //   重建会同时丢掉两样东西：
@@ -230,10 +249,12 @@ export class HttpClient {
       // ratePerSec 随视图注入：_resolveRateBucket 的组桶惰性重建（bucket 被外力清掉后的
       // 自愈路径）要用它决定重建速率 —— 不带的话 effectiveRate=undefined ⇒ 重建成**不限速**
       // 桶（rateGroup.test.js 惰性重建用例抓出来的，别删 ratePerSec）。
-      request: (opts) => self.request({ ...opts, scanId, rateKey: bucketKey, ratePerSec }),
+      // [D354] requestConcurrency 同法随视图注入：每个请求都带本扫描的上限，信号量据此分桶。
+      request: (opts) => self.request({ ...opts, scanId, rateKey: bucketKey, ratePerSec, requestConcurrency }),
       assertSafeTarget: (url, opts = {}) => self.assertSafeTarget(url, { ...opts, scanId, rateKey: bucketKey, ratePerSec }),
       // [sqlmap 对标] --null-connection：per-scan 客户端也暴露 headRequest，自动注入 scanId
-      headRequest: (url, opts) => self.headRequest(url, { ...opts, scanId, rateKey: bucketKey, ratePerSec }),
+      // [D354] 同时注入 requestConcurrency：HEAD 探针同样是真实在飞请求，不能绕过本扫描额度
+      headRequest: (url, opts) => self.headRequest(url, { ...opts, scanId, rateKey: bucketKey, ratePerSec, requestConcurrency }),
     };
   }
 
@@ -289,40 +310,69 @@ export class HttpClient {
     for (let attempt = 0; attempt <= retry; attempt++) {
       // 每次尝试前的闸门：abort 检查 / --max-requests 计数 / --delay 延时（见 _beforeAttempt）
       await this._beforeAttempt(opts);
-      try {
-        await bucket?.acquire(); // [P0-FIX 2026-09-14] bucket 可为 null（不限速直通）
-        await applyJitter(opts.wafEvasion);
-        // networkTiming（MERGED: perf 版）：从「令牌获取完成之后」计网络耗时，供时间盲注判定
-        // 剔除限速排队等待（限速低时并发采样的排队时间会被旧 __elapsed 计入，导致基线虚高）。
-        const t0Net = opts.networkTiming === true ? performance.now() : null;
-        let res = await send();
-        // 401 → Digest 挑战-重放 / NTLM 三步握手（可能内部经 send() 重发并返回最终响应）
-        res = await this._after401(res, opts, headers, send, digestPreAttached);
-        // [D199] --retry-on：状态码命中且还有重试余量 → 退避后进下一轮 attempt
-        //（不 return：与连接失败重试同语义，余量用尽时把最后一次响应原样交回）
-        if (shouldRetryOnStatus(retryOnRe, res, attempt, retry)) {
-          await this._sleep(400 * (attempt + 1));
-          continue;
-        }
-        // [D199] 计时元数据抽到 core/http/responseTiming.js（原块语义逐字不变）：
-        // [P1-FIX ②] 计时点覆盖整条传输（含代理往返），jitterMs/时间盲注阈值不得按本地 RTT 标定。
-        attachNetworkTiming(res, t0Net);
-        // [P1-FIX ④] 出口语义写进响应元数据（与 __networkMs 同样非枚举）：
-        // 上层/报告据此标注「本次扫描未校验证书」「响应被截断」「流量经代理」，检测判定不变。
-        attachEgressMeta(res, egress);
-        // [D240] 原始流量落盘（旁路）：只记最终一次往返 —— 重定向中间跳与重试失败轮不在内，
-        // 口径与理由见 core/http/trafficLog.js 头注释。未启用时 recordTraffic 首行即返回。
-        recordTraffic(opts, res, headers);
-        return res;
-      } catch (err) {
-        lastErr = err;
-        // [P0-FIX] 终态错误（SSRF 拒绝 / 取消 / 超限 / 不可重试码 / 最终超时）在
-        // _onRequestError 内直接抛出；可重试错误在此完成退避等待并正常返回
-        // → 进入下一轮 attempt（与原 catch 内 continue 语义一致）。
-        await this._onRequestError(err, opts, attempt, retry);
-      }
+      const outcome = await this._attempt(opts, {
+        send, headers, bucket, retryOnRe, retry, attempt, egress, digestPreAttached,
+      });
+      if (outcome.res) return outcome.res;
+      // 只在真有错误时覆盖：retry-on 的 continue 不应把上一次的错误信息抹成 undefined
+      if (outcome.err) lastErr = outcome.err;
     }
     throw new AppError(ErrorCode.HTTP_ERROR, lastErr?.message || 'HTTP 请求失败');
+  }
+
+  /**
+   * 单次尝试：取请求级槽 → 限速/抖动 → 发送 → 401 重放 → retry-on 判定 → 元数据落点。
+   *
+   * 为什么单独成方法：`request()` 的行数贴着「只许持平或变浅」的复杂度基线，
+   * 请求级信号量（D354）新增的取槽/归还不能塞在它体内。
+   *
+   * [D354] 槽位必须在 `t0Net` **之前**取得——排队耗时若落进 `__networkMs`，时间盲注会把
+   * "等槽"读成"数据库睡了"（假阳性）。槽覆盖本次尝试（含重定向逐跳 / 401 重放 / 退避），
+   * 同一异步链内不再二次取槽，故不存在「父请求持槽等子请求」的自锁。
+   * @param {object} opts 请求选项
+   * @param {object} ctx 本次请求的闭包与状态（send/headers/bucket/retryOnRe/retry/attempt/egress）
+   * @returns {Promise<{res?: object, err?: Error}>} 成功给 res；可重试失败给 err（由调用方决定是否再试）
+   */
+  async _attempt(opts, ctx) {
+    const releaseSlot = await this._requestGate.acquire(
+      opts.scanId,
+      resolvePerScanLimit(opts.requestConcurrency, opts.concurrency),
+      opts.signal,
+    );
+    try {
+      await ctx.bucket?.acquire(); // [P0-FIX 2026-09-14] bucket 可为 null（不限速直通）
+      await applyJitter(opts.wafEvasion);
+      // networkTiming（MERGED: perf 版）：从「令牌获取完成之后」计网络耗时，供时间盲注判定
+      // 剔除限速排队等待（限速低时并发采样的排队时间会被旧 __elapsed 计入，导致基线虚高）。
+      const t0Net = opts.networkTiming === true ? performance.now() : null;
+      let res = await ctx.send();
+      // 401 → Digest 挑战-重放 / NTLM 三步握手（可能内部经 send() 重发并返回最终响应）
+      res = await this._after401(res, opts, ctx.headers, ctx.send, ctx.digestPreAttached);
+      // [D199] --retry-on：状态码命中且还有重试余量 → 退避后进下一轮 attempt
+      //（余量用尽时把最后一次响应原样交回）
+      if (shouldRetryOnStatus(ctx.retryOnRe, res, ctx.attempt, ctx.retry)) {
+        await this._sleep(400 * (ctx.attempt + 1));
+        return {};
+      }
+      // [D199] 计时元数据抽到 core/http/responseTiming.js（原块语义逐字不变）：
+      // [P1-FIX ②] 计时点覆盖整条传输（含代理往返），jitterMs/时间盲注阈值不得按本地 RTT 标定。
+      attachNetworkTiming(res, t0Net);
+      // [P1-FIX ④] 出口语义写进响应元数据（与 __networkMs 同样非枚举）：
+      // 上层/报告据此标注「本次扫描未校验证书」「响应被截断」「流量经代理」，检测判定不变。
+      attachEgressMeta(res, ctx.egress);
+      // [D240] 原始流量落盘（旁路）：只记最终一次往返 —— 重定向中间跳与重试失败轮不在内，
+      // 口径与理由见 core/http/trafficLog.js 头注释。未启用时 recordTraffic 首行即返回。
+      recordTraffic(opts, res, ctx.headers);
+      return { res };
+    } catch (err) {
+      // [P0-FIX] 终态错误（SSRF 拒绝 / 取消 / 超限 / 不可重试码 / 最终超时）在
+      // _onRequestError 内直接抛出；可重试错误在此完成退避等待并正常返回
+      // → 调用方进入下一轮 attempt。
+      await this._onRequestError(err, opts, ctx.attempt, ctx.retry);
+      return { err };
+    } finally {
+      releaseSlot();
+    }
   }
 
   /**

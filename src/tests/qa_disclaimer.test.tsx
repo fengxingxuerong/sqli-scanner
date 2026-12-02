@@ -7,9 +7,11 @@
 // 懒加载适配：ScanPage 已改为 React.lazy（router.tsx 内 Suspense 承接），页面内容
 // 需用 findBy* 异步等待；Dialog 退出过渡改由真实定时器驱动（waitFor 轮询），
 // 不再依赖假定时器 + advanceTimersByTime。
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import App from '../App';
+
+beforeAll(async () => { await import('../pages/HomePage'); });
 
 // jsdom 无 matchMedia，提供可控桩（AppThemeProvider 需要）
 function mockMatchMedia() {
@@ -55,7 +57,7 @@ describe('S19 首启一次性免责声明', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     const enterBtn = screen.getByRole('button', { name: '进入应用' }) as HTMLButtonElement;
     expect(enterBtn.disabled).toBe(false);
-    fireEvent.click(enterBtn);
+    await act(async () => { fireEvent.click(enterBtn); });
     // 持久化：之后不再弹出
     expect(localStorage.getItem('sqli_disclaimer')).toBe('1');
     // 应用正常渲染：顶栏（同步加载）即时可见；默认扫描页为懒加载，异步等待
@@ -67,7 +69,7 @@ describe('S19 首启一次性免责声明', () => {
 
   it('已接受过声明：不再弹出，直接进入应用', async () => {
     localStorage.setItem('sqli_disclaimer', '1');
-    render(<App />);
+    await act(async () => { render(<App />); });
     expect(screen.queryByText('安全使用须知')).toBeNull();
     // 扫描页为懒加载，异步等待
     expect(await screen.findByRole('button', { name: '开始扫描' })).toBeTruthy();

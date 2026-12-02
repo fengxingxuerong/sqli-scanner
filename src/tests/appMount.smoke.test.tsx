@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, beforeAll } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
 import App from '../App';
+
+// Resolve the real lazy module before mounting; assertions still exercise the real router and page.
+beforeAll(async () => { await import('../pages/HomePage'); });
 
 /**
  * 挂载级冒烟测试 —— 防「整页白屏」回归护栏。
@@ -23,7 +26,7 @@ describe('App 挂载冒烟（防整页白屏回归）', () => {
     // 已接受过首启免责声明（S19）：视为回归用户，应用正常进入
     localStorage.setItem('sqli_disclaimer', '1');
     // render 本身即护栏：TopBar 在 Router 外时此处会抛错
-    render(<App />);
+    await act(async () => { render(<App />); });
 
     // 顶栏导航依赖 useLocation，能渲染即证明 TopBar 处于 Router 上下文内
     expect(screen.getByText('扫描')).toBeTruthy();

@@ -102,6 +102,21 @@ export function pickEngine(
   return st.scanId === scanId && st.scanEngine ? st.scanEngine : st.engine;
 }
 
+function reportEngine(st: ReturnType<typeof useScanStore.getState>, scanId: string): EngineType {
+  if (st.scanId === scanId && st.scanEngine) return st.scanEngine;
+  const rec = st.history.find((h) => h.scanId === scanId);
+  if (rec?.report?.engine) return rec.report.engine;
+  return rec?.engine ?? st.engine;
+}
+
+async function cachedReport(scanId: string, force?: boolean): Promise<ReportModel | null> {
+  if (force) return null;
+  const st = useScanStore.getState();
+  if (st.report?.scanId === scanId) return st.report;
+  await st.initializeHistory();
+  return st.loadHistoryReport(scanId);
+}
+
 export function useScan() {
   // 启动扫描（按 engine 选择后端与请求体）
   // [P0-FIX] 所有函数用 useCallback([]) 包裹：它们内部全部通过 useScanStore.getState()
@@ -246,19 +261,15 @@ export function useScan() {
     const st = useScanStore.getState();
     // 当前会话已有同 id 报告（扫描完成自动写入 / 历史回溯快照）直接复用，
     // 避免 sqlmap 历史记录回溯时向后端误发 /scan 路由（后端会话已回收）
-    if (!opts?.force && st.report?.scanId === scanId) return st.report;
+    const localReport = await cachedReport(scanId, opts?.force);
+    if (latestReportRequestId !== scanId) return null;
+    if (localReport) { st.setReport(localReport); return localReport; }
 
     // P0-1：引擎判定优先级 ——
     //   ① 当前会话扫描（store.scanId === scanId）→ 用启动时快照 scanEngine；
     //   ② 历史快照（本地持久化记录）→ 用记录内 report.engine（sqlmap 记录回溯不再误发 /scan）；
     //   ③ 均不匹配 → 回退当前 UI 选择 engine。
-    let engine: EngineType = st.engine;
-    if (st.scanId === scanId && st.scanEngine) {
-      engine = st.scanEngine;
-    } else {
-      const rec = st.history.find((h) => h.scanId === scanId);
-      if (rec?.report?.engine) engine = rec.report.engine;
-    }
+    const engine = reportEngine(useScanStore.getState(), scanId);
     const base = engineBase(engine);
     try {
       let r: ReportModel;
