@@ -105,6 +105,21 @@ export function ledgerQueueStats() {
 }
 
 /**
+ * [D358] 落盘队列失败率（纯函数，零 I/O 可测）——「写盘失败可观测」从计数升级为比例：
+ * 分母只含**已终结**任务（completed+failed+dropped），pending/inFlight 还没结论，计入
+ * 会把失败率稀释成「正在写就不算失败」。分子含 failed 与 dropped（两者都是审计缺口）。
+ * 分母为 0（尚未写盘）返回 0，不是 NaN；结果夹在 [0,1] 并保留 4 位小数（浮点噪声不进 health）。
+ * @param {{completed:number, failed:number, dropped:number}} s
+ * @returns {number}
+ */
+export function queueFailureRate(s) {
+  const total = s.completed + s.failed + s.dropped;
+  if (!(total > 0)) return 0;
+  const rate = (s.failed + s.dropped) / total;
+  return Math.round(Math.min(1, Math.max(0, rate)) * 1e4) / 1e4;
+}
+
+/**
  * health 专用视图：**只放计数与错误类别**。
  *
  * 为什么不直接把 `ledgerQueueStats()` 塞进 /health：`lastError` 是 Node 的原始错误串，
@@ -120,6 +135,8 @@ export function ledgerQueueHealth() {
     completed: stats.completed,
     failed: stats.failed,
     dropped: stats.dropped,
+    // [D358] 失败率与上面的计数同源同刻（同一次调用读同一 stats 对象），不是另算一份快照
+    failureRate: queueFailureRate(stats),
     lastDurationMs: stats.lastDurationMs,
     maxDurationMs: stats.maxDurationMs,
     lastError: stats.lastError === null ? null
@@ -134,4 +151,6 @@ export function _resetLedgerQueueForTest() {
   chain = Promise.resolve();
 }
 
-export default { enqueueLedgerWrite, flushLedgerWrites, ledgerQueueStats, ledgerQueueHealth, MAX_PENDING };
+export default {
+  enqueueLedgerWrite, flushLedgerWrites, ledgerQueueStats, ledgerQueueHealth, queueFailureRate, MAX_PENDING,
+};

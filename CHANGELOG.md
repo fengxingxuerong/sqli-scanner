@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 37 个批次（D321–D363，2026-11-25 → 2026-12-03）**。正文按时间倒序排列；
+**本段覆盖 38 个批次（D321–D358，2026-11-25 → 2026-12-04）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D358 | 12-04 | 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭） |
 | D363 | 12-03 | 前端覆盖率接进本地收口（零增长，扩既有项） |
 | D362 | 12-03 | 前端覆盖率门禁实红修复：历史存储层测试补齐 |
 | D354 | 12-02 | 请求级并发信号量 + 轻量状态端点 |
@@ -52,6 +53,24 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-04 批次 D358 · 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭）
+
+**来源**：[优化交接文档 D358](docs/优化交接文档-2026-12-01.md) 五任务中的第 4（事件循环 p95/p99 报告）与第 5（写盘队列长度与失败率指标）。此前 eventLoop 只有 p99/max、队列只有计数——卡顿水位和审计丢盘率都不是「一眼可读的指标」。
+
+**已完成**：
+
+- `eventLoopWatch.js`：`summarizeHistogram` 在**同一次**折算里产出 p95/p99/max（追加字段而非另起采样器，保证同窗可比）；`stats`、`getEventLoopStats()`、`/api/health.data.eventLoop` 同步增加 `p95Ms`，未启动时全零、形状恒定；warn 日志带 p95/p99 两个分位。
+- `ledgerQueue.js`：新增导出纯函数 `queueFailureRate(s)`——分母只含**已终结**任务（completed+failed+dropped），pending/inFlight 不计入（否则「正在写」会稀释失败率），分子含 failed+dropped（两者都是审计缺口）；空队列返回 0 而非 NaN，结果夹在 [0,1] 并保留 4 位小数。`/api/health.data.ledger.queue.failureRate` 与计数同源同刻。
+- 测试：p95 独立取 percentile(95)、分位倒挂原样折算（不偷偷修正指标）；失败率真值表（0 / 0.25 / 1 / 0.3333）、health 同源同刻、真实写盘失败路径 → failureRate=1、health 形状接线（0..1 数值型）。四组 **25/25**。
+
+**判据口径**：判红靠**结构不变量**（字段存在、0..1、p95 取自 95 分位、指标与计数同源），不拿墙钟数值硬判红——D316 已实测 Windows/Node 24 上同步长条幅值入账随上下文漂移，拿墙钟当阈值等于在测机器负载。
+
+**边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、2（报告导出 p95 与内存峰值）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺；门禁清单仍 57 项（在既有模块内加强，未新增项）。整批仍开放。
+
+验证：`node --test server/tests/{eventLoopWatch,ledgerQueue,healthRoutes,ledgerPersist.queue}.test.js` → 25/25；`npm run typecheck` → exit 0；`npm run facts:refresh` → badge 5197、服务端 4585/4579 pass/0 fail/6 skip、覆盖率 lines 95.52 / branch 81.59 / func 90.17；`npm run gate:close` → **57/57 项通过**（整轮 17m30s，server-coverage 823.5s）；`facts:check` / `readme:check` → exit 0。
+
+---
 
 ### 2026-12-03 批次 D363 · 前端覆盖率接进本地收口（零增长，扩既有项）
 

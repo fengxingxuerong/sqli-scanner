@@ -19,6 +19,8 @@
 //     「存在明显长条」的强信号解读，勿把读数当幅值；测试侧只断言「观察恢复流动」
 //     （见 eventLoopWatch.test.js D316 注）。
 //   · 直方图数值是纳秒，对外一律折算成毫秒并保留一位小数。
+//   · [D358] p95 与 p99/max 在**同一次** summarizeHistogram 折算，追加字段而不是
+//     另起采样器——保证三者同窗可比；health 的 eventLoop 形状因此多一个 p95Ms 计数。
 //   · 未启动（CLI/MCP/测试环境）时 getEventLoopStats() 返回全零——形状恒定，
 //     消费方不需要判空。
 // ============================================================================
@@ -34,19 +36,23 @@ let lastWarnAt = 0;
 /** @type {{thresholdMs: number, warnCooldownMs: number}} */
 let cfg = { thresholdMs: 100, warnCooldownMs: 30000 };
 
-/** @typedef {{p99Ms: number, maxMs: number, samples: number}} EventLoopStats */
+/** @typedef {{p95Ms: number, p99Ms: number, maxMs: number, samples: number}} EventLoopStats */
 /** @type {EventLoopStats} */
-const stats = { p99Ms: 0, maxMs: 0, samples: 0 };
+const stats = { p95Ms: 0, p99Ms: 0, maxMs: 0, samples: 0 };
 
 /**
  * 把一个 IntervalHistogram 形状的对象折算成毫秒统计量（纯函数，供测试注入假直方图）。
- * 直方图数值为纳秒；percentile(99) 取 p99，max 取窗口最大值。
+ * 直方图数值为纳秒；percentile(95)/(99) 取 p95/p99，max 取窗口最大值。
  * @param {{max: number, percentile: (p: number) => number}} h
- * @returns {{p99Ms: number, maxMs: number}}
+ * @returns {{p95Ms: number, p99Ms: number, maxMs: number}}
  */
 export function summarizeHistogram(h) {
   const nsToMs = (ns) => Math.round(ns / 1e6 * 10) / 10;
-  return { p99Ms: nsToMs(h.percentile(99)), maxMs: nsToMs(h.max) };
+  return {
+    p95Ms: nsToMs(h.percentile(95)),
+    p99Ms: nsToMs(h.percentile(99)),
+    maxMs: nsToMs(h.max),
+  };
 }
 
 /**
@@ -100,13 +106,14 @@ export function startEventLoopWatch(opts = {}) {
  */
 export function sampleWindow(now = Date.now()) {
   if (!hist) throw new AppError(ErrorCode.INVALID_PARAM, 'eventLoopWatch 未启动');
-  const { p99Ms, maxMs } = summarizeHistogram(hist);
+  const { p95Ms, p99Ms, maxMs } = summarizeHistogram(hist);
+  stats.p95Ms = p95Ms;
   stats.p99Ms = p99Ms;
   stats.maxMs = maxMs;
   stats.samples += 1;
   if (shouldWarnLag({ maxMs }, cfg.thresholdMs, lastWarnAt, now, cfg.warnCooldownMs)) {
     lastWarnAt = now;
-    logger.warn(`事件循环滞后：本窗口最大 ${maxMs}ms（p99 ${p99Ms}ms，阈值 ${cfg.thresholdMs}ms）——存在 >${cfg.thresholdMs}ms 的同步长条任务，REST/SSE 响应会被推迟；复现时用 --cpu-prof 定位来源`);
+    logger.warn(`事件循环滞后：本窗口最大 ${maxMs}ms（p95 ${p95Ms}ms / p99 ${p99Ms}ms，阈值 ${cfg.thresholdMs}ms）——存在 >${cfg.thresholdMs}ms 的同步长条任务，REST/SSE 响应会被推迟；复现时用 --cpu-prof 定位来源`);
   }
   hist.reset();
   return getEventLoopStats();
@@ -120,6 +127,7 @@ export function stopEventLoopWatch() {
   if (sampleTimer) { clearInterval(sampleTimer); sampleTimer = null; }
   if (hist) { hist.disable(); hist = null; }
   cfg = { thresholdMs: 100, warnCooldownMs: 30000 };
+  stats.p95Ms = 0;
   stats.p99Ms = 0;
   stats.maxMs = 0;
   stats.samples = 0;
@@ -128,7 +136,7 @@ export function stopEventLoopWatch() {
 
 /**
  * 当前统计量（/api/health 消费）。未启动/已停止时返回全零，形状恒定。
- * @returns {EventLoopStats} {p99Ms, maxMs, samples}——只放计数，不含任何路径/环境原文
+ * @returns {EventLoopStats} {p95Ms, p99Ms, maxMs, samples}——只放计数，不含任何路径/环境原文
  */
 export function getEventLoopStats() {
   return { ...stats };

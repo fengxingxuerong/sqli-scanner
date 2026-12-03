@@ -136,6 +136,7 @@ test('[D355] 写盘失败：不抛到终结路径，但 health 的 ledger.queue 
 
     const health = ledgerQueueHealth();
     assert.equal(health.lastError, 'write-failed', 'health 只给类别，不给含路径的原始错误串');
+    assert.equal(health.failureRate, 1, '[D358] 唯一一条落盘失败 → 失败率 1（真实代码路径）');
     assert.ok(!JSON.stringify(health).includes(blocked), 'health 不得回显路径');
   });
 });

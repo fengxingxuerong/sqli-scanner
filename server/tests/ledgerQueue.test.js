@@ -9,7 +9,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  enqueueLedgerWrite, flushLedgerWrites, ledgerQueueStats, _resetLedgerQueueForTest, MAX_PENDING,
+  enqueueLedgerWrite, flushLedgerWrites, ledgerQueueStats, ledgerQueueHealth,
+  queueFailureRate, _resetLedgerQueueForTest, MAX_PENDING,
 } from '../src/services/ledgerQueue.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -100,4 +101,27 @@ test('[D355] flush：超时返回 false（慢盘不该把进程退出卡死）',
 test('[D355] 非函数 task：立刻抛 TypeError（配错线不该变成静默跳过）', () => {
   _resetLedgerQueueForTest();
   assert.throws(() => enqueueLedgerWrite('x', /** @type {any} */ (null)), TypeError);
+});
+
+test('[D358] 失败率纯函数：分母只含已终结任务，pending/inFlight 不稀释', () => {
+  assert.equal(queueFailureRate({ completed: 0, failed: 0, dropped: 0 }), 0, '未写盘返回 0，不是 NaN');
+  assert.equal(queueFailureRate({ completed: 3, failed: 1, dropped: 0 }), 0.25);
+  assert.equal(queueFailureRate({ completed: 0, failed: 1, dropped: 1 }), 1, '失败+丢弃都是审计缺口');
+  assert.equal(queueFailureRate({ completed: 100, failed: 0, dropped: 0 }), 0);
+  assert.equal(queueFailureRate({ completed: 2, failed: 1, dropped: 0 }), 0.3333, '四位小数，浮点噪声不进 health');
+});
+
+test('[D358] health 失败率与计数同源同刻（同一 stats 对象）', async () => {
+  _resetLedgerQueueForTest();
+  assert.equal(ledgerQueueHealth().failureRate, 0, '空队列失败率 0');
+  await enqueueLedgerWrite('ok', async () => 'x');
+  const h1 = ledgerQueueHealth();
+  assert.equal(h1.completed, 1);
+  assert.equal(h1.failureRate, 0);
+  await enqueueLedgerWrite('bad', async () => { throw new Error('disk full'); });
+  const h2 = ledgerQueueHealth();
+  assert.equal(h2.completed, 1, '失败不带崩成功计数');
+  assert.equal(h2.failed, 1);
+  assert.equal(h2.failureRate, 0.5, '1 成功 / 1 失败 → 0.5');
+  assert.ok(!/disk full/.test(JSON.stringify(h2)), '原始错误串不进 health');
 });

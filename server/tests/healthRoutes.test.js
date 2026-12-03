@@ -98,6 +98,11 @@ test('GET /health：ledger.queue 水位（[D355] 写盘失败/丢弃可观测，
   for (const k of ['pending', 'inFlight', 'completed', 'failed', 'dropped']) {
     assert.ok(Number.isInteger(q[k]), `${k} 必须是计数：${JSON.stringify(q[k])}`);
   }
+  // [D358] 失败率是指标不是日志：绑定真实队列 health，0..1 的数值型，缺失即接线断裂
+  assert.ok(
+    typeof q.failureRate === 'number' && q.failureRate >= 0 && q.failureRate <= 1,
+    `failureRate 必须是 [0,1] 数值：${JSON.stringify(q.failureRate)}`
+  );
   assert.ok(q.lastError === null || typeof q.lastError === 'string', 'lastError 必须是 null 或类别串');
   assert.ok(
     q.lastError === null || q.lastError === 'queue-overloaded' || q.lastError === 'write-failed',

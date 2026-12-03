@@ -17,9 +17,12 @@ import { healthRoutes } from '../src/api/healthRoutes.js';
 
 const NS = 1e6; // 1ms = 1e6 ns
 
-/** 假直方图：给定 p99/max（毫秒），返回 summarizeHistogram 可消费的形状 */
-function fakeHist({ p99Ms, maxMs }) {
-  return { max: maxMs * NS, percentile: (p) => (p === 99 ? p99Ms * NS : 0) };
+/** 假直方图：给定 p95/p99/max（毫秒），返回 summarizeHistogram 可消费的形状 */
+function fakeHist({ p95Ms = 0, p99Ms, maxMs }) {
+  return {
+    max: maxMs * NS,
+    percentile: (p) => (p === 95 ? p95Ms * NS : p === 99 ? p99Ms * NS : 0),
+  };
 }
 
 /** 同步阻塞事件循环 ms 毫秒（制造真实滞后，不是 sleep） */
@@ -32,10 +35,29 @@ beforeEach(() => stopEventLoopWatch());
 afterEach(() => stopEventLoopWatch());
 
 test('D236 纯函数：summarizeHistogram 纳秒折算毫秒（含 0 与亚毫秒取整）', () => {
-  assert.deepEqual(summarizeHistogram(fakeHist({ p99Ms: 123.4, maxMs: 456.7 })), { p99Ms: 123.4, maxMs: 456.7 });
-  assert.deepEqual(summarizeHistogram(fakeHist({ p99Ms: 0, maxMs: 0 })), { p99Ms: 0, maxMs: 0 });
+  assert.deepEqual(
+    summarizeHistogram(fakeHist({ p95Ms: 61.2, p99Ms: 123.4, maxMs: 456.7 })),
+    { p95Ms: 61.2, p99Ms: 123.4, maxMs: 456.7 },
+  );
+  assert.deepEqual(
+    summarizeHistogram(fakeHist({ p95Ms: 0, p99Ms: 0, maxMs: 0 })),
+    { p95Ms: 0, p99Ms: 0, maxMs: 0 },
+  );
   // 0.04ms → 0（一位小数取整）：小滞后不产生噪声读数
   assert.equal(summarizeHistogram(fakeHist({ p99Ms: 0.04, maxMs: 0.04 })).maxMs, 0);
+});
+
+test('[D358] 纯函数：p95 取 percentile(95)，与 p99/max 独立折算、互不串值', () => {
+  const s = summarizeHistogram({
+    max: 900 * NS,
+    percentile: (p) => ({ 95: 100, 99: 400 })[p] * NS,
+  });
+  assert.deepEqual(s, { p95Ms: 100, p99Ms: 400, maxMs: 900 });
+  // 反例：分位倒挂时原样折算，不偷偷「修正」直方图 —— health 呈现的是真值，
+  // 指标造假比指标难看更糟；本例钉住 p95 没有被写成 percentile(99) 的别名。
+  const inverted = summarizeHistogram({ max: 5 * NS, percentile: (p) => ({ 95: 99, 99: 10 })[p] * NS });
+  assert.equal(inverted.p95Ms, 99, 'p95 必须独立取 95 分位');
+  assert.equal(inverted.p99Ms, 10);
 });
 
 test('D236 纯函数：shouldWarnLag 真值表（阈值 / 冷却期 / 首次告警）', () => {
@@ -49,7 +71,7 @@ test('D236 纯函数：shouldWarnLag 真值表（阈值 / 冷却期 / 首次告�
 });
 
 test('D236 集成：未启动时统计量全零（形状恒定，消费方免判空）', () => {
-  assert.deepEqual(getEventLoopStats(), { p99Ms: 0, maxMs: 0, samples: 0 });
+  assert.deepEqual(getEventLoopStats(), { p95Ms: 0, p99Ms: 0, maxMs: 0, samples: 0 });
 });
 
 test('D236 集成：重复启动是调用方 bug（显式抛错，不静默复用）', () => {
@@ -97,7 +119,7 @@ test('D236 集成：stop 后统计量复位且采样停止', { timeout: 15000 },
   }
   assert.ok(getEventLoopStats().samples >= 1);
   stopEventLoopWatch();
-  assert.deepEqual(getEventLoopStats(), { p99Ms: 0, maxMs: 0, samples: 0 }, 'stop 复位全零');
+  assert.deepEqual(getEventLoopStats(), { p95Ms: 0, p99Ms: 0, maxMs: 0, samples: 0 }, 'stop 复位全零');
   const frozen = getEventLoopStats().samples;
   await new Promise((r) => setTimeout(r, 120));
   assert.equal(getEventLoopStats().samples, frozen, 'stop 后不再采样');
@@ -127,5 +149,5 @@ test('D236 接线：/api/health 携带 eventLoop 字段（未启动时全零，�
   app.use('/api', healthRoutes);
   const res = await request(app, '/api/health');
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.data.eventLoop, { p99Ms: 0, maxMs: 0, samples: 0 });
+  assert.deepEqual(res.body.data.eventLoop, { p95Ms: 0, p99Ms: 0, maxMs: 0, samples: 0 });
 });

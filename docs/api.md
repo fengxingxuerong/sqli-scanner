@@ -30,7 +30,7 @@
 
 | 路径（GET） | 说明 |
 |------|------|
-| `/health`、`/api/health` | 健康检查。[D236] `data.eventLoop` = 事件循环滞后观测（`{p99Ms, maxMs, samples}`，最近采样窗口，毫秒；CLI/MCP 未启动时全零）——`maxMs` 持续超 100ms 说明有同步长条任务在拖慢 REST/SSE，服务端同时有节流 warn 日志（阈值可用 `EVENT_LOOP_LAG_WARN_MS` 覆盖） |
+| `/health`、`/api/health` | 健康检查。[D236/D358] `data.eventLoop` = 事件循环滞后观测（`{p95Ms, p99Ms, maxMs, samples}`，最近采样窗口，毫秒；CLI/MCP 未启动时全零）——`maxMs` 持续超 100ms 说明有同步长条任务在拖慢 REST/SSE，服务端同时有节流 warn 日志（阈值可用 `EVENT_LOOP_LAG_WARN_MS` 覆盖） |
 | `/payloads`、`/api/payloads` | 只读 Payload 模板 |
 | `/tampers`、`/api/tampers` | tamper 插件清单 |
 | `/exploit/capabilities`、`/api/exploit/capabilities` | 利用能力清单 |
@@ -106,8 +106,9 @@ curl http://127.0.0.1:4567/api/health
 `version` 与 `package.json` 同源（构建期/启动期解析，不再写死字面量）。
 字段口径：只放布尔与计数，不放绝对路径/环境变量原文 —— 这条端点是公开只读的。
 
-[D355] `data.ledger.queue` = 台账落盘队列水位：`{pending, inFlight, completed, failed, dropped, lastDurationMs, maxDurationMs, lastError}`。
-`failed > 0` 或 `dropped > 0` 说明审计在丢（写盘失败 / 队列溢出），必须查盘；`lastError` 只给类别
+[D355/D358] `data.ledger.queue` = 台账落盘队列水位：`{pending, inFlight, completed, failed, dropped, failureRate, lastDurationMs, maxDurationMs, lastError}`。
+`failed > 0` 或 `dropped > 0` 说明审计在丢（写盘失败 / 队列溢出），必须查盘；[D358] `failureRate` =
+`(failed+dropped)/(completed+failed+dropped)`（0..1，分母不含未终结的 pending/inFlight，空队列为 0）。`lastError` 只给类别
 （`write-failed` / `queue-overloaded`），原始错误串含路径，只进服务端日志。不暴露 `scanId`。
 `lastDurationMs`/`maxDurationMs` 是**入队到落盘完成**的端到端耗时（含排队等待），不是纯写盘耗时。
 
