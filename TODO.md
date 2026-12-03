@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-03 批次 D363 · 前端覆盖率接进本地收口（已完成，可关闭）
+
+**来源**：D362 修完红之后暴露的更根本缺口——前端覆盖率阈值只活在 CI（`ci.yml`「Frontend tests (with coverage gate)」），本地 `gate:close` 只跑服务端覆盖率。所以「本地 57/57 全绿」与「前端 statements 85.53% < 88%」能长期并存。
+
+**已完成**：`scripts/coverage-gate.mjs` 串跑「前端 `run-coverage.mjs` → 服务端 `test:coverage`」，任一红即红、失败早停；挂进**既有** `server-coverage` 项，清单仍 **57 项**（D347 零增长，不退役任何门禁）。`gateListWiring` ①c 增加三条断言钉住「前端在本地有执行路径」。
+
+**判据自证 + 三次注入**：A 改回只跑服务端 → ①c 红；B 换掉前端步骤 → **首轮假绿**（宽正则 `/run-coverage\.mjs/` 被脚本注释命中），改精确匹配步骤定义行 + 追加 `--selftest` 第三向后转红；C 阈值抬到 99 → `coverage-gate --frontend` exit 1，还原后 exit 0（256.4s）。
+
+**代价**：`gate:close` 8m13s → 约 13～14 分钟。**没有**为了省 4 分钟去动 `--no-file-parallelism`——并行 worker 的空快照会让覆盖率假跌（D324：93.31 → 38.30），那个坑不能再踩。
+
+**边界**：阈值数字未改；CI 侧未动；`gate:fast` 不含本项；项名沿用 `server-coverage` 是历史锚点（改名会让 CHANGELOG 里的旧红绿记录指向空）。
+
+---
+
+## 2026-12-03 批次 D362 · 前端覆盖率门禁实红修复（已完成，可关闭）
+
+**来源**：上一轮项目评估时发现 `_facts.json` 记前端 `statements 85.53` 而 `vitest.config.ts` 阈值是 88，台账却写 `fail: 0`。当时判为「采集故障」，**判断错了**：实测 `npm run test:coverage` 退出码 1、报 `Coverage for statements (85.53%) does not meet global threshold (88%)`。`fail:0` 指测试用例失败数，与覆盖率阈值是两回事。真红，不是假红。
+
+**根因**：D355 的前端持久化层没有测试。`src/store/historyDatabase.ts` 68 条语句 58 条未覆盖（14.7%）、`historyPersistence.ts` 23 条未覆盖，合计缺口 81 条 > 阈值缺口 70 条。
+
+**已完成**：`src/tests/historyDatabase.test.ts`（14 例）+ `src/tests/historyPersistence.test.ts`（13 例），用 devDependencies 里既有的 `fake-indexeddb` 驱动真实 IDB 语义（open/upgrade/事务/游标），覆盖建库、排序还原、正文与索引分离、脱敏、孤儿报告裁剪、空库清空、无 IDB 拒绝、克隆失败回滚，以及 onblocked/onerror/onversionchange/tx.onabort 四条事件级故障。结果 statements **85.53 → 88.57**、branches 78.11 → 79.72、functions 82.43 → 85.00、lines 88.69 → 91.19，前端 **618/618**，`test:coverage` exit 0。
+
+**边界（不得在对外口径里说成已解决）**：
+
+- 事件级故障用例只仿真 IDB 请求/事务的**事件派发**，被测逻辑是真代码；未验证真实浏览器多标签页并发写。
+- 阈值余量仅 **0.57pt**，下一批新增前端代码前必须先补测试。
+- **前端覆盖率仍不在 `gate:close` 里**（只有 `server-coverage`）——本地收口照旧看不见这条判据，属「门禁只活在别处」的又一次重演。接入需按 D347 零增长先退役一条，另立批次。
+
+详见 [CHANGELOG D362](CHANGELOG.md) 与 `docs/优化执行台账-2026-12-02.md`。
+
+---
+
 ## 2026-12-02 批次 D356 · 持久化任务与 Worker 隔离（子项 1/2/3/4 已完成，整批关闭）
 
 **来源**：优化交接文档 D356（任务 1 Job Store 与状态迁移 / 2 Worker 进程隔离 / 3 崩溃恢复与超时收尾 / 4 多 Worker 配额和限速）。

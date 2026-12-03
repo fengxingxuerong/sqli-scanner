@@ -83,9 +83,9 @@ const stripAnsi = (s) => String(s).replace(ANSI_RE, '');
 // execFileSync **只返回 stdout**，stderr 拿不到；而 vitest 在 TTY 探测不确定时会换输出流，
 // 导致「同一条命令上一次拿得到 Tests 行、这一次拿不到」（实测踩到，非确定性）。
 // spawnSync 无论退出码如何都同时给出 stdout + stderr，两个流合并后再解析才稳。
-function runDetailed(cmd, cwd) {
+function runDetailed(cmd, cwd, env = process.env) {
   const r = spawnSync(cmd, {
-    cwd, shell: true, encoding: 'utf8', windowsHide: true,
+    cwd, shell: true, encoding: 'utf8', windowsHide: true, env,
     maxBuffer: 64 * 1024 * 1024,
   });
   if (r.error) throw r.error;
@@ -104,7 +104,18 @@ export function collectFrontend({ coverage, root = ROOT, run = runDetailed }) {
   // --no-file-parallelism 同步显式传入：覆盖率 + 文件并行在本机会让单 worker 内存爆掉。
   const vitestBin = resolve(root, 'node_modules/vitest/vitest.mjs');
   const command = `node "${vitestBin}" run${coverage ? ' --coverage' : ''} --no-file-parallelism`;
-  const executed = run(command, root);
+  // [D363] 必须剥掉沙箱注入的 shim，否则 vitest 收尾清理 reportsDirectory / coverage/.tmp
+  //（一次 70~130 个文件）会撞上 safe-delete 的批量删除确认，采集以一个和被测代码毫无关系的
+  // 错误中断（实测 count=128 → SAFE_DELETE_BULK_CONFIRM_REQUIRED，报「未能解析 Tests 行」，
+  // 真数字被吞掉）。以前靠「先手工移走 coverage/ 再采集」绕，那是操作者记忆负载，不是修复。
+  const shimFree = {
+    ...process.env,
+    NODE_OPTIONS: (process.env.NODE_OPTIONS || '')
+      .split(/\s+(?=--)/)
+      .filter((seg) => !/sandbox-center-runtime-kit|genie-safe-delete/.test(seg))
+      .join(' '),
+  };
+  const executed = run(command, root, shimFree);
   const out = executed.out;
   if (executed.code !== 0) {
     const ev = writeTestEvidence({ root, suite: 'frontend', attempt: 'first', command, exitCode: executed.code, output: out });

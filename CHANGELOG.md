@@ -7,13 +7,15 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 35 个批次（D321–D354，2026-11-25 → 2026-12-02）**。正文按时间倒序排列；
+**本段覆盖 37 个批次（D321–D363，2026-11-25 → 2026-12-03）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D363 | 12-03 | 前端覆盖率接进本地收口（零增长，扩既有项） |
+| D362 | 12-03 | 前端覆盖率门禁实红修复：历史存储层测试补齐 |
 | D354 | 12-02 | 请求级并发信号量 + 轻量状态端点 |
 | D355 | 12-02 | 浏览器历史异步存储、失败重试与分页（子项） |
 | D353 | 12-01 | 前端响应式导航与并行测试稳定性 |
@@ -50,6 +52,44 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-03 批次 D363 · 前端覆盖率接进本地收口（零增长，扩既有项）
+
+**问题定性**：D362 修完红之后，更根本的那条还在——前端覆盖率阈值（`vitest.config.ts` 88/77/67/88）**只活在 CI**（`ci.yml`「Frontend tests (with coverage gate)」），本地 `gate:close` 清单里只有服务端覆盖率。于是「本地 57/57 全绿」与「前端 statements 85.53% < 88%」可以长期并存，红了两周没人知道。这是本仓登记过的同族病第 N 次：D145 greenguard、D249 arch、D260 server-coverage 都是「有入口、本地从不执行」。
+
+**做法（零增长）**：新增 `scripts/coverage-gate.mjs`，串跑两段——前端 `scripts/run-coverage.mjs`（保留它已有的 NODE_OPTIONS 剥离与 skipped 显式声明）+ 服务端 `npm --prefix server run test:coverage`（保留 `server-coverage-gate.mjs` 的多进程合并口径校准），**任一红即整体红、失败早停**（前端 ~256s 在前）。挂在**既有** `server-coverage` 项上，`gate-list` 项数仍是 **57**（D347 零增长：不新增清单项，属 AGENTS.md §3 允许的「在既有门禁内加强判据」）。项名沿用 `server-coverage` 是刻意的：CHANGELOG 按这个名字记录过历史红绿，改名会让旧记录指向一个不存在的项，等于删教训——覆盖面在 `gate-list` 注释与本条里写清。
+
+**判据 + 三次缺陷注入（都做了备份还原，没用反向 replace_all）**：
+
+| 注入 | 手段 | 结果 |
+|---|---|---|
+| A | `gate-list` 的 cmd 改回只跑服务端 | `gateListWiring` ①c 红：`server-coverage 没指向 test:coverage:all` |
+| B | 把前端步骤换成 `scripts/vitest-direct.mjs` | **首轮假绿**（见下），修判据后红：`前端步骤没指向 scripts/run-coverage.mjs` |
+| C | `vitest.config.ts` 的 statements 阈值临时抬到 99 | `coverage-gate --frontend` **exit 1**，尾部打出 `Coverage for statements (88.57%) does not meet global threshold (99%)`；还原 88 后 exit 0（256.4s） |
+
+**注入 B 抓出的是真缺陷，不是测试写法问题**：守卫原先用 `/run-coverage\.mjs/` 匹配整份源码，**脚本自己的说明文字就能命中**——前端步骤被换成别的脚本后判据仍然绿。已改为精确匹配步骤定义行（`name: 'frontend' … args: ['scripts/run-coverage.mjs']`），并追加第三向：断言 `coverage-gate.mjs --selftest` 真实退出 0（它自查两段归属、失败退出码传播、成功不误判）。
+
+**代价（不藏）**：`gate:close` 从 8m13s 涨到约 13～14 分钟（前端覆盖率段 +256s，服务端段 290s 不变）。`--quick` 仍跳过 `server-coverage`，自查路径不受影响。没有为了省时间去动 `--no-file-parallelism`——覆盖率合并的并行 worker 会产生空快照假数据（D324 实测 statements 从 93.31 假跌到 38.30），那条坑不能为了 4 分钟再踩一次。
+
+**边界**：① 前端阈值本身一个数字都没改（88/77/67/88 原样）；② CI 侧未动——CI 原本就分别跑前后端覆盖率，本批只补本地收口；③ 本项只在 `gate:close` 全量里生效，`gate:fast` 不含它（批内快检仍靠受影响面推导）。
+
+验证：`node scripts/coverage-gate.mjs --selftest` → 4 条判据通过；`node scripts/gate-close.mjs --selftest` → 57 项、关键项齐全；`node --test server/tests/gateListWiring.guard.test.js` → 6/6；`node scripts/gate-close.mjs --list | grep server-coverage` → `npm run --silent test:coverage:all`；全量 `npm run gate:close` 见下条收口记录。
+
+### 2026-12-03 批次 D362 · 前端覆盖率门禁实红修复：历史存储层测试补齐
+
+**先纠口径**：前端覆盖率一直在阈值下方，不是采集故障。`npm run test:coverage` 实测 **exit 1**、`ERROR: Coverage for statements (85.53%) does not meet global threshold (88%)`。此前 `facts:refresh` 把这个数字当「覆盖率门禁」常态写进 README 项目状态段，读起来像门禁绿——实际是红的，只是 `gate:close` 清单里没有前端覆盖率这项，本地收口看不见（CI `ci.yml:413-415` 才有）。旧数字按推翻链作废，不再作为结论引用。
+
+**根因**：D355 落地的前端持久化层没有对应测试。`src/store/historyDatabase.ts` 68 条语句里 58 条未覆盖（**14.7%**）、`src/store/historyPersistence.ts` 23 条未覆盖（62.3%）——三个文件合计缺口 81 条，而阈值缺口只有 70 条。没有 IndexedDB 实现可用是长期没测的实际原因。
+
+**修复**：新增两个测试文件，并用 `fake-indexeddb`（本就在 devDependencies 里，v6.2.8）驱动**真实 IDB 语义**——真实的 `open`/`onupgradeneeded`、真实事务、真实游标，不是给被测管道打桩。`historyDatabase.test.ts` 14 例覆盖：建库建 store、按 `historyOrder` 还原排序、报告正文与索引分离存储、落库前 auth/proxy 脱敏、二次提交裁剪孤儿报告（游标 delete）、空数组清库、宿主无 IDB 时明确拒绝、不可结构化克隆值触发回滚，以及事件级故障 onblocked / onerror / onversionchange / tx.onabort。`historyPersistence.test.ts` 13 例覆盖：legacy 与磁盘水合去重与 `HISTORY_LIMIT` 截断、初始化前删除不被磁盘复活、成功后删 legacy 副本并释放内存正文、写入失败保留正文不丢数据、legacy 损坏落到 error 而不抛、schedule 合并同一轮、initialize 幂等、loadReport 的四条分支（内存命中 / 回落 IDB / 未知 id / 读库失败）。
+
+**结果**：statements **85.53 → 88.57**、branches 78.11 → 79.72、functions 82.43 → 85.00、lines 88.69 → 91.19；前端 **618/618 通过（+27 例）**，`test:coverage` 退出码 0。`historyDatabase.ts` 单文件 14.7% → 100%，`historyPersistence.ts` 62.3% → 100%。
+
+**边界（不洗绿）**：① 事件级故障用例只仿真 IDB 请求/事务的**事件派发**，被测的错误映射与资源释放是真代码；② 未验证真实浏览器多标签页并发写（fake-indexeddb 单进程内无真并发）；③ 阈值余量只有 0.57pt，下一批新增前端代码前应先补测试；④ **前端覆盖率仍未进 `gate:close`**，本地收口照样看不见——接入需按 D347 零增长先退役一条，另立批次，本批不改门禁结构。
+
+**依赖变更（必须记）**：`fake-indexeddb@^6.2.8` 此前**只在本机 node_modules 里，package.json / lock 都未声明**（`git show HEAD:package.json | grep fake-indexeddb` 为 0）。本批把它正式写进 `devDependencies` 并同步 lockfile——否则 CI `npm ci` 全新安装后这 27 例直接挂。lockfile 另有 45 行删减，全部是 npm 版本差异剥离可选包的 `libc` 字段，**不是包增删**，安装结果不变。
+
+验证：`npx vitest run src/tests/historyDatabase.test.ts src/tests/historyPersistence.test.ts` → 27/27；`npm run test:coverage` → exit 0，`All files 88.57 | 79.72 | 85.00 | 91.19`；全量 `npm run gate:close` → **57/57 项通过**（8m13s，含 lint 68.1s / typecheck 21.5s / server-coverage 288.9s / wiring 21.2s）；`facts:refresh` 后 README badge 5194、前端 618/618。
 
 ### 2026-12-02 批次 D357（第六批）· 同机跨进程/重启级幂等
 

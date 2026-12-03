@@ -173,7 +173,13 @@ export function closeGateList({ root, quick = false }) {
     // 同一形态第 5 次重演。它由 server/package.json 的 test:coverage 委托给
     // scripts/server-coverage-gate.mjs（排除 ?query 隔离实例，校准多进程合并口径）。
     // 放最后：一次全量带覆盖率的服务端测试约 3~4 分钟，失败早停要省时间。
-    { name: 'server-coverage', cmd: ['npm', '--prefix', 'server', 'run', '--silent', 'test:coverage'] },
+    //
+    // [D363 2026-12-03] 本项扩为**前后端两段覆盖率**（`scripts/coverage-gate.mjs`）：
+    // 前端阈值（vitest.config.ts 88/77/67/88）此前只在 CI 生效，D362 实测
+    // 「本地 57/57 全绿、前端 statements 85.53% < 88%」红了两周没人知道。
+    // 项名与项数保持不动（D347 零增长：不新增清单项，只在既有项内加强判据）；
+    // 名称沿用 `server-coverage` 是因为 CHANGELOG 按它记录历史红绿，改名等于让旧记录指向空。
+    { name: 'server-coverage', cmd: ['npm', 'run', '--silent', 'test:coverage:all'] },
   ];
   assertGateCap(full);
   if (quick) return list.filter((g) => !SLOW.has(g.name));

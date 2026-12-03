@@ -36,6 +36,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
@@ -197,6 +198,23 @@ test('①c [D260] 服务端覆盖率门禁三向接线：收口清单 / ci.yml /
   const serverPkg = JSON.parse(readFileSync(path.join(REPO, 'server', 'package.json'), 'utf8'));
   assert.match(serverPkg.scripts['test:coverage'] || '', /server-coverage-gate\.mjs/, 'test:coverage 没委托给确定性包装（合并口径未校准）');
   assert.ok(existsSync(path.join(REPO, 'scripts', 'server-coverage-gate.mjs')), '确定性包装脚本不存在');
+
+  // [D363] 本地收口这条必须**同时**覆盖前端：D362 实测「本地 57/57 全绿、前端 statements
+  // 85.53% < 阈值 88%」红了两周没人知道 —— 因为前端阈值只活在 CI（ci.yml）。
+  // 这三条断言钉住「前端覆盖率在本地收口里有执行路径」，防止它被悄悄改回只跑服务端。
+  assert.match(cov.cmd.join(' '), /test:coverage:all/, 'server-coverage 没指向 test:coverage:all（前端覆盖率又只剩 CI 跑）');
+  const rootPkg = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+  assert.match(rootPkg.scripts['test:coverage:all'] || '', /coverage-gate\.mjs/, 'test:coverage:all 没委托给 coverage-gate.mjs');
+  const covSrc = readFileSync(path.join(REPO, 'scripts', 'coverage-gate.mjs'), 'utf8');
+  // 精确匹配**步骤定义行**，不匹配注释。D363 缺陷注入实测过：宽正则 `/run-coverage\.mjs/`
+  // 会被脚本里的说明文字命中 —— 把前端步骤换成别的脚本后判据仍然绿（假绿）。
+  assert.match(covSrc, /name: 'frontend'[^\n]*args: \['scripts\/run-coverage\.mjs'\]/, '前端步骤没指向 scripts/run-coverage.mjs（前端阈值会重新变成 CI-only）');
+  assert.match(covSrc, /name: 'server'[^\n]*test:coverage/, '服务端步骤没指向 test:coverage');
+  // 第三向：脚本自证必须真跑得过（它自己检查两段步骤归属 + 退出码传播 + 成功不误判）。
+  const covSelf = spawnSync(process.execPath, ['scripts/coverage-gate.mjs', '--selftest'], {
+    cwd: REPO, encoding: 'utf8', shell: process.platform === 'win32',
+  });
+  assert.equal(covSelf.status, 0, `coverage-gate.mjs --selftest 红（判据可能已空转）：${(covSelf.stdout || covSelf.stderr || '').trim()}`);
 });
 
 test('② 不空转：两处引用到的 scripts/*.mjs 必须真实存在', () => {

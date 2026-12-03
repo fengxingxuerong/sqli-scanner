@@ -18,7 +18,7 @@ const FILE = join(DIR, 'rate-limit.json');
 
 after(() => rmSync(DIR, { recursive: true, force: true }));
 
-/** @param {string} file @returns {Promise<number>} */
+/** @param {string} file @returns {Promise<{status:number, degraded:boolean}>} */
 function runChild(file) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [CHILD], {
@@ -34,7 +34,11 @@ function runChild(file) {
       if (code !== 0) return reject(new Error(`子进程退出 ${code}: ${err}`));
       try {
         const last = out.trim().split('\n').pop();
-        resolve(JSON.parse(last).status);
+        // [D363] 把 fail-open 暴露成结果的一部分：锁抢不到时 rateLimit.js 会回落进程内计数，
+        // 这时「恰好一个 429 + 文件 count=3」必然不成立。以前只看到一句 not ok，
+        // 分不清是锁实现坏了还是机器太忙 —— 现在红的时候直接告诉你是哪一类。
+        const degraded = /回落进程内计数/.test(`${out}\n${err}`);
+        resolve({ status: JSON.parse(last).status, degraded });
       } catch {
         reject(new Error(`子进程输出不是 JSON: ${out} / ${err}`));
       }
@@ -43,7 +47,13 @@ function runChild(file) {
 }
 
 test('[D356-4] 三个真实进程共享同一窗口：max=2 恰好一个 429', async () => {
-  const statuses = await Promise.all([runChild(FILE), runChild(FILE), runChild(FILE)]);
+  const results = await Promise.all([runChild(FILE), runChild(FILE), runChild(FILE)]);
+  assert.equal(
+    results.filter((r) => r.degraded).length,
+    0,
+    `有子进程 fail-open 回落进程内计数（共享锁在超时内没抢到），本次数字不可信：${JSON.stringify(results)}`
+  );
+  const statuses = results.map((r) => r.status);
   assert.equal(statuses.filter((s) => s === 200).length, 2, `200 数不对：${statuses}`);
   assert.equal(statuses.filter((s) => s === 429).length, 1, `429 数不对：${statuses}`);
 

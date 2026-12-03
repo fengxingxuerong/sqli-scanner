@@ -68,7 +68,12 @@ export function createFileCounter(file, windowMs) {
         }
         writeState(file, state);
         return { ...state[key] };
-      }, { timeoutMs: 500, staleMs: 5000 });
+        // 临界区只有几行 JSON（亚毫秒级），但**抢锁者自身的调度延迟**不由临界区决定：
+        // 三个 Node 进程冷启动、或紧跟在前端覆盖率跑批之后的机器负载，实测能把 500ms
+        // 打穿 → fail-open 回落进程内计数 → rateLimit.multiprocess 的「count 必须为 3」
+        // 偶发不成立（D363 在 gate:close 里连红两次、单独跑三次全绿，就是这个形态）。
+        // 5s 留的是"还没被调度上"的余量；真卡死仍会 fail-open，失败策略不变。
+      }, { timeoutMs: 5000, staleMs: 5000 });
     },
   };
 }
