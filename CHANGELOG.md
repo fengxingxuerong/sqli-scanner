@@ -73,7 +73,7 @@
 
 **边界**：① 前端阈值本身一个数字都没改（88/77/67/88 原样）；② CI 侧未动——CI 原本就分别跑前后端覆盖率，本批只补本地收口；③ 本项只在 `gate:close` 全量里生效，`gate:fast` 不含它（批内快检仍靠受影响面推导）。
 
-验证：`node scripts/coverage-gate.mjs --selftest` → 4 条判据通过；`node scripts/gate-close.mjs --selftest` → 57 项、关键项齐全；`node --test server/tests/gateListWiring.guard.test.js` → 6/6；`node scripts/gate-close.mjs --list | grep server-coverage` → `npm run --silent test:coverage:all`；全量 `npm run gate:close` 见下条收口记录。
+验证：`node scripts/coverage-gate.mjs --selftest` → 4 条判据通过；`node scripts/gate-close.mjs --selftest` → 57 项、关键项齐全；`node --test server/tests/gateListWiring.guard.test.js` → 6/6；`node scripts/gate-close.mjs --list | grep server-coverage` → `npm run --silent test:coverage:all`；全量 `npm run gate:close` → **57/57 项通过**（`server-coverage` 项实测 789.6s、整轮约 17 分钟；D362 条目的 8m13s 是接入本项**之前**的旧耗时，不再作为本批耗时引用）。
 
 ### 2026-12-03 批次 D362 · 前端覆盖率门禁实红修复：历史存储层测试补齐
 
