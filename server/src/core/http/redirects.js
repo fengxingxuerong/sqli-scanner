@@ -7,7 +7,7 @@ import { URL } from 'url';
 import { assertSafeTargetForEgress, buildPinnedLookup } from './egressGuard.js';
 import { assertScanScope } from './scanScope.js';
 import {
-  isCrossOriginRedirect, resolveRedirectMethod, applyRedirectHeaders,
+  isCrossOriginRedirect, isCredentialOriginChange, resolveRedirectMethod, applyRedirectHeaders,
 } from './redirectPolicy.js';
 
   // 手动重定向跟随（P0-1）：最多 5 跳，每跳校验 Location 的 SSRF 策略
@@ -46,7 +46,8 @@ export async function _followRedirects(initial, opts, headers, proxyConf, timeou
         // [大文件二期拆分 2026-09-20] 跨域判定 / 方法降级 / 凭据头剥离三条安全判定
         // 已抽为 http/redirectPolicy.js 的纯函数（与 H2 路径共用同一份语义）。
         const crossOrigin = isCrossOriginRedirect(currentUrl, nextUrl);
-        activeHeaders = applyRedirectHeaders(activeHeaders, headers, crossOrigin);
+        const credentialOriginChange = isCredentialOriginChange(currentUrl, nextUrl);
+        activeHeaders = applyRedirectHeaders(activeHeaders, headers, { crossOrigin, credentialOriginChange });
         const method = resolveRedirectMethod(status, opts.method || 'GET');
         current = await this._rawRequest(
           // [P0-3] 重定向每跳也传 pinnedLookup（对重定向 URL 重新解析 DNS 钉死）
@@ -105,7 +106,8 @@ export async function _followRedirectsH2(opts, headers, timeoutMs, redirects, eg
         // [大文件二期拆分 2026-09-20] 三条安全判定改用 http/redirectPolicy.js 纯函数，
         // 与 H1 路径共用同一份语义（此前两处各自实现，凭据头删除的大小写处理不一致）。
         const crossOrigin = isCrossOriginRedirect(currentUrl, nextUrl);
-        activeHeaders = applyRedirectHeaders(activeHeaders, headers, crossOrigin);
+        const credentialOriginChange = isCredentialOriginChange(currentUrl, nextUrl);
+        activeHeaders = applyRedirectHeaders(activeHeaders, headers, { crossOrigin, credentialOriginChange });
         const method = resolveRedirectMethod(status, opts.method || 'GET');
         current = await this._rawUndici(
           { ...opts, url: nextUrl, method, data: method === 'GET' ? undefined : opts.data },

@@ -81,6 +81,9 @@ const brief = (r) => {
   const vulns = rep.vulns || [];
   return {
     hit: vulns.length > 0,
+    // [F-2 补漏] 主分支原先漏 ms：19 个命中靶点逐点打印 undefinedms，
+    // 无法区分"预算不够"和"某个点卡死"（无报告分支早在 D365 补过）。
+    ms: r.ms,
     techs: [...new Set(vulns.map(v => v.technique))].join('+'),
     dbms: rep.dbms || (rep.summary?.dbmsEvidence?.dbms) || '',
     risk: rep.riskLevel || '',

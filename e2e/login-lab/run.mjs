@@ -20,6 +20,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -151,8 +152,7 @@ async function runCli(args) {
 const target = await startTarget();
 const base = `http://127.0.0.1:${target.port}`;
 const outDir = path.join(ROOT, 'logs', 'login-lab-out');
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
+resetOutputDir(outDir);
 
 const COMMON = [
   '--level', '1', '--risk', '1', '--technique', 'union,error,boolean',

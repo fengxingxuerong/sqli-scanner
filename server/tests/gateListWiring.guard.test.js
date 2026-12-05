@@ -212,7 +212,7 @@ test('①c [D260] 服务端覆盖率门禁三向接线：收口清单 / ci.yml /
   assert.match(covSrc, /name: 'server'[^\n]*test:coverage/, '服务端步骤没指向 test:coverage');
   // 第三向：脚本自证必须真跑得过（它自己检查两段步骤归属 + 退出码传播 + 成功不误判）。
   const covSelf = spawnSync(process.execPath, ['scripts/coverage-gate.mjs', '--selftest'], {
-    cwd: REPO, encoding: 'utf8', shell: process.platform === 'win32',
+    cwd: REPO, encoding: 'utf8', shell: false,
   });
   assert.equal(covSelf.status, 0, `coverage-gate.mjs --selftest 红（判据可能已空转）：${(covSelf.stdout || covSelf.stderr || '').trim()}`);
 });

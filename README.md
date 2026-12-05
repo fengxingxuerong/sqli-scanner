@@ -1,9 +1,9 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5223%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5235%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
-> CI 的定时任务仅运行 WAF 真机链；完整前后端检查运行于 Push/PR 和手动触发。
+> CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
 > 定时任务成功不代表完整检查通过，发布判定仍以 `CHANGELOG.md` 与本地/远端门禁结果为准。
 
 **简体中文** | [English](README.en.md)
@@ -33,7 +33,7 @@
 </p>
 <p>
   <img src="docs/images/scan.png" width="800" alt="扫描页：目标输入、授权边界与 CI 退出码口径"><br>
-  <em>扫描页 —— 目标 URL 与三档强度；右侧固定展示授权边界（同源限定 / 重定向逐跳校验 / SSRF 严格模式）与 CI 退出码口径</em>
+  <em>扫描页 —— 目标 URL 与三档强度；右侧固定展示授权边界（scope 显式声明 / 启用后重定向逐跳校验 / SSRF 分层防护）与 CI 退出码口径</em>
 </p>
 <p>
   <img src="docs/images/scan-progress.png" width="800" alt="扫描进行中：实时进度与阶段耗时"><br>
@@ -111,7 +111,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
 -o, --out <dir>                              # 输出目录
     --fix-prompt [dir]                       # 生成「给编码代理的修复提示词」（改哪/怎么改/改完怎么验；不自动改代码）
     --repro-check [dir]                      # 复现检查：PoC 重放 2 次判「已复现/单次命中」，产出 repro-*.sh + expect.json
-    --scope <域名/CIDR,...>                  # 授权范围（缺省按目标同源执行）
+    --scope <域名/CIDR,...>                  # 授权范围（留空不启用额外 scope 白名单；SSRF 防护仍生效）
     --level 1-5 --risk 1-3 --technique union,error,... --tamper <链>
     --timeout <ms> --quiet --no-ledger
 ```
@@ -137,11 +137,11 @@ $ echo $?   # 2（发现 High，CI 门禁生效）
 
 | 维度 | 口径 |
 |---|---|
-| **默认范围** | 目标 URL **同源**（scheme + host + port）；`config.scope` 未配置时按此执行并在报告中如实标注 |
-| **显式范围** | `--scope <域名/CIDR/URL 前缀,...>`；越界目标在**发起任何请求前**被拒（`core/scopeGuard.js`） |
-| **重定向** | 每一跳都重新校验授权范围，目标 302 到未授权主机时后续请求立即停止（防「统一登录/CDN 回源」逃逸） |
+| **默认范围** | `config.scope` 留空时**不启用额外授权白名单**；主目标与重定向仍受 SSRF 防护。授权测试建议显式声明 scope，报告按实际配置标注 |
+| **显式范围** | `--scope <域名/CIDR/URL 前缀,...>`；越界目标在**发起请求前**被拒（`core/scopeGuard.js`） |
+| **重定向** | 启用 scope 后，每一跳都重新校验授权范围，目标 302 到范围外地址时后续请求立即停止（防「统一登录/CDN 回源」逃逸）；跨 origin（含端口变化）会剥离 Authorization，跨主机/协议会剥离 Cookie |
 | **SSRF 防护** | 云元数据/链路本地等基础层无条件拒绝；CLI 默认允许回环/私网（`SSRF_STRICT=1` 收紧），MCP 默认拒绝回环/私网；显式放行用 `SSRF_ALLOW_PRIVATE=1` 或 `SSRF_ALLOW_CIDRS=<CIDR>` |
-| **二阶触发页** | 与主目标同受 scope 约束（存储点在圈内不代表回显页在圈内） |
+| **二阶触发页** | 启用 scope 后与主目标同受约束（存储点在圈内不代表回显页在圈内） |
 | **注入点范围** | 默认 query + body（含 JSON 嵌套）；`--test-headers` / `--test-path` 显式开启后追加请求头与 path 段（[D154] path 面：末段必测、含数字的中间段也测、`.json` 等数据后缀段保留后缀只换前缀、纯路由段与静态资源跳过，每目标最多 6 点——旧口径「只测末段 + 含点即静态」在 `e2e/detect-surface-lab` 上实测漏检多段路径中间 id 与 `.json` 后缀段，修复后 10/10 用例通过、安全对照 0 误报）；`--test-param-names` 追加「参数名本身」注入点（后端把键名/元素名当列名/排序名拼 SQL 时，值被参数化 ⇒ 只有改名能打；覆盖 query、[D103] JSON body 键名、[D105] XML body 元素名、[D106] ORDER BY 固定后缀位置、**[D166] multipart 表单字段名**——XML 受 NameChar 约束走算术位移探针（仅数值语境列可判），ORDER BY 位置与 multipart 字段名走序数差分探针（`{名}, 1` vs `{名}, 9999`），字段改名时内容原样保留） |
 
 ### 支持的注入与漏洞类型
@@ -391,7 +391,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（620 个用例）
 npm test
 
-# 服务端测试（4609 个用例）
+# 服务端测试（4621 个用例）
 cd server && npm test
 
 # 全部测试
@@ -404,7 +404,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 620/620 通过（覆盖率门禁 stmts 88.57 / branch 79.72 / func 85.00，阈值 88/77/67）
-- 服务端测试: 4609 用例（4603 pass / 0 fail / 6 skip，并发口径 2026-12-05 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.52 / branch 81.59 / func 90.17，阈值 85/74/77）
+- 服务端测试: 4621 用例（4615 pass / 0 fail / 6 skip，并发口径 2026-12-05 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.52 / branch 81.59 / func 90.17，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

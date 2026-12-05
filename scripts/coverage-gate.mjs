@@ -32,6 +32,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveChildProcess } from './lib/childProcess.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -59,7 +60,7 @@ function parkStaleCoverage() {
  * @type {Array<{name:string, bin:string, args:string[]}>}
  */
 const STEPS = [
-  { name: 'frontend', bin: process.execPath, args: ['scripts/run-coverage.mjs'] },
+  { name: 'frontend', bin: 'node', args: ['scripts/run-coverage.mjs'] },
   { name: 'server', bin: 'npm', args: ['--prefix', 'server', 'run', '--silent', 'test:coverage'] },
 ];
 
@@ -70,13 +71,14 @@ const STEPS = [
  * @returns {number} 子进程退出码（被信号杀死或起不来时为 1）
  */
 function runStep(step, opts = {}) {
-  const r = spawnSync(step.bin, step.args, {
+  const child = resolveChildProcess(step.bin, step.args);
+  const r = spawnSync(child.bin, child.args, {
     cwd: ROOT,
     stdio: 'pipe',
     encoding: 'utf8',
     // 覆盖率 TAP 输出可达数 MB（gate-close 曾因 1MB 默认缓冲被 ENOBUFS 掐断）
     maxBuffer: 64 * 1024 * 1024,
-    shell: process.platform === 'win32',
+    shell: child.shell,
   });
   const code = r.status ?? 1;
   if (code !== 0 && !opts.quiet) {
@@ -121,20 +123,24 @@ function selftest() {
   }
 
   // 判据能红：失败命令必须传出非 0
-  const red = runStep({ name: 'selftest-red', bin: process.execPath, args: ['-e', 'process.exit(3)'] }, { quiet: true });
+  const red = runStep({ name: 'selftest-red', bin: 'node', args: ['-e', 'process.exit(3)'] }, { quiet: true });
   if (red === 0) bad.push('失败命令的退出码没传出来（判据恒绿）');
   if (red !== 3) bad.push(`退出码被改写（期望 3，实得 ${red}）`);
 
   // 判据能绿：成功命令必须传 0
-  const green = runStep({ name: 'selftest-green', bin: process.execPath, args: ['-e', 'process.exit(0)'] }, { quiet: true });
+  const green = runStep({ name: 'selftest-green', bin: 'node', args: ['-e', 'process.exit(0)'] }, { quiet: true });
   if (green !== 0) bad.push(`成功命令被判红（实得 ${green}）`);
+
+  // Windows 的 npm 启动方式也要真跑：只测 node 会漏掉 npm.cmd EINVAL。
+  const npmVersion = runStep({ name: 'selftest-npm', bin: 'npm', args: ['--version'] }, { quiet: true });
+  if (npmVersion !== 0) bad.push(`npm 无法经统一子进程解析器启动（实得 ${npmVersion}）`);
 
   if (bad.length) {
     console.error('[coverage] ✗ 自证失败：');
     for (const b of bad) console.error('    · ' + b);
     return 1;
   }
-  console.log('[coverage] ✓ 自证通过（4 条：两段步骤归属、失败退出码传播、成功不误判）');
+  console.log('[coverage] ✓ 自证通过（5 条：两段步骤归属、失败退出码传播、成功不误判、npm 可启动）');
   return 0;
 }
 

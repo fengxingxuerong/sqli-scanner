@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-12-05 批次 D368 · 外部裁判证据常态化（已落地，CI 远端待验证）
+
+承接[渗透能力评估与优化路线图（12-05）](docs/渗透能力评估与优化路线图-2026-12-05.md) §7.2 第 3、8 条与 D359 主体。
+
+- **nightly 不再空转**：`acceptance` job 从 `if: always() && event_name != 'schedule'` 改为 `if: always()`，六个外部裁判每天有一次全量机会；前置门禁仍把 failure/cancelled 判红。
+- **证据可下载**：`scripts/external-judge-manifest.mjs` 从质量台账提取 verified 声明，每条绑定版本/样本数（`evidence`）、复现命令（`refute_cmd`）、不能外推的边界（`caveat`）与落盘证据 SHA256；产物随 `acceptance-report` artifact 一起发布，含六个 `external-judge-*.md`。
+- **证据入账**：新增 `external-judge-vulnlab-d368`（三档真值 2/2 + 修复档 0/1 误报），六家外部裁判在台账中均有 verified 条目；本机生成清单 **6/6 verified**。
+- **AI 边界**：`docs/ReportAI-人在回路边界-D368.md` 写死三条硬约束（只解释与复核 / 不改写检测结论 / 不决定测试行为），行为断言见 `aiHumanInLoop.guard.test.js`。
+- **验证**：两份守卫 9/9；刷新 facts 后服务端 4621 例（4615 pass / 0 fail / 6 skip），`gate:fast` 25/25。
+
+**边界（不得说成已完成）**：本机 Docker 未运行，nightly CI 的远端实跑未验证；未新增未经真机验证的外部靶场声明；清单证明的是证据可下载、可复跑，不等于第三方独立复核已完成。
+
+---
+
 ## 2026-12-05 批次 D367 · 证据分级与 OWASP 双编号（已落地，整批收口见 CHANGELOG）
 
 - `evidenceLevel`（疑似/已确认/已证明）：把 PoC / repro / 定库证据 / 服务端数据四项汇总成单一等级；「已证明」四项缺一不可，降级必须带 `evidenceReasons`。MCP `get_findings` 与 SARIF 已接线。

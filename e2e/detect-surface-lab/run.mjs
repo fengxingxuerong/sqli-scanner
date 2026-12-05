@@ -11,6 +11,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -274,7 +275,7 @@ async function waitReady() {
  */
 function scanCase(c) {
   const outDir = path.join(RESULTS, c.id);
-  fs.rmSync(outDir, { recursive: true, force: true });
+  resetOutputDir(outDir);
   const extra = [];
   let targetArgs;
   if (c.multipart) {

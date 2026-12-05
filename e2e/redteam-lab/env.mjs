@@ -65,7 +65,7 @@ try {
   // ⚠️ 不要加 --skip-grant-tables：它会顺带禁用 TCP（日志里 port: 0、
   // "TCP/IP, --shared-memory, or --named-pipe should be configured"），靶场用的正是 TCP。
   // 口令问题改由 LAB_DB_PASSWORD 解决。
-  mysqld = spawn(MYSQLD, ['--console'], { cwd: MYSQL_CWD, stdio: ['ignore', 'ignore', 'ignore'] });
+  mysqld = spawn(MYSQLD, ['--console'], { cwd: MYSQL_CWD, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true });
   mysqld.on('error', (e) => console.error(`[env] mysqld 启动失败：${e.message}`));
   await waitPort(3306, 60000);
   console.log('[env] MySQL 就绪（3306）');
@@ -83,7 +83,7 @@ try {
     console.warn(`[env] 未找到 postgres 二进制：${PG_EXE} → 跳过（OOB 相关 e2e 不可用，MySQL 靶场不受影响）`);
   } else {
     console.log(`[env] 启动 PostgreSQL：${PG_EXE}`);
-    pgProc = spawn(PG_EXE, ['-D', PG_DATA], { cwd: PG_DATA, stdio: ['ignore', 'ignore', 'ignore'] });
+    pgProc = spawn(PG_EXE, ['-D', PG_DATA], { cwd: PG_DATA, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true });
     pgProc.on('error', (e) => console.error(`[env] postgres 启动失败：${e.message}`));
     try {
       await waitPort(5432, 60000);

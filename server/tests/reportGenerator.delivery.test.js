@@ -40,7 +40,8 @@ test('buildDelivery: 元信息含耗时/请求总数/测试范围', () => {
   const d = buildDelivery(mkReport());
   assert.equal(d.meta.durationText, '30.0s');
   assert.equal(d.meta.requestCount, 95);
-  assert.match(d.meta.scope, /同源/);
+  assert.match(d.meta.scope, /未配置额外 scope 白名单/);
+  assert.match(d.meta.scope, /SSRF 防护/);
   assert.equal(d.meta.level, 3);
   assert.equal(d.meta.techniques, 'union/error/boolean/time');
 });

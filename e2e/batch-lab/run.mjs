@@ -21,6 +21,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -101,8 +102,7 @@ async function runCli(args) {
 
 const target = await startSqliteTarget();
 const outDir = path.join(ROOT, 'logs', 'batch-lab-out');
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
+resetOutputDir(outDir);
 
 // 靶站基址（单一真值源）。
 // ⚠️ 此前 `base` 只定义在「场景 B」的块作用域里，而场景 C1/C3 也引用它 —— ESLint no-undef

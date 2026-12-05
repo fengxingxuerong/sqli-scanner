@@ -168,7 +168,7 @@ function printHelp() {
       --level <1-5>            检测等级（默认 1）
       --risk <1-3>             风险等级（默认 1）
       --tamper <list>          tamper 插件链（WAF 绕过）
-      --scope <list>           授权范围（域名/CIDR 白名单；缺省按目标同源执行）
+      --scope <list>           授权范围（域名/CIDR 白名单；留空不启用额外 scope，SSRF 防护仍生效）
       --proxy <url>            代理（如 http://127.0.0.1:7890）
       --timeout <ms>           扫描超时（默认 0 = 不限）
       --test-headers           把请求头作为注入点测试
@@ -417,7 +417,7 @@ async function main() {
     console.log(`  目标      : ${target}`);
     console.log(`  请求方法  : ${args.method || 'GET'}`);
     console.log(`  检测配置  : level=${cfg.level ?? DEFAULT_CONFIG.level} · risk=${cfg.risk ?? DEFAULT_CONFIG.risk} · 技术=${cfg.techniques ? cfg.techniques.join('/') : '引擎按 risk 自动选池'}`);
-    console.log(`  测试范围  : ${scopeRules.enabled ? scopeRules.raw.join(', ') : '未显式配置——按「目标 URL 同源」口径执行'}`);
+    console.log(`  测试范围  : ${scopeRules.enabled ? scopeRules.raw.join(', ') : '未配置额外 scope 白名单（SSRF 防护仍生效）'}`);
     console.log(`  输出格式  : ${opts.formats.join(', ')}`);
     console.log(`  ⚠ ${AUTHORIZATION_NOTE}`);
     console.log('');
@@ -487,7 +487,7 @@ async function main() {
     scanId: report.scanId,
     target: report.target?.baseUrl || target,
     method: report.target?.method || args.method || 'GET',
-    scope: scopeRules.enabled ? '显式授权范围' : '目标 URL 同源',
+    scope: scopeRules.enabled ? '显式授权范围' : '未配置额外 scope 白名单（SSRF 防护仍生效）',
     startedAt: report.startedAt || null,
     finishedAt: report.finishedAt || null,
     durationMs: Date.now() - t0,

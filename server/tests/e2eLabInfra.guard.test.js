@@ -41,6 +41,8 @@ const SRC = {
   redteam: codeOnly(read('e2e/redteam-lab/run-scan.mjs')),
   runAll: codeOnly(read('e2e/run-all.mjs')),
   detectServer: codeOnly(read('e2e/detect-surface-lab/server.mjs')),
+  redteamEnv: codeOnly(read('e2e/redteam-lab/env.mjs')),
+  sqlmapBridge: codeOnly(read('server/src/engine/sqlmapBridge.js')),
 };
 
 test('分母守卫：读到的确实是目标文件且内容非空（否则下面所有断言都在空转）', () => {
@@ -81,6 +83,19 @@ test('F-1 两处 detached Node 启动器必须带 windowsHide', () => {
   }
 });
 
+test('F-1 残余：redteam env / sqlmap 旁路的控制台子进程必须带 windowsHide', () => {
+  // 2026-12-05 全量体检：run-all 期间看门狗曾记到 2 个新增可见 Terminal 窗口。
+  // 两次隔离复跑均 0 窗口（无法归因到具体代码路径），但这两处 spawn 的控制台子进程
+  // 确实没有 windowsHide —— 属于同一类隐患，先结构性堵死。
+  for (const [name, src] of [['redteam-lab/env.mjs', SRC.redteamEnv], ['sqlmapBridge.js', SRC.sqlmapBridge]]) {
+    const spawns = src.match(/spawn\([^;]*?\)/gs) || [];
+    assert.ok(spawns.length > 0, `${name} 找不到 spawn —— 判据失去分母`);
+    for (const s of spawns) {
+      assert.match(s, /\bwindowsHide:\s*true/, `${name} 的控制台子进程 spawn 没带 windowsHide：${s.slice(0, 140)}`);
+    }
+  }
+});
+
 test('F-1 附带坑：run-with-sandbox.py 的子进程必须显式传 stdin', () => {
   const m = SRC.sandbox.match(/subprocess\.run\([\s\S]*?\)\s*\n/);
   assert.ok(m, '找不到 subprocess.run 调用');
@@ -94,6 +109,16 @@ test('F-2 无报告分支必须带 ms（否则逐靶点打印 undefinedms）', (
   const noReport = m[0].match(/if \(!r\.report\) return \{[^}]*\}/);
   assert.ok(noReport, '找不到无报告分支');
   assert.match(noReport[0], /\bms:\s*r\.ms\b/, '无报告分支漏 ms');
+});
+
+test('F-2 brief() 两条返回分支都必须带 ms（命中靶点原先打印 undefinedms）', () => {
+  const m = SRC.redteam.match(/const brief =[\s\S]*?\n\};/);
+  assert.ok(m, '截不到 brief 函数体');
+  const returns = [...m[0].matchAll(/return \{[\s\S]*?\};/g)].map((x) => x[0]);
+  assert.ok(returns.length >= 2, `brief 只有 ${returns.length} 条 return 分支 —— 判据失去分母`);
+  for (const ret of returns) {
+    assert.match(ret, /\bms:\s*r\.ms\b/, `brief 分支漏 ms：${ret.slice(0, 120)}`);
+  }
 });
 
 test('F-2 redteam-lab 必须有单独超时覆盖（默认 300s 实测稳定被强杀）', () => {
@@ -116,6 +141,25 @@ test('F-8 参数面三靶场必须走自起沙箱，且 detect-surface 口令兼
   const pwLine = SRC.detectServer.split('\n').find((l) => /password:\s*process\.env/.test(l));
   assert.ok(pwLine, 'detect-surface 找不到 password 配置');
   assert.match(pwLine, /MYSQL_PASSWORD/, 'detect-surface 没读沙箱注入的 MYSQL_PASSWORD');
+});
+
+// ── D377：宿主 safe-delete 阈值导致的靶场假失败 ─────────────────────────────────
+test('靶场清理不得用 rmSync 批量删目录（宿主 >50 文件阈值会让断言没跑就红）', () => {
+  for (const rel of [
+    'e2e/detect-surface-lab/run.mjs',
+    'e2e/api-range-lab/run.mjs',
+    'e2e/batch-lab/run.mjs',
+    'e2e/login-lab/run.mjs',
+    'e2e/signed-api-lab/run.mjs',
+    'e2e/bearer-lab/run.mjs',
+  ]) {
+    const src = codeOnly(read(rel));
+    assert.ok(!/rmSync\([^)]*recursive:\s*true/.test(src), `${rel} 仍在批量删目录`);
+    assert.match(src, /resetOutputDir/, `${rel} 没走归档式清理`);
+  }
+  const fileWrite = codeOnly(read('e2e/fileops/exploit-file-write.e2e.mjs'));
+  assert.ok(!/rmSync\(/.test(fileWrite), 'fileWrite 不应删除旧文件，应用唯一文件名');
+  assert.match(fileWrite, /pwned-\$\{process\.pid\}/, 'fileWrite 没用唯一文件名');
 });
 
 // ── D366 F-5：AGENTS.md 口径与 stale 规则 ─────────────────────────────────────
@@ -147,6 +191,10 @@ test('反例自证：把三处修正回退成旧形态，各断言必须红（sc
   const noMs = 'if (!r.report) return { hit: false, techs: "" };';
   assert.ok(!/\bms:\s*r\.ms\b/.test(noMs), '无 ms 键的旧形态必须不满足判据');
   assert.ok(!oldBrief.includes('ms: r.ms'));
+  const oldMain = 'return { hit: true, techs: "union", reqs: 78 };';
+  assert.ok(!/\bms:\s*r\.ms\b/.test(oldMain), '有报告分支漏 ms 的旧形态必须判红');
+  const oldConsoleSpawn = "spawn(MYSQLD, ['--console'], { cwd, stdio: ['ignore', 'ignore', 'ignore'] })";
+  assert.ok(!/\bwindowsHide:\s*true/.test(oldConsoleSpawn), '未隐藏的控制台子进程旧形态必须判红');
 
   const oldDeps = "{ name: 'param-name-lab', entry: '...', deps: ['mysql'] }";
   assert.ok(!/deps:\s*\[['"]sandbox['"]\]/.test(oldDeps), 'mysql 依赖的旧形态必须不满足判据');

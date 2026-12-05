@@ -7,17 +7,19 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 41 个批次（D321–D367，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
+**本段覆盖 43 个批次（D321–D368，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D368 | 12-05 | 外部裁判证据常态化 |
 | D367 | 12-05 | 证据分级与 OWASP 双编号 |
 | D366 | 12-05 | 利用台授权声明闭环与 sqlmap 命中口径 |
 | D365 | 12-05 | 靶场基础设施修复（零弹窗 / 超时预算 / 覆盖缺口） |
-| D358 | 12-04 | 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭） |
+| D364 | 12-04 | scope 口径、重定向凭据边界与 Windows 门禁路径修复 |
+| D358 | 12-04 | 事件循环 p95、队列失败率与导出指标（3/5 子项，整批未关闭） |
 | D363 | 12-03 | 前端覆盖率接进本地收口（零增长，扩既有项） |
 | D362 | 12-03 | 前端覆盖率门禁实红修复：历史存储层测试补齐 |
 | D354 | 12-02 | 请求级并发信号量 + 轻量状态端点 |
@@ -57,6 +59,17 @@
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
 
+### 2026-12-05 批次 D368 · 外部裁判证据常态化
+
+- **nightly 外部裁判不再被整 job 跳过**：`.github/workflows/ci.yml` 的 `acceptance` 原为 `if: always() && github.event_name != 'schedule'`，每日 03:00 的定时触发里整道验收门禁（含六个外部裁判）根本不起；改为 `if: always()`，`needs.test-server` 在 schedule 下为 skipped 时照常起，前置步骤只把 failure/cancelled 判红。保留 push/PR 全量，nightly 多一次独立证据机会。
+- **证据清单与产物发布**：新增 `scripts/external-judge-manifest.mjs`，从 `docs/_claims-ledger.json` 提取六家外部裁判的 verified 声明，每条绑定 evidence（版本/样本数）、refute_cmd（复现命令）、caveat（不能外推的边界）与落盘证据的 SHA256；产物 `e2e/results/external-judges-manifest.json` 与六个 `external-judge-*.md` 随 `acceptance-report` artifact 发布。本机生成 **6/6 verified**（juice-shop / vampi / dvwa / benchmark / dvga / vulnlab），缺任一项即降为 unverified 并告警。
+- **VulnLab 证据入账**：新增 `external-judge-vulnlab-d368`——官方 manifest 三档真值在 pin 源码 + PHP 8.3 真机上实跑，low 1/1、medium 1/1、high 修复档 0/1 误报；`refute_cmd` 可以在同版本靶场重放。六家外部裁判现均有 verified 条目，声明与证据不再分离。
+- **AI 人在回路边界成文**：`docs/ReportAI-人在回路边界-D368.md` 写死三条硬约束——AI 只解释与复核、不改写 `vulns` / `technique` / `evidenceLevel` / `verdict` 等检测结论、不决定目标/scope/payload/重跑；`generateAiReport` 返回纯 `aiReport` 产物且不修改输入报告，失败只影响 AI 报告本身。
+- **验证**：`server/tests/externalJudgeEvidence.guard.test.js` + `server/tests/aiHumanInLoop.guard.test.js` 9/9（含「schedule 被跳过」与「AI 结果带 vulns」反例自证）；刷新 facts 后服务端 4621 例（4615 pass / 0 fail / 6 skip），`gate:fast` 25/25。README 与 CI 文档的定时口径同步更正。
+- **边界**：本机 Docker 未运行，nightly CI 尚未在远端实跑，artifact 的可下载性只在本机产物形态上验证；清单绑定的是仓库内既有证据与复现命令，不等于第三方独立复核已完成；未新增任何未真机验证的外部靶场声明。
+
+---
+
 ### 2026-12-05 批次 D367 · 证据分级与 OWASP 双编号
 
 - **发现级证据充分性**：新增 `server/src/services/evidenceLevel.js`（纯函数，零 IO、永不抛），把已有三样原料——PoC（`vuln.poc`）、复现判定（`vuln.repro.status`）、定库证据（`summary.dbmsEvidence.level`）——加服务端数据证据汇总成单一 `evidenceLevel`（疑似 / 已确认 / 已证明）。**已证明门槛刻意严苛**：重放一致 + 可执行 PoC + 方言真引擎验证 + 有服务端侧数据证据，四项缺一不可；「reproduced 只表示两次响应一致，不等于漏洞仍存在」写进模块口径。降级时 `evidenceReasons` 逐项说明缺什么，杜绝只给等级不给理由。
@@ -88,7 +101,17 @@
 
 ---
 
-### 2026-12-04 批次 D358 · 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭）
+### 2026-12-04 批次 D364 · scope 口径、重定向凭据边界与 Windows 门禁路径修复
+
+- **scope 声明与实现对齐**：代码与既有 UI/测试的实际语义是「`scope` 留空 = 不启用额外授权白名单」，此前 README、中英文帮助、MCP 描述、一键扫描摘要与报告元信息却写成「默认目标同源」。统一改为真实行为，并明确 SSRF 防护不等于授权范围约束；启用 scope 后的逐跳校验逻辑不变。
+- **重定向凭据收紧**：新增 `isCredentialOriginChange`，Authorization / Proxy-Authorization 在 protocol、hostname 或端口任一变化时剥离；Cookie 继续按既有 host/protocol 策略处理。H1/H2 两条重定向路径共用同一判定。新增纯函数与真实本地双服务回归，验证跨端口不再收到 Authorization。
+- **Windows 子进程修复**：新增 `scripts/lib/childProcess.mjs`，优先用当前 Node 执行 `npm-cli.js`，避免 `C:\Program Files\...` 经 shell 被拆成 `C:\Program`，也避免 Node 24 直接 spawn `npm.cmd` 的 `EINVAL`。`coverage-gate` / `gate-close` / `gate-fast` 统一使用；覆盖率自证新增真实 `npm --version` 检查。
+- **验证**：重定向/报告定向 40/40；i18n 与报告格式定向 28/28；服务端全量 4589 例（4583 pass / 0 fail / 6 skip）；前端 618/618；`npm run typecheck`、`npm run lint`（仅原有 4 warning）、`readme:check`、`refs:check`、`module-loadable`、`stale-claim-check`、覆盖率自证均通过。
+- **后续收口**：`reportStream.streamText` 按选块、指标采样、背压写出、定期让出拆为独立函数，圈复杂度降至门禁线以下；`stale-claim-check` 自证样本校验抽为 `verifySamples`，同时修正 `fail` 声明晚于检查循环的潜在 TDZ 问题。`reportStream.test.js` 5/5、`complexity-guard`、`typecoverage-guard`、`duplication-guard`、`stale-claim-check --selftest` 均通过。`exportStream.probe.mjs` 的 `checkStreamMetrics` / `measure` 无外部消费者，已取消多余 `export`（保留文件内调用与 `--selftest`）；`deadcode-guard` 现为 0 个未使用导出、0 个基线豁免，探针 `--selftest` 4 向通过。
+
+---
+
+### 2026-12-04 批次 D358 · 事件循环 p95、队列失败率与导出指标（3/5 子项，整批未关闭）
 
 **来源**：[优化交接文档 D358](docs/优化交接文档-2026-12-01.md) 五任务中的第 4（事件循环 p95/p99 报告）与第 5（写盘队列长度与失败率指标）。此前 eventLoop 只有 p99/max、队列只有计数——卡顿水位和审计丢盘率都不是「一眼可读的指标」。
 
@@ -100,7 +123,9 @@
 
 **判据口径**：判红靠**结构不变量**（字段存在、0..1、p95 取自 95 分位、指标与计数同源），不拿墙钟数值硬判红——D316 已实测 Windows/Node 24 上同步长条幅值入账随上下文漂移，拿墙钟当阈值等于在测机器负载。
 
-**边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、2（报告导出 p95 与内存峰值）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺；门禁清单仍 57 项（在既有模块内加强，未新增项）。整批仍开放。
+**第二个子项（原任务 2：报告导出 p95 与内存峰值）**：`reportStream.js` 增加**可选** `opts.metrics`（不传即零开销，不读时钟、不采 RSS），在真实写出路径逐段记 writeMs（含背压 drain 等待）与 RSS 采样；导出纯函数 `createStreamMetrics` / `summarizeStreamMetrics` 折算 chunks / p95 / max / RSS 峰值与增量。新建 `e2e/perf/exportStream.probe.mjs`：真 HTTP 跑 10MB 导出，判据是**结构不变量**（字节完整、无 Content-Length、分块数>1、p95≤max、RSS 合法）+ 4 向自证（真样本 + 3 反例）；指标落盘 `docs/_perf-stream-metrics.json`（本机实测 320 段、p95 0.1ms、max 3.5ms、RSS 增量 23.3MB，只供跨版本对照，不拿墙钟/内存绝对值硬判）。`reportStream.test.js` 5/5，结构断言随 server-coverage 全量测试进门禁。
+
+**边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺；导出 p95 是单段写+背压等待的墙钟毫秒，RSS 是进程级采样（含 Node 基线），不做跨机器比较；门禁清单仍 57 项（在既有模块内加强，未新增项）。整批仍开放。
 
 验证：`node --test server/tests/{eventLoopWatch,ledgerQueue,healthRoutes,ledgerPersist.queue}.test.js` → 25/25；`npm run typecheck` → exit 0；`npm run facts:refresh` → badge 5197、服务端 4585/4579 pass/0 fail/6 skip、覆盖率 lines 95.52 / branch 81.59 / func 90.17；`npm run gate:close` → **57/57 项通过**（整轮 17m30s，server-coverage 823.5s）；`facts:check` / `readme:check` → exit 0。
 

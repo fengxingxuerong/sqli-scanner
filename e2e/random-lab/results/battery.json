@@ -1,8 +1,8 @@
 {
-  "at": "2026-11-03T15:27:02.314Z",
-  "seed": 123456789,
+  "at": "2026-12-05T07:47:06.362Z",
+  "seed": 456820662,
   "cases": 24,
-  "mysql": "127.0.0.1:3306",
+  "mysql": "127.0.0.1:3308",
   "unobservable": [],
   "recall": {
     "hit": 12,
@@ -17,8 +17,8 @@
   "missByShape": {},
   "results": [
     {
-      "id": "c00-str",
-      "shape": "str",
+      "id": "c00-num",
+      "shape": "num",
       "vulnerable": true,
       "detected": true,
       "status": "done",
@@ -32,8 +32,8 @@
       ]
     },
     {
-      "id": "c01-param",
-      "shape": "param",
+      "id": "c01-whitelist",
+      "shape": "whitelist",
       "vulnerable": false,
       "detected": false,
       "status": "done",
@@ -41,13 +41,12 @@
       "dbms": []
     },
     {
-      "id": "c02-strparen",
-      "shape": "strparen",
+      "id": "c02-orderby",
+      "shape": "orderby",
       "vulnerable": true,
       "detected": true,
       "status": "done",
       "techs": [
-        "union",
         "error",
         "boolean"
       ],
@@ -56,30 +55,7 @@
       ]
     },
     {
-      "id": "c03-param",
-      "shape": "param",
-      "vulnerable": false,
-      "detected": false,
-      "status": "done",
-      "techs": [],
-      "dbms": []
-    },
-    {
-      "id": "c04-paren",
-      "shape": "paren",
-      "vulnerable": true,
-      "detected": true,
-      "status": "done",
-      "techs": [
-        "union",
-        "boolean"
-      ],
-      "dbms": [
-        "MySQL"
-      ]
-    },
-    {
-      "id": "c05-escape",
+      "id": "c03-escape",
       "shape": "escape",
       "vulnerable": false,
       "detected": false,
@@ -88,7 +64,7 @@
       "dbms": []
     },
     {
-      "id": "c06-strparen",
+      "id": "c04-strparen",
       "shape": "strparen",
       "vulnerable": true,
       "detected": true,
@@ -96,6 +72,29 @@
       "techs": [
         "union",
         "error",
+        "boolean"
+      ],
+      "dbms": [
+        "MySQL"
+      ]
+    },
+    {
+      "id": "c05-whitelist",
+      "shape": "whitelist",
+      "vulnerable": false,
+      "detected": false,
+      "status": "done",
+      "techs": [],
+      "dbms": []
+    },
+    {
+      "id": "c06-paren",
+      "shape": "paren",
+      "vulnerable": true,
+      "detected": true,
+      "status": "done",
+      "techs": [
+        "union",
         "boolean"
       ],
       "dbms": [
@@ -112,54 +111,7 @@
       "dbms": []
     },
     {
-      "id": "c08-like",
-      "shape": "like",
-      "vulnerable": true,
-      "detected": true,
-      "status": "done",
-      "techs": [
-        "union",
-        "error",
-        "boolean"
-      ],
-      "dbms": [
-        "MySQL"
-      ]
-    },
-    {
-      "id": "c09-whitelist",
-      "shape": "whitelist",
-      "vulnerable": false,
-      "detected": false,
-      "status": "done",
-      "techs": [],
-      "dbms": []
-    },
-    {
-      "id": "c10-orderby",
-      "shape": "orderby",
-      "vulnerable": true,
-      "detected": true,
-      "status": "done",
-      "techs": [
-        "error",
-        "boolean"
-      ],
-      "dbms": [
-        "MySQL"
-      ]
-    },
-    {
-      "id": "c11-intval",
-      "shape": "intval",
-      "vulnerable": false,
-      "detected": false,
-      "status": "done",
-      "techs": [],
-      "dbms": []
-    },
-    {
-      "id": "c12-str",
+      "id": "c08-str",
       "shape": "str",
       "vulnerable": true,
       "detected": true,
@@ -174,8 +126,8 @@
       ]
     },
     {
-      "id": "c13-escape",
-      "shape": "escape",
+      "id": "c09-param",
+      "shape": "param",
       "vulnerable": false,
       "detected": false,
       "status": "done",
@@ -183,8 +135,8 @@
       "dbms": []
     },
     {
-      "id": "c14-like",
-      "shape": "like",
+      "id": "c10-num",
+      "shape": "num",
       "vulnerable": true,
       "detected": true,
       "status": "done",
@@ -198,8 +150,8 @@
       ]
     },
     {
-      "id": "c15-whitelist",
-      "shape": "whitelist",
+      "id": "c11-escape",
+      "shape": "escape",
       "vulnerable": false,
       "detected": false,
       "status": "done",
@@ -207,7 +159,78 @@
       "dbms": []
     },
     {
-      "id": "c16-strparen",
+      "id": "c12-num",
+      "shape": "num",
+      "vulnerable": true,
+      "detected": true,
+      "status": "done",
+      "techs": [
+        "union",
+        "error",
+        "boolean"
+      ],
+      "dbms": [
+        "MySQL"
+      ]
+    },
+    {
+      "id": "c13-param",
+      "shape": "param",
+      "vulnerable": false,
+      "detected": false,
+      "status": "done",
+      "techs": [],
+      "dbms": []
+    },
+    {
+      "id": "c14-paren",
+      "shape": "paren",
+      "vulnerable": true,
+      "detected": true,
+      "status": "done",
+      "techs": [
+        "union",
+        "boolean"
+      ],
+      "dbms": [
+        "MySQL"
+      ]
+    },
+    {
+      "id": "c15-intval",
+      "shape": "intval",
+      "vulnerable": false,
+      "detected": false,
+      "status": "done",
+      "techs": [],
+      "dbms": []
+    },
+    {
+      "id": "c16-str",
+      "shape": "str",
+      "vulnerable": true,
+      "detected": true,
+      "status": "done",
+      "techs": [
+        "union",
+        "error",
+        "boolean"
+      ],
+      "dbms": [
+        "MySQL"
+      ]
+    },
+    {
+      "id": "c17-intval",
+      "shape": "intval",
+      "vulnerable": false,
+      "detected": false,
+      "status": "done",
+      "techs": [],
+      "dbms": []
+    },
+    {
+      "id": "c18-strparen",
       "shape": "strparen",
       "vulnerable": true,
       "detected": true,
@@ -222,7 +245,7 @@
       ]
     },
     {
-      "id": "c17-escape",
+      "id": "c19-escape",
       "shape": "escape",
       "vulnerable": false,
       "detected": false,
@@ -231,8 +254,8 @@
       "dbms": []
     },
     {
-      "id": "c18-str",
-      "shape": "str",
+      "id": "c20-strparen",
+      "shape": "strparen",
       "vulnerable": true,
       "detected": true,
       "status": "done",
@@ -246,8 +269,8 @@
       ]
     },
     {
-      "id": "c19-whitelist",
-      "shape": "whitelist",
+      "id": "c21-intval",
+      "shape": "intval",
       "vulnerable": false,
       "detected": false,
       "status": "done",
@@ -255,37 +278,13 @@
       "dbms": []
     },
     {
-      "id": "c20-orderby",
-      "shape": "orderby",
-      "vulnerable": true,
-      "detected": true,
-      "status": "done",
-      "techs": [
-        "error",
-        "boolean"
-      ],
-      "dbms": [
-        "MySQL"
-      ]
-    },
-    {
-      "id": "c21-whitelist",
-      "shape": "whitelist",
-      "vulnerable": false,
-      "detected": false,
-      "status": "done",
-      "techs": [],
-      "dbms": []
-    },
-    {
-      "id": "c22-like",
-      "shape": "like",
+      "id": "c22-paren",
+      "shape": "paren",
       "vulnerable": true,
       "detected": true,
       "status": "done",
       "techs": [
         "union",
-        "error",
         "boolean"
       ],
       "dbms": [
@@ -293,8 +292,8 @@
       ]
     },
     {
-      "id": "c23-escape",
-      "shape": "escape",
+      "id": "c23-whitelist",
+      "shape": "whitelist",
       "vulnerable": false,
       "detected": false,
       "status": "done",

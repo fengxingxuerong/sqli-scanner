@@ -22,6 +22,7 @@ function makeServer(handler) {
   const state = { hits: 0 };
   const server = http.createServer((req, res) => {
     state.hits++;
+    state.lastHeaders = req.headers;
     handler(req, res);
   });
   return { server, state };
@@ -87,6 +88,34 @@ test('scope 启用时：302 跳向圈外主机被拦，圈外 server 零请求',
     releaseScanScope(scanId);
     inScope.server.close();
     out.server.close();
+  }
+});
+
+test('同主机跨端口重定向：Authorization 不转发，Cookie 保持既有口径', async () => {
+  const dst = makeServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('credential-check');
+  });
+  const dstPort = await listen(dst.server, '127.0.0.1');
+  const src = makeServer((req, res) => {
+    res.writeHead(302, { Location: `http://127.0.0.1:${dstPort}/landed` });
+    res.end();
+  });
+  const srcPort = await listen(src.server, '127.0.0.1');
+  try {
+    const res = await httpClient.request({
+      url: `http://127.0.0.1:${srcPort}/start`,
+      method: 'GET',
+      headers: { Authorization: 'Bearer dummy-local-secret', Cookie: 'sid=dummy' },
+      retry: 0,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(dst.state.hits, 1);
+    assert.equal(dst.state.lastHeaders.authorization, undefined, '跨端口不得转发 Authorization');
+    assert.equal(dst.state.lastHeaders.cookie, 'sid=dummy', 'Cookie 不按端口隔离，保持既有行为');
+  } finally {
+    src.server.close();
+    dst.server.close();
   }
 });
 

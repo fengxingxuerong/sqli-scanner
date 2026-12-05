@@ -22,6 +22,7 @@ import { createRangeApp } from './range-app.mjs';
 import { createMockLlmApp } from './mock-llm.mjs';
 import { ROOT, freePort, mysqlConfFromEnv, mysql, request, startEngine } from './harness.mjs';
 import CASES from './cases.mjs';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -95,7 +96,7 @@ try {
   // ── 4) 引擎（随机端口 + 一次性 token + 利用开启 + AI 指向假端点） ──
   // 台账指向 logs/ 下的专用目录：既不污染仓库里那份真台账，又能让用例直接翻文件核对
   const ledgerDir = path.join(ROOT, 'logs', 'api-range-ledger');
-  fs.rmSync(ledgerDir, { recursive: true, force: true }); // 每轮从空台账开始，计数才有意义
+  resetOutputDir(ledgerDir); // 每轮从空台账开始，计数才有意义
   engine = await startEngine({
     name: 'api-range',
     env: {

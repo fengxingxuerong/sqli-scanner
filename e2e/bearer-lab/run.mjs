@@ -24,6 +24,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { signToken, verifyToken, REFRESH_SECRET, REFRESHED_TTL_MS, TOKEN_TTL_MS } from './jwt-scheme.mjs';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -256,8 +257,7 @@ const target = startTarget();
 const port = await target.ready;
 const base = `http://127.0.0.1:${port}`;
 const outDir = path.join(ROOT, 'logs', 'bearer-lab-out');
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
+resetOutputDir(outDir);
 
 const COMMON = [
   '--level', '1', '--risk', '1', '--technique', 'error,boolean',

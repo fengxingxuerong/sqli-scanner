@@ -18,6 +18,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   isCrossOriginRedirect,
+  isCredentialOriginChange,
   resolveRedirectMethod,
   applyRedirectHeaders,
   CREDENTIAL_HEADERS,
@@ -47,16 +48,25 @@ test('isCrossOriginRedirect：协议变化（https→http 降级）→ 跨域', 
   );
 });
 
-test('isCrossOriginRedirect：仅端口变化 → **不算**跨域（同站多端口不误伤）', () => {
-  // 刻意设计：同站 :8080 → :8443 很常见，按端口剥离会让正常应用跳转后丢会话
+test('端口变化：Cookie 仍按主机/协议判断，Authorization 按完整 origin 判断', () => {
   assert.equal(
     isCrossOriginRedirect('http://a.example.com:8080/1', 'https://a.example.com:8443/2'),
-    // 注意这里协议也变了，所以是跨域；用同协议才能单独验端口
     true
   );
   assert.equal(
     isCrossOriginRedirect('http://a.example.com:8080/1', 'http://a.example.com:9999/2'),
-    false
+    false,
+    'Cookie 不按端口隔离，同主机同协议换端口不据此剥离'
+  );
+  assert.equal(
+    isCredentialOriginChange('http://a.example.com:8080/1', 'http://a.example.com:9999/2'),
+    true,
+    'Authorization 必须把端口视为不同安全边界'
+  );
+  assert.equal(
+    isCredentialOriginChange('https://a.example.com/1', 'https://a.example.com:443/2'),
+    false,
+    '显式默认端口与省略端口属于同一 origin'
   );
 });
 
@@ -139,6 +149,28 @@ test('applyRedirectHeaders：凭据头名**大小写不敏感**（H1/H2 语义�
     assert.equal(out[k], undefined, `大小写变体 ${k} 必须被剥离`);
   }
   assert.equal(out.Accept, 'text/html');
+});
+
+test('applyRedirectHeaders：同主机跨端口只剥离 Authorization，保留 Cookie 且不改原对象', () => {
+  const original = { Authorization: 'Bearer t', Cookie: 's=1', Accept: 'text/html' };
+  const out = applyRedirectHeaders(original, original, {
+    crossOrigin: false,
+    credentialOriginChange: true,
+  });
+  assert.notEqual(out, original);
+  assert.equal(out.Authorization, undefined);
+  assert.equal(out.Cookie, 's=1');
+  assert.equal(out.Accept, 'text/html');
+  assert.equal(original.Authorization, 'Bearer t', '原 headers 不得被就地修改');
+});
+
+test('applyRedirectHeaders：origin 未变化时零拷贝并保留全部凭据', () => {
+  const headers = { Authorization: 'Bearer t', Cookie: 's=1' };
+  const out = applyRedirectHeaders(headers, headers, {
+    crossOrigin: false,
+    credentialOriginChange: false,
+  });
+  assert.equal(out, headers);
 });
 
 test('applyRedirectHeaders：跨域时**不就地改写原 headers**（否则多跳链后续同域跳转永久丢凭据）', () => {

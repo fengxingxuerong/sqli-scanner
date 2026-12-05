@@ -13,7 +13,9 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import http, { createServer } from 'node:http';
 import express from 'express';
-import { streamText } from '../src/api/reportStream.js';
+import {
+  streamText, createStreamMetrics, summarizeStreamMetrics,
+} from '../src/api/reportStream.js';
 
 /** 只实现 streamText 会碰的那几个成员（继承 EventEmitter：node:events 的 once 会校验实例）。 */
 class FakeRes extends EventEmitter {
@@ -89,12 +91,29 @@ function lagProbe() {
   return { stop() { stopped = true; gaps.sort((a, b) => b - a); return { max: gaps[0] ?? 0, ticks }; } };
 }
 
+test('[D358] 指标纯函数：p95 取排序后 95 位，空容器全零，RSS delta 非负', () => {
+  assert.deepEqual(summarizeStreamMetrics(createStreamMetrics()), {
+    chunks: 0, p95WriteMs: 0, maxWriteMs: 0, rssStartBytes: 0, rssPeakBytes: 0, rssDeltaBytes: 0,
+  });
+  const s = summarizeStreamMetrics({
+    writeMs: [10, 1, 5, 3, 8, 2, 7, 4, 6, 9],
+    rssSamples: [100, 120, 90],
+  });
+  assert.equal(s.chunks, 10);
+  assert.equal(s.p95WriteMs, 10, 'ceil(10*0.95)-1 = 9 → 最大值 10');
+  assert.equal(s.maxWriteMs, 10);
+  assert.equal(s.rssStartBytes, 100);
+  assert.equal(s.rssPeakBytes, 120);
+  assert.equal(s.rssDeltaBytes, 20);
+});
+
 test('[D355] 10MB 导出走 HTTP：字节完整，服务端最大间隔 ≤ 50ms', async () => {
   const body = 'A'.repeat(10 * 1024 * 1024); // 10MB 纯 ASCII ⇒ 字符数=字节数
+  const metrics = createStreamMetrics();
   const app = express();
   app.get('/export', async (req, res) => {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    await streamText(res, body);
+    await streamText(res, body, { metrics });
   });
   const server = createServer(app);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -119,4 +138,10 @@ test('[D355] 10MB 导出走 HTTP：字节完整，服务端最大间隔 ≤ 50ms
   await new Promise((r) => setTimeout(r, 30));
   const { max, ticks } = probe.stop();
   assert.ok(max <= 50, `10MB 导出期间主线程最大间隔 ${max.toFixed(1)}ms 超过 50ms`);  assert.ok(ticks > 3, `导出期间事件循环应持续流动，实测 ${ticks} tick`);
+
+  // [D358] 指标绑定真实 streamText 路径：分块数、p95/单段最大、RSS 峰值全来自本次导出
+  const s = summarizeStreamMetrics(metrics);
+  assert.ok(s.chunks > 1, `10MB 应分成多段写（实测 ${s.chunks} 段）`);
+  assert.ok(s.p95WriteMs >= 0 && s.p95WriteMs <= s.maxWriteMs, `p95 不得大于 max：${JSON.stringify(s)}`);
+  assert.ok(s.rssPeakBytes >= s.rssStartBytes && s.rssDeltaBytes >= 0, 'RSS 峰值/增量必须是合法计数');
 });

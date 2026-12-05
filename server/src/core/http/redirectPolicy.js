@@ -14,18 +14,32 @@
 // 授权范围校验仍在调用方（它们需要 I/O 且顺序敏感）。
 // ============================================================================
 
-/** 跨域跳转时必须剥离的凭据头（防凭据泄露到第三方域）。统一小写，比对时对键名取小写。 */
+/** 跨主机/协议跳转时必须剥离的凭据头（防凭据泄露到第三方域）。统一小写，比对时对键名取小写。 */
 export const CREDENTIAL_HEADERS = ['authorization', 'cookie', 'cookie2', 'proxy-authorization'];
 
 /**
- * 判定重定向是否属于「跨域」，跨域则需剥离凭据头。
+ * 判定 Authorization / Proxy-Authorization 是否不应继续转发。
  *
- * 跨域定义：**hostname 或 protocol 变化**即视为跨域。
- * 刻意**不把端口变化算作跨域** —— 同站多端口（如 :8080 → :8443）很常见，
- * 按端口剥离会让正常的多端口应用在跳转后丢失会话，属误伤。
+ * 按完整 origin 判定：protocol、hostname、显式/默认端口任一变化都剥离。
+ * 端口代表不同应用/安全边界；同主机不同端口不能被当作同一个凭据接收方。
  * @param {string} fromUrl 当前 URL
  * @param {string} toUrl 跳转目标 URL
- * @returns {boolean} true=跨域（需剥离凭据）
+ * @returns {boolean} true=origin 变化（需剥离 Authorization）
+ */
+export function isCredentialOriginChange(fromUrl, toUrl) {
+  const u1 = new URL(fromUrl);
+  const u2 = new URL(toUrl);
+  return u1.origin !== u2.origin;
+}
+
+/**
+ * 判定 Cookie 是否不应继续转发。
+ *
+ * Cookie 的作用域由 domain/path 决定，不按端口隔离，因此这里沿用 hostname 或
+ * protocol 变化的口径；但 Authorization 必须额外使用 isCredentialOriginChange。
+ * @param {string} fromUrl 当前 URL
+ * @param {string} toUrl 跳转目标 URL
+ * @returns {boolean} true=跨主机或协议（需剥离 Cookie）
  */
 export function isCrossOriginRedirect(fromUrl, toUrl) {
   const u1 = new URL(fromUrl);
@@ -54,33 +68,30 @@ export function resolveRedirectMethod(status, originalMethod) {
 }
 
 /**
- * 依据是否跨域，产出本跳实际使用的请求头。
+ * 依据本跳的 origin 策略，产出实际使用的请求头。
  *
- * 不变量：**不修改传入的 headers 对象**。同域跳转直接复用原对象（零拷贝）；
- * 首次跨域时才克隆一层，从副本删除凭据头 —— 这样「同域 → 跨域 → 再同域」的
- * 多跳链里，后续同域跳转仍能带上凭据（原实现若就地删除会造成凭据永久丢失）。
- *
- * [2026-09-20 统一两通道语义] 凭据头按**大小写不敏感**匹配删除（本模块的
- * `CREDENTIAL_HEADERS` 全小写，比对时对键名 `toLowerCase()`）。
- * 合并前 H1 路径用精确键名 `delete headers['Authorization']`，H2 路径用
- * `Object.keys` + 小写比对。显式构造大小写变体（如 `authorization`，HTTP/2 层面
- * 头名本就必须小写）时，H1 路径会**漏删** → 凭据泄露到第三方域。
- * 现统一采用大小写不敏感版本（即原先 H2 的行为，属收紧而非放宽）。
- *
- * ⚠️ 该不敏感比对本身踩过一次坑：`CREDENTIAL_HEADERS` 若写成首字母大写的
- * `['Authorization', …]` 而比对时又取 `k.toLowerCase()`，两边永不相等 →
- * **剥离静默失效**。`tests/redirectPolicy.test.js` 已钉死此行为，勿改回大写。
+ * Authorization / Proxy-Authorization 在完整 origin（含端口）变化时剥离；
+ * Cookie / Cookie2 仍只在主机或协议变化时剥离。无需剥离时返回原对象，
+ * 需要剥离时才克隆，且不修改最初传入的 headers。
  *
  * @param {object} headers 当前生效的请求头
  * @param {object} originalHeaders 最初传入的请求头（用**引用相等**判断是否已克隆过）
- * @param {boolean} crossOrigin 本跳是否跨域
+ * @param {{crossOrigin: boolean, credentialOriginChange?: boolean}|boolean} policy
+ *   本跳策略；boolean 兼容旧调用，true 表示剥离全部凭据头。
  * @returns {object} 本跳应使用的请求头（可能是同一引用，也可能是克隆副本）
  */
-export function applyRedirectHeaders(headers, originalHeaders, crossOrigin) {
-  if (!crossOrigin) return headers;
+export function applyRedirectHeaders(headers, originalHeaders, policy) {
+  const p = typeof policy === 'boolean'
+    ? { crossOrigin: policy, credentialOriginChange: policy }
+    : (policy || {});
+  const removeAll = p.crossOrigin === true;
+  const removeAuth = removeAll || p.credentialOriginChange === true;
+  if (!removeAuth && !removeAll) return headers;
   const next = headers === originalHeaders ? { ...headers } : headers;
   for (const k of Object.keys(next)) {
-    if (CREDENTIAL_HEADERS.includes(k.toLowerCase())) delete next[k];
+    const lower = k.toLowerCase();
+    if (removeAll && CREDENTIAL_HEADERS.includes(lower)) delete next[k];
+    else if (!removeAll && removeAuth && (lower === 'authorization' || lower === 'proxy-authorization')) delete next[k];
   }
   return next;
 }

@@ -8,6 +8,23 @@
   ],
   "claims": [
     {
+      "id": "scope-default-same-origin",
+      "claim": "（已作废）未配置 scope 时，扫描仍默认按目标 URL 同源（scheme + host + port）约束，报告也按此执行",
+      "status": "refuted",
+      "refuted_by": "2026-12-04 D364 回码与本机双端口实测：defaults.scope=[]、parseScope([]).enabled=false，HttpClient 查不到 scope 时直接放行；未配置 scope 的 302 跨端口请求确实到达第二台本地服务。旧表述只存在于 README/帮助/报告，不在实现中",
+      "refute_cmd": "node --env-file=.env.test --import=./tests/_setup.mjs --test tests/scopeGuard.redirect.test.js",
+      "evidence": "server/src/config/defaults.js、server/src/core/scopeGuard.js、server/src/core/http/scanScope.js；scopeGuard.redirect.test.js 的「scope 未登记时：跳转行为与历史一致（正常跟随）」",
+      "caveat": "SSRF 防护仍独立生效；本条只推翻「默认同源授权范围」，不表示未配置 scope 时没有任何出站安全限制。新口径见 scope-empty-allowlist"
+    },
+    {
+      "id": "scope-empty-allowlist",
+      "claim": "scope 留空 = 不启用额外授权白名单；显式配置后才校验主目标及逐跳重定向。报告/CLI/MCP/UI 必须按这一实际语义披露",
+      "status": "verified",
+      "evidence": "D364 定向测试：redirectPolicy + scopeGuard.redirect + reportGenerator.delivery 共 40/40；服务端全量 4589 例中 4583 pass / 0 fail / 6 skip；readme:check 与 stale-claim-check 通过",
+      "refute_cmd": "node --env-file=.env.test --import=./tests/_setup.mjs --test tests/scopeGuard.test.js tests/scopeGuard.redirect.test.js tests/reportGenerator.delivery.test.js",
+      "caveat": "这是对当前默认行为的事实描述，不是「建议不设 scope」；授权测试仍应显式声明范围。跨端口 Authorization 另按完整 origin 剥离，Cookie 维持既有 host/protocol 策略"
+    },
+    {
       "id": "detect-benchmark-redteam-26",
       "claim": "红队靶场 26 靶点：检出 19/19、误报 0/7、命中中位 747ms（sqlmap 1.10.7 为 16/19、6/7、21.7s）",
       "status": "refuted",
@@ -456,6 +473,15 @@
       "lastReviewed": "2026-12-01",
       "recheck_batch": "D349（2026-12-01）：补真实靶场当前代码复核证据，回应项目评价「检出实证需更强」；复核了 D109/D111/D121 五裁判同轮声明中的 Juice 与 VAmPI 两家。",
       "caveat": "工作区 dirty（8 个 D347/D348 治理改动，不含检测引擎与靶场逻辑），本报告不对应任何提交；两轮定向 --only 合计 3/27，非全量验收；DVGA 与 OWASP Benchmark 未纳入本轮范围，其余 24 套件未跑；仅复核既有结论未产生新能力声明；三家真实靶场合计 9 个真值端点（Juice 2 + VAmPI 2 + DVWA 5）不能外推通用检出率；首轮 DVWA 未起是 mariadb 多靶场连起的 3306 bind 竞态，第二轮单独重试成功。"
+    },
+    {
+      "id": "external-judge-vulnlab-d368",
+      "claim": "第三方外部裁判 5 号 VulnLab（D368 登记）：官方 manifest 三档真值在 pin 源码 + PHP 8.3 真机上全量实跑 —— low 数字型直拼 1/1、medium 黑名单双写绕过 1/1、high 参数化修复对照 0/1 误报；证据充分，退出码 0。",
+      "status": "verified",
+      "evidence": "e2e/vulnlab-lab/results/external-judge-2026-12-05-d156.md（2026-12-05T08:18:58Z；php=D:/tools/php83/php.exe，http://127.0.0.1:8135；low 208 请求 union+boolean/High+Medium，medium 94 请求 error/High，high 166 请求零检出；真值来自对方 benchmark/manifest.yaml）；e2e/results/acceptance-report.md（15:54 轮次 external judge 5 号 PASS，真值 2/2 + 修复档 0/1）。",
+      "refute_cmd": "node scripts/ci-vulnlab.mjs up && node e2e/acceptance.mjs --only=vulnlab --expect=vulnlab（或 VULNLAB_DIR=.verify-labs/vulnlab-ci node e2e/vulnlab-lab/run.mjs）；任一真值档漏检或 high 档误报即转 refuted",
+      "lastReviewed": "2026-12-05",
+      "caveat": "单轮本机实跑；三档共 3 个真值端点，不能外推通用外部检出率；high 档仅验证该参数化路径零误报；CI 依赖 PHP 8.3 + pdo_sqlite 与 pin 源码，环境不满足时套件 SKIP 不计通过。"
     }
   ]
 }

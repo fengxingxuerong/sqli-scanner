@@ -427,7 +427,7 @@ export class SqlmapBridge {
     // 显式给了 proxy 则尊重调用方（sqlmap 自己的 --proxy 处理器接管），不注入旁路。
     const wantsExplicitProxy = Boolean(input && input.config && input.config.sqlmap && input.config.sqlmap.proxy);
     const child = spawn(py, [script, ...args], {
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       // 安全：仅传 sqlmap 需要的环境变量，不泄露宿主机全部 env
       env: {
         PATH: process.env.PATH || '',

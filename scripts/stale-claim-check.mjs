@@ -53,6 +53,14 @@ const BANNER_SCAN_LINES = 15;
  */
 const RULES = [
   {
+    id: 'scope-default-same-origin-refuted',
+    // D364：实现与既有 UI/test 一直是「scope 留空 = 不启用额外白名单」。
+    // 只匹配把同源说成默认/缺省行为的肯定句，避免误伤「爬虫只爬同源」等正确表述。
+    re: /(?:默认|缺省|by default)[^\n]{0,80}(?:同源|same-origin)|(?:same-origin as the target|目标 URL\s*\*\*同源\*\*)/i,
+    allow: /作废|已被推翻|历史|原口径|旧表述|D364|不得|不再|并非|不是/,
+    why: 'D364 回码 + 本机双端口实测推翻「未配置 scope 仍默认同源」：空 scope 不启用授权白名单，逐跳 scope 也不生效。SSRF 防护是另一层，不能写成默认同源授权范围',
+  },
+  {
     id: 'benchmark-stale-in-lab',
     // benchmark 自己的 README：句子里不一定出现 "Benchmark"（如「当前真值 4/12」单独成行），所以 re 放宽带
     scope: /benchmark-lab[\\/]README\.md$/i,
@@ -183,6 +191,25 @@ function scanText(text, filePath = '', opts = {}) {
   return hits;
 }
 
+/**
+ * 校验一组自证样本。expectHits=true 时必须命中，false 时必须放过。
+ * @param {Array<[string, string, object?]>} samples [文件路径, 文本, 扫描选项]
+ * @param {boolean} expectHits
+ * @param {'漏报'|'误报'} kind
+ * @returns {number} 失败样本数
+ */
+function verifySamples(samples, expectHits, kind) {
+  let failures = 0;
+  for (const [file, text, opts] of samples) {
+    const hits = scanText(text, file, opts);
+    const failed = expectHits ? hits.length === 0 : hits.length > 0;
+    if (!failed) continue;
+    console.log(`✖ ${kind} [${file}]：${text}`);
+    failures += 1;
+  }
+  return failures;
+}
+
 function selftest() {
   const LAB = 'e2e/benchmark-lab/README.md';
   const OVERVIEW = 'e2e/README.md';
@@ -195,6 +222,16 @@ function selftest() {
     // e2e 总览：同一行必须带 benchmark 主语才判（DVGA 行不算）
     [OVERVIEW, '| `benchmark-lab` | **外部裁判 4 号（参考/已知缺口）**：子集 query 真值 10 + query 安全 8 |'],
   ];
+  const scopeBad = [
+    ['README.md', '| **默认范围** | 目标 URL **同源**（scheme + host + port）；未配置时按此执行 |'],
+    ['README.en.md', '- **Default scope**: same-origin as the target. Anything out of scope is refused.'],
+    ['src/i18n/zh.json', '默认只打目标同源（scheme + host + port）：越界目标会被拒'],
+  ];
+  const scopeGood = [
+    ['README.md', 'scope 留空时不启用额外授权白名单；显式启用后逐跳校验'],
+    ['README.md', '爬虫只爬同源，深度可调（不是授权 scope 的默认策略）'],
+    ['CHANGELOG.md', 'D364：原「默认同源」旧表述已作废，历史记录保留'],
+  ];
   const good = [
     [LAB, '原「20/504 子集 4/12」被 D115 推翻，旧数字作废'],
     [LAB, 'D114 的 4/12 是「没测成」不是「检不出」'],
@@ -202,58 +239,47 @@ function selftest() {
     [LAB, '**不在 referenceOnly 名单里**，即它是门禁靶场，不是参考靶场'],
     [OVERVIEW, '五个外部裁判都在本机起了真靶场，其中 Benchmark 三清单全跑（187/187）'],
   ];
-  let fail = 0;
-  for (const [f, s] of bad) {
-    if (!scanText(s, f).length) { console.log(`✖ 漏报 [${f}]：${s}`); fail++; }
-  }
-  for (const [f, s] of good) {
-    if (scanText(s, f).length) { console.log(`✖ 误报 [${f}]：${s}`); fail++; }
-  }
-  // scope 自证：benchmark 专属判据不许误伤其他靶场文档的相邻表述。
-  // [D350] DVGA 已从参考靶场升为外部裁判 6 号并接入 acceptance，样本同步为新口径；
-  // 判据的 scope 语义（只认 benchmark 主语）不变。
+  // [D350] DVGA 样本只允许证明 benchmark 专属规则不会误伤相邻靶场。
   const dvgaLines = [
     ['e2e/dvga-lab/README.md', 'D350 起升为外部裁判 6 号、接入 acceptance 门禁'],
     [OVERVIEW, '| **DVGA（外部裁判 6 号 · GraphQL 面）** | 见 `e2e/dvga-lab/README.md` | D350 已接 acceptance --only=dvga |'],
   ];
-  for (const [f, s] of dvgaLines) {
-    if (scanText(s, f).length) { console.log(`✖ 误报 [${f}]：${s}（scope 失效，误伤其他靶场）`); fail++; }
-  }
   // ── [D285] 根目录交付/审计报告家族 ──────────────────────────────────────────
   const DELIVERY_OLD = '交付状态报告-2026-11-01.md';
   const DELIVERY_NEW = '交付结项报告-2026-11-12.md';
   const d285Bad = [
-    // 11-01 报告正文的两条死口径（无横幅上下文时必须红）
     [DELIVERY_OLD, '| 判定 | **27 PASS / 0 BLOCKED / 0 FAIL / 0 SKIP**（27/27 跑出断言，EXIT=0） |'],
     [DELIVERY_OLD, '| 收口清单 | `gate:close` **37/37**（含 typecheck/lint/wiring 71 文件/facts/refs/readme 双向核对） |'],
-    // 新报告同样在扫描集合内：把死口径当本轮结论复述（无 allow 词）必须红
     [DELIVERY_NEW, '本轮全量验收 27/27 全断言，交付判定达成'],
     [DELIVERY_NEW, '本轮收口 gate:close 39/39 全绿'],
-    // [D345] 报告迁入 docs/archive/evals-2026/ 后 scope 仍命中——判据跟命名惯例走，不跟目录走
     ['docs/archive/evals-2026/交付状态报告-2026-11-01.md', '| 判定 | **27 PASS / 0 BLOCKED / 0 FAIL / 0 SKIP**（27/27 跑出断言，EXIT=0） |'],
   ];
   const d285Good = [
-    // 横幅豁免：同一行死口径，文档头部带 ⛔ 口径作废横幅 ⇒ 整份按历史留痕放过
+    // 横幅豁免与行级 allow 都必须保留。
     [DELIVERY_OLD, '| 判定 | **27 PASS / 0 BLOCKED / 0 FAIL / 0 SKIP**（27/27 跑出断言，EXIT=0） |', { docInvalidated: true }],
     [DELIVERY_OLD, '| 收口清单 | `gate:close` **37/37**（含 typecheck/lint/wiring 71 文件） |', { docInvalidated: true }],
-    // 行级 allow：引用旧口径的同时声明作废 / 现行口径
     [DELIVERY_NEW, '「交付判定 ✅ 达成」「27 PASS / 0 SKIP（27/27 全断言）」不再成立'],
     [DELIVERY_NEW, '✅ 已把「2026-11-01 全量验收 27/27 全 PASS」替换为现行 25/27 口径'],
     [DELIVERY_NEW, '当前收口门禁 55 项，最近验收 25/27（2 SKIP 如实披露）'],
-    // scope 自证：同一死口径在非交付报告文档里不判（显式清单，宁可少抓）
     ['docs/质量台账.md', '历史台账：2026-11-01 曾记录 27/27 全断言'],
     ['TODO.md', 'D-old 批次曾用 27/27 全断言口径（后被 D269 推翻）'],
   ];
-  for (const [f, s, o] of d285Bad) {
-    if (!scanText(s, f, o).length) { console.log(`✖ 漏报 [${f}]：${s}`); fail++; }
-  }
-  for (const [f, s, o] of d285Good) {
-    if (scanText(s, f, o).length) { console.log(`✖ 误报 [${f}]：${s}`); fail++; }
-  }
+  const failures = [
+    verifySamples(bad, true, '漏报'),
+    verifySamples(scopeBad, true, '漏报'),
+    verifySamples(good, false, '误报'),
+    verifySamples(scopeGood, false, '误报'),
+    verifySamples(dvgaLines, false, '误报'),
+    verifySamples(d285Bad, true, '漏报'),
+    verifySamples(d285Good, false, '误报'),
+  ];
+  const fail = failures.reduce((sum, n) => sum + n, 0);
+  const badCount = bad.length + scopeBad.length + d285Bad.length;
+  const goodCount = good.length + scopeGood.length + dvgaLines.length + d285Good.length;
   console.log(fail
     ? `✖ 自证失败 ${fail} 例`
-    : `✔ 自证通过（漏报 ${bad.length + d285Bad.length} 例全抓、误报 ${good.length + dvgaLines.length + d285Good.length} 例全放过）`);
-  process.exit(fail ? 1 : 0);
+    : `✔ 自证通过（漏报 ${badCount} 例全抓、误报 ${goodCount} 例全放过）`);
+  process.exitCode = fail ? 1 : 0;
 }
 
 function main() {

@@ -361,7 +361,7 @@ function buildTools(ctx) {
           paramFilter: { type: 'string', description: '按位置筛选（url/body/header/cookie/path）' },
           dump: { type: 'boolean', description: '检测到注入后提取数据（拖库，显式 opt-in）' },
           blindDump: { type: 'boolean', description: '[D300] 盲注 opt-in 拖库标量（逐字节提，默认关；' + '须用户明确同意，代理不得代答）' },
-          scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀；缺省按目标同源）' },
+          scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀；不传则不启用额外 scope 白名单，SSRF 防护仍生效）' },
           confirmDestructive: { type: 'boolean', description: '高危 payload 池确认（risk=3 必需）。**必须用户明确同意后才能设 true**——代理不得代答' },
           // [D357] agent-first 预算：只暴露引擎真正支持的四个旋钮，不声明尚未实现的 maxRequests。
           budget: MCP_BUDGET_SCHEMA,

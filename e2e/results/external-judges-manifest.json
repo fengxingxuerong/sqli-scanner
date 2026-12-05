@@ -1,0 +1,218 @@
+{
+  "generatedAt": "2026-12-05T09:38:50.107Z",
+  "head": "1690dd31",
+  "environment": {
+    "node": "v22.23.4",
+    "platform": "win32",
+    "arch": "x64"
+  },
+  "protocol": "每条 verdict 必须同时有 evidence（版本+样本数）、reproCommand 与 caveat；缺一即 unverified，不得对外引用。",
+  "judges": [
+    {
+      "key": "juice-shop",
+      "status": "verified",
+      "claimId": "external-judge-juice-shop-d109",
+      "claim": "第三方外部裁判 OWASP Juice Shop 20.3.0（D109）：官方 SQLi 真值端点 2/2 检出（商品搜索 GET LIKE、登录 POST JSON），4 个带可测参数的安全端点误报 0；同注入点换良性值 banana 的同源复检 1/1（D114）；sqlmap 1.10.7 同题两处亦检出。",
+      "evidence": "e2e/juice-shop-lab/results/external-judge-2026-10-19.md（2026-10-19，Node v24.18.0；套件 2/2 检出 + 0/4 误报，acceptance --only=juice-shop 1 PASS/0 FAIL/0 SKIP）；D114 同源复检 1/1（2026-10-20 复跑，请求 98）；真值来自官方 routes/search.ts:23 与 routes/login.ts:34；sqlmap 1.10.7 同题日志见该文件。",
+      "reproCommand": "JUICE_BASE=http://127.0.0.1:3199 node e2e/acceptance.mjs --only=juice-shop",
+      "caveat": "单轮；外部真值仅 2 个 SQLi 端点 + 4 个安全端点，不能外推为通用外部检出率；登录点报告的 expiredMidScan/401 认证挑战计数是登录语义噪声（finding 由 admin token vs 401 确认）；Juice Shop 为外部项目，未就绪时套件 SKIP，不计通过。",
+      "artifacts": [
+        {
+          "path": "e2e/juice-shop-lab/results/external-judge-2026-10-19.md",
+          "bytes": 4699,
+          "sha256": "bdaf4ebc568f2d271ae9662984f362e84867d2403723ee650894b48f9b1e0cc6"
+        }
+      ]
+    },
+    {
+      "key": "vampi",
+      "status": "verified",
+      "claimId": "external-judge-vampi-d111",
+      "claim": "第三方外部裁判 2 号 VAmPI（D111）：官方 SQLi 真值端点（URL 路径段 /users/v1/{username}）1/1 检出，官方 vulnerable=0 参数化实例同路径误报 0；sqlmap 1.10.7 同题亦检出（boolean + UNION 5 列 + SQLite）。",
+      "evidence": "e2e/vampi-lab/results/external-judge-2026-10-19-vampi.md（2026-10-19；真值 95 请求命中 boolean+union+error，dbms=SQLite；安全端点 123/144 请求 0 误报；acceptance --only=vampi 1 PASS/0 FAIL/0 SKIP）；真值来自官方 models/user_model.py:72 的 f-string 拼接。",
+      "reproCommand": "VAMPI_VULN_BASE=http://127.0.0.1:5000 VAMPI_SAFE_BASE=http://127.0.0.1:5001 node e2e/acceptance.mjs --only=vampi",
+      "caveat": "单轮；外部真值仅 1 个 SQLi 端点（官方只有这一处拼接），两裁判合计 3 个真值端点，不能外推为通用外部检出率；路径段注入点默认关闭（--test-path），套件显式开启不代表默认配置覆盖率；3 条 finding 是同一注入点的三种技术命中而非 3 个独立漏洞；VAmPI 为外部项目，未就绪时套件 SKIP，不计通过。",
+      "artifacts": [
+        {
+          "path": "e2e/vampi-lab/results/external-judge-2026-10-19-vampi.md",
+          "bytes": 8915,
+          "sha256": "c75ea57099dfe9e8e0d8b75b3d9c97eab5e4c64597497311b725a8df419f4551"
+        }
+      ]
+    },
+    {
+      "key": "dvwa",
+      "status": "verified",
+      "claimId": "external-judge-dvwa-d112",
+      "claim": "第三方外部裁判 3 号 DVWA（D112，PHP 8.3 + MariaDB + mysqli/PDO）：官方四档难度下的真值端点 5/5 检出（2026-10-21 修订：原文误记 4/4，实际 D113 已加第 5 点 medium 盲注 POST；当日 d113 日志即 5/5）（sqli low GET / sqli_blind low GET / sqli_blind high 的 cookie 注入点 $_COOKIE['id'] / sqli medium POST 表单），官方 impossible 档（PDO 参数化 + is_numeric）同路径误报 0；sqlmap 1.10.7 同题亦检出（medium POST 4 类全中，cookie 注入亦命中）。",
+      "evidence": "e2e/dvwa-lab/results/external-judge-2026-10-20-dvwa.md（2026-10-20；真值 57/67/70/89 请求命中，dbms=MariaDB；impossible 档 150/150 请求 0 误报；证据不足 0）；诊断产物 .box-agent-scratch/dvwa-medium-diag.json（首跑 124 条请求全记录，证明 POST 伴随字段 Submit 被丢弃导致响应字节数全同 ⇒ 静默 0 检出）；回归守卫 server/tests/bodyParamsCompanion.guard.test.js 4 例（含变异自证）。 2026-10-21 全量复跑：e2e/dvwa-lab/results/external-judge-2026-10-21-dvwa-rerun.md（真值 5/5、同源复检 1/1、impossible 0/2 误报、证据不足 0）。",
+      "reproCommand": "node e2e/acceptance.mjs --only=dvwa（需 DVWA @8099 + MariaDB @3306 在跑）",
+      "caveat": "单轮；三个外部裁判合计 8 个真值端点（Juice 2 + VAmPI 1 + DVWA 5），仍不足以支撑「全局检出率 N%」类结论；命中条数是同一注入点的多技术命中而非多个独立漏洞；cookie 注入点需 level>=2（默认 1 不测 cookie），套件显式 level=2 不代表默认配置覆盖率；medium 档可打穿是因为官方 SQL 为无引号数值型，不代表转义普遍可绕；DVWA 为外部项目，未就绪时套件 SKIP，不计通过。",
+      "artifacts": [
+        {
+          "path": "e2e/dvwa-lab/results/external-judge-2026-10-20-dvwa.md",
+          "bytes": 9347,
+          "sha256": "2357a204d12ecf33a37f101c973c750f5370eba3fa9e7bbd0cc00d5a1abe5077"
+        },
+        {
+          "path": "e2e/dvwa-lab/results/external-judge-2026-10-21-dvwa-rerun.md",
+          "bytes": 3691,
+          "sha256": "d56601b127cd7f094bdfbf48ad0f0a3c413b1205561d38ea62a3be054ec560c8"
+        }
+      ]
+    },
+    {
+      "key": "benchmark",
+      "status": "verified",
+      "claimId": "external-judge-benchmark-d115",
+      "claim": "OWASP Benchmark 外部裁判（D115→D117，Java + Spring + HSQLDB）：官方 expectedresults-1.2.csv 的 sqli 用例，按注入面全量实跑 —— query 210（111 真值 + 99 安全）、header 67（33 + 34）、参数名形态 50 有效（34 + 16），合计有效 327 条：真值 178/178 全部检出、安全 0/149 误报、证据不足 0；另有 `{call <过程名>}` 7 条单列（4 真值未检出 = 已知边界，3 安全 0 误报）。",
+      "evidence": "e2e/benchmark-lab/results/external-judge-2026-10-20-benchmark.md（D115 20 条 / D116 74 条 / D117 query 210 + header 67）+ results/run-2026-10-20-d117-query.log、-d117-header.log、-d116b.log；清单 cases.json / cases-query.json / cases-header.json；acceptance --only=benchmark（74 条基线）1 PASS/0 FAIL/0 SKIP。",
+      "reproCommand": "node e2e/acceptance.mjs --only=benchmark（需 Benchmark @https://127.0.0.1:8443 + HSQLDB @9001 在跑）",
+      "caveat": "Benchmark 是合成靶场：178/178 不能外推真实系统检出率（WAF / 参数签名 / JSON·XML body 未覆盖）；finding 数是同一注入点的多技术命中而非独立漏洞数；参数名形态依赖 testParamNames、header 形态依赖 testHeaders（opt-in）；`{call <过程名>}` 4 条真值未检出是明确能力缺口（存储过程名注入），不计入分母但其安全侧 0/3 已计入判据；113 条 prepared/其它形态未纳入；Benchmark 未就绪时套件 SKIP 不计通过。",
+      "artifacts": [
+        {
+          "path": "e2e/benchmark-lab/results/external-judge-2026-10-20-benchmark.md",
+          "bytes": 11446,
+          "sha256": "b61569e056ba9ff696cc45d6d84891fef5f4982d5dc8afeed7c012bee3eb093b"
+        }
+      ]
+    },
+    {
+      "key": "dvga",
+      "status": "verified",
+      "claimId": "external-judge-dvga-recheck-2026-12-01-d351",
+      "claim": "DVGA 当前代码真机复核（D351）：官方 dolevf/dvga 容器（pin digest 040aa33c…）上 pastes(filter) 真值点 1/1（union/error/boolean 三通道，112 请求）；search(keyword) 参数化点 0 误报（129 请求）；无 filter 同 resolver 结构对照 0 点/0 请求；acceptance --only=dvga --expect=dvga 1 PASS / 0 FAIL / 0 SKIP。",
+      "evidence": "e2e/results/external-judge-dvga-2026-12-01-d351.md（2026-12-01 07:38–07:40，HEAD aa4fe168，工作区 dirty 21 文件不含检测引擎；Docker 29.9.2；pin digest 2–3 秒就绪，GraphQL data.pastes 真值探针）；e2e/lib/dvgaVerdict.mjs 判定真源 + 7 例测试；acceptance 事实断言输出 1/1、误报 0、证据不足 0。",
+      "reproCommand": "docker run -d --name dvga -p 5013:5013 -e WEB_HOST=0.0.0.0 dolevf/dvga@sha256:040aa33c199d99f3380c9ff9a1ee5d725e9abca7b189c63a35a2a73bda79c957 && node e2e/acceptance.mjs --only=dvga --expect=dvga",
+      "caveat": "单一 GraphQL 端点样本，不外推通用覆盖率；本机 Docker 等价验证 ≠ CI 实跑（CI 结果待下次 push）；工作区 dirty，报告不对应任何提交。",
+      "artifacts": [
+        {
+          "path": "e2e/dvga-lab/results/external-judge-2026-10-20-dvga.md",
+          "bytes": 4797,
+          "sha256": "9c2080fad78b8ab4f07d11dce5723ba920ce76409d2ea586fd380d35ff41909e"
+        },
+        {
+          "path": "e2e/dvga-lab/results/external-judge-2026-10-21-d121.md",
+          "bytes": 2134,
+          "sha256": "c5098a5d68c48ed30feca1abc4d20cb2ca5a1a1dbdd4743613f987c901cfb695"
+        }
+      ]
+    },
+    {
+      "key": "vulnlab",
+      "status": "verified",
+      "claimId": "external-judge-vulnlab-d368",
+      "claim": "第三方外部裁判 5 号 VulnLab（D368 登记）：官方 manifest 三档真值在 pin 源码 + PHP 8.3 真机上全量实跑 —— low 数字型直拼 1/1、medium 黑名单双写绕过 1/1、high 参数化修复对照 0/1 误报；证据充分，退出码 0。",
+      "evidence": "e2e/vulnlab-lab/results/external-judge-2026-12-05-d156.md（2026-12-05T08:18:58Z；php=D:/tools/php83/php.exe，http://127.0.0.1:8135；low 208 请求 union+boolean/High+Medium，medium 94 请求 error/High，high 166 请求零检出；真值来自对方 benchmark/manifest.yaml）；e2e/results/acceptance-report.md（15:54 轮次 external judge 5 号 PASS，真值 2/2 + 修复档 0/1）。",
+      "reproCommand": "node scripts/ci-vulnlab.mjs up && node e2e/acceptance.mjs --only=vulnlab --expect=vulnlab（或 VULNLAB_DIR=.verify-labs/vulnlab-ci node e2e/vulnlab-lab/run.mjs）；任一真值档漏检或 high 档误报即转 refuted",
+      "caveat": "单轮本机实跑；三档共 3 个真值端点，不能外推通用外部检出率；high 档仅验证该参数化路径零误报；CI 依赖 PHP 8.3 + pdo_sqlite 与 pin 源码，环境不满足时套件 SKIP 不计通过。",
+      "artifacts": [
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-24-d156.md",
+          "bytes": 893,
+          "sha256": "2b8a8e397c6f38d1797a76da1e5c44eb23f33a3d1d5695f6156df47ababee1c8"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-25-d156.md",
+          "bytes": 893,
+          "sha256": "89837f4e6dc96854bc64f7f46c863cfc4c8e15fb99b883d9e4ad674ec9ede380"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-27-d156.md",
+          "bytes": 870,
+          "sha256": "45dcb5e4e4a8c6fd1a433331bd13c5579582a83ab0707370ff0e09a1b61556bb"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-28-d156.md",
+          "bytes": 870,
+          "sha256": "5eac62cd594b11286c30261489b596d3ad610808c7b5cfeabfff2b580efd03f4"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-29-d156.md",
+          "bytes": 870,
+          "sha256": "ef895add2d0357b5f6d5dc3c1a2fb3e386f28426d31af7b83a2aed5fd15c7501"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-10-31-d156.md",
+          "bytes": 852,
+          "sha256": "f4e7e01fa933b8b1781bb48d703a7ad755d9df7053845efb7d112c56549837a0"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-01-d156.md",
+          "bytes": 852,
+          "sha256": "ed99552e182325710c3f82009f7bcb95bc71222022c7a69684f0ef13d4d7ad0c"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-03-d156.md",
+          "bytes": 852,
+          "sha256": "1d73410a5eb2441d3768593a896c828f8e1dc25a19c0dd437c1498ab8d072ed0"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-04-d156.md",
+          "bytes": 852,
+          "sha256": "e2b88d8c154242197e6a1eb9eb98df780a7a5d56ad3db25353d47f146b1e81de"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-06-d156.md",
+          "bytes": 852,
+          "sha256": "d2d6938fee685d4efda294357239adc71276e2c315eedf2ea029712bd9d5a10c"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-07-d156.md",
+          "bytes": 852,
+          "sha256": "e033810fbb436bb2eae745a85f7b863375a99f3948d82c9cd63bcc52c64aa3f0"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-08-d156.md",
+          "bytes": 852,
+          "sha256": "6120527da5a1000f0abbbdb4c3e134c5a65d135db0537683d834e3ac3e168f50"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-09-d156.md",
+          "bytes": 852,
+          "sha256": "cb0f8c29ad0a72d055cb6bd9b007d8d91a9dfb743d9be0692f04ae454a731bd6"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-10-d156.md",
+          "bytes": 852,
+          "sha256": "92f81a9f8ed0eaa42baa11dbf12cbda70c51870cbbc7d80dc55d8f38ca4d0b2b"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-19-d156.md",
+          "bytes": 852,
+          "sha256": "d1e4535cc6127efb3fb1168c52e05a37615c577f00ea087a22471b94c106db90"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-22-d156.md",
+          "bytes": 897,
+          "sha256": "d0e73530abfd26c61c173cadd5e8ee6a419d89d6339dcbad8dec37cbdd7d12a0"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-27-d156.md",
+          "bytes": 872,
+          "sha256": "1ffb31beb70443fb55959d35a764e5d56720a6be3878a260953f02a7c101c302"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-28-d156.md",
+          "bytes": 897,
+          "sha256": "9d0f907b276dca9da22f670aae1ac8adddd9b450d0daa6d11b4eeeaea0636440"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-29-d156.md",
+          "bytes": 897,
+          "sha256": "1888812541b799ce2152cbe93b7d6921b4ceeb918c0452b16606bc4d0dd68612"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-11-30-d156.md",
+          "bytes": 897,
+          "sha256": "a4544e29eb3a59f404147c59d965afba8915c5c3696c0a2534e79ee2957a30b4"
+        },
+        {
+          "path": "e2e/vulnlab-lab/results/external-judge-2026-12-05-d156.md",
+          "bytes": 897,
+          "sha256": "1ff645222e3d6649f24c2fe1e11697735bed8603fedae61f62b454b69173c875"
+        }
+      ]
+    }
+  ]
+}

@@ -30,6 +30,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { KEY, TICK_KEY, TICK_WINDOW_MS, buildSign, paramsOf } from './sign-scheme.mjs';
 import { encryptString, decryptString } from './enc-scheme.mjs';
+import { resetOutputDir } from '../lib/resetOutputDir.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
@@ -284,8 +285,7 @@ const target = startTarget();
 const port = await target.ready;
 const base = `http://127.0.0.1:${port}`;
 const outDir = path.join(ROOT, 'logs', 'signed-api-lab-out');
-fs.rmSync(outDir, { recursive: true, force: true });
-fs.mkdirSync(outDir, { recursive: true });
+resetOutputDir(outDir);
 
 const COMMON = [
   '--level', '1', '--risk', '1', '--technique', 'union,error,boolean',

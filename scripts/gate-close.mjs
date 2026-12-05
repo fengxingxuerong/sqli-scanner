@@ -23,6 +23,7 @@ import { readFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { closeGateList, wiringTestFiles, assertGateCap, GATE_CAP } from './lib/gate-list.mjs';
+import { resolveChildProcess } from './lib/childProcess.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -97,8 +98,9 @@ for (const g of list) {
   // [D260] 服务端覆盖率门禁的 TAP 输出约 1.1MB，超过 spawnSync 默认 1MB maxBuffer
   // 会被 ENOBUFS 掐断（实测 gate:close 51/52，server-coverage exit 1 且没有覆盖率报表）。
   // 显式放大缓冲，判据仍是子进程真实退出码。
-  const r = spawnSync(g.cmd[0], g.cmd.slice(1), {
-    cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: process.platform === 'win32',
+  const child = resolveChildProcess(g.cmd[0], g.cmd.slice(1));
+  const r = spawnSync(child.bin, child.args, {
+    cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: child.shell,
     maxBuffer: 64 * 1024 * 1024,
   });
   const code = r.status ?? 1;

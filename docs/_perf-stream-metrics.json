@@ -1,0 +1,16 @@
+{
+  "note": "[D358] 报告导出指标（真实 streamText 写出路径）。p95/max 为单段写+背压等待的墙钟毫秒，RSS 为进程级采样。只供跨版本对照，不作为硬性性能门禁；判据是结构不变量（见 checkStreamMetrics）。",
+  "generatedAt": "2026-12-03T23:50:35.071Z",
+  "input": {
+    "bytes": 10485760,
+    "chunkChars": 32768
+  },
+  "metrics": {
+    "chunks": 320,
+    "p95WriteMs": 0.1,
+    "maxWriteMs": 2.5,
+    "rssStartBytes": 56139776,
+    "rssPeakBytes": 88485888,
+    "rssDeltaBytes": 32346112
+  }
+}

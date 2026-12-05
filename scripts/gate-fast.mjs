@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ALWAYS_MIN, alwaysSteps, collectChangedFiles, affectedSteps, testCommandSteps } from './lib/gateFastPlan.mjs';
+import { resolveChildProcess } from './lib/childProcess.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** 快门禁预算（秒）：超过只打标不判红——机器差异不该把「快」变成一道会红的门禁 */
@@ -28,8 +29,9 @@ const BUDGET_SECONDS = 150;
 
 /** 跑一步：真实退出码就是判据（不采信 stdout 自报） */
 function runStep(cmd) {
-  const r = spawnSync(cmd[0], cmd.slice(1), {
-    cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: process.platform === 'win32',
+  const child = resolveChildProcess(cmd[0], cmd.slice(1));
+  const r = spawnSync(child.bin, child.args, {
+    cwd: ROOT, stdio: 'pipe', encoding: 'utf8', shell: child.shell,
     maxBuffer: 64 * 1024 * 1024,
   });
   return { code: r.status ?? 1, out: `${r.error?.message || ''}\n${r.stdout || ''}\n${r.stderr || ''}` };

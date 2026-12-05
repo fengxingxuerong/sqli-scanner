@@ -176,7 +176,7 @@ export function buildDelivery(report) {
     level: cfg.level ?? null,
     risk: cfg.risk ?? null,
     techniques: Array.isArray(cfg.techniques) ? cfg.techniques.join('/') : null,
-    scope: scopeList.length ? scopeList.join(', ') : '未显式配置——按「目标 URL 同源」口径执行',
+    scope: scopeList.length ? scopeList.join(', ') : '未配置额外 scope 白名单；主目标仍受 SSRF 防护，重定向不做 scope 限制',
     // 生成时间取报告自身的确定性时间戳（finishedAt → startedAt → now）：
     // 同一份报告两次渲染必须逐字节一致（CLI 的 md/markdown 等价测试锁此行为），
     // 用 Date.now() 会在跨毫秒边界时令等价性偶发失败——实测复现过，勿回退。

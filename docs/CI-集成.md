@@ -80,8 +80,8 @@ jobs:
 - **`-F ...,sarif`** 才会产出 `report.sarif`（默认格式是 `html,json,markdown`）。SARIF 生成于
   `server/src/services/ReportGenerator.js:430`（SARIF 2.1.0 schema），REST 侧也可导出
   （`server/src/api/scanRoutes.js:615`）。
-- **`--scope`** 是授权范围声明，越界目标在**发起任何请求前**被拒（`core/scopeGuard.js`）。
-  CI 里务必显式给，别依赖"默认同源"。
+- **`--scope`** 是授权范围声明，启用后越界目标在**发起请求前**被拒（`core/scopeGuard.js`）。
+  scope 留空时没有额外授权白名单；CI 里务必显式给出授权域名/CIDR，不要把 SSRF 防护当成授权范围约束。
 - **`if: always()`** 上传：门禁红的时候，报告才是最有用的东西。
 - CLI 默认允许回环/内网靶场；生产 CI 建议设 `SSRF_STRICT=1`，授权目标再用 `SSRF_ALLOW_PRIVATE=1` 或 `SSRF_ALLOW_CIDRS=<CIDR>` 点名放行。MCP 默认严格。
 
