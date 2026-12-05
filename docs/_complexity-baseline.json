@@ -999,7 +999,7 @@
       "limitComplexity": 15
     },
     "server/src/mcp/tools.js::buildTools": {
-      "lines": 152,
+      "lines": 151,
       "complexity": 9,
       "limitLines": 100,
       "limitComplexity": 15
@@ -1209,8 +1209,8 @@
       "limitComplexity": 15
     },
     "src/pages/ExploitPage.tsx::ExploitPage": {
-      "lines": 189,
-      "complexity": 38,
+      "lines": 183,
+      "complexity": 30,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1229,12 +1229,6 @@
     "src/shared/apiClient.ts::<arrow@84>": {
       "lines": 27,
       "complexity": 23,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "src/tests/exploitPage.test.tsx::<arrow@49>": {
-      "lines": 110,
-      "complexity": 1,
       "limitLines": 100,
       "limitComplexity": 15
     },

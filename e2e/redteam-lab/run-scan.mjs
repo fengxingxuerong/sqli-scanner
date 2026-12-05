@@ -74,7 +74,9 @@ const runOnce = (id, url, extra, round) => new Promise((resolve) => {
 });
 
 const brief = (r) => {
-  if (!r.report) return { hit: false, techs: '', dbms: '', risk: '', reqs: 0, verdict: '', err: (r.log.match(/失败|Error|error/g) || [''])[0] };
+  // [D365 F-2] 补 ms：无报告分支原先漏这个字段 ⇒ 逐靶点打印 undefinedms，恰好在
+  // 「预算不够还是某个点卡死」最需要耗时的时候看不到数。
+  if (!r.report) return { hit: false, techs: '', dbms: '', risk: '', reqs: 0, verdict: '', ms: r.ms, err: (r.log.match(/失败|Error|error/g) || [''])[0] };
   const rep = r.report;
   const vulns = rep.vulns || [];
   return {

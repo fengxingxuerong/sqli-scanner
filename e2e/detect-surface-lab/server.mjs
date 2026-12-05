@@ -31,7 +31,10 @@ const DB_CFG = {
   host: process.env.MYSQL_HOST || '127.0.0.1',
   port: Number(process.env.MYSQL_PORT || 3306),
   user: process.env.MYSQL_USER || 'root',
-  password: process.env.LAB_DB_PASSWORD ?? 'root',
+  // [D365 F-8] 沙箱注入的是 MYSQL_PASSWORD=sandbox；原先只读 LAB_DB_PASSWORD ⇒
+  // 经 run-with-sandbox.py 起时会用 root/root 连 3308 而认证失败。宿主 mysqld 仍走
+  // LAB_DB_PASSWORD，两者兼容：沙箱变量优先，宿主变量兜底。
+  password: process.env.MYSQL_PASSWORD ?? process.env.LAB_DB_PASSWORD ?? 'root',
   multipleStatements: false,
 };
 

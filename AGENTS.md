@@ -10,8 +10,10 @@
   MCP 入口默认拒绝内网/回环（`SSRF_ALLOW_PRIVATE=1` 或 CIDR 才放行）；CLI 为本机靶场默认允许回环/私网，
   设 `SSRF_STRICT=1` 可收紧。云元数据/链路本地等基础层在两种入口都无条件拒绝。
 - `--risk 3`（高危 payload 池）需要显式 `--confirm-destructive`；利用面（SQL shell /
-  文件读写 / OS shell）需要服务端 `EXPLOIT_ENABLED=1` 且请求带 `authorized: true`。
-  不要替用户「顺手」解锁这两道门。
+  文件读写 / OS shell）需要服务端 `EXPLOIT_ENABLED=1`。默认 `AUTH_DECLARATION_STRICT=strict`，
+  还要求请求体带结构化声明 `authDeclaration{operator,scope,timestamp,validWindowMs?}`
+  （[D366] GUI/CLI/MCP 入口都要发；仅 `authorized: true` 会被 `AUTH_DECLARATION_MISSING` 拒绝）。
+  不要替用户「顺手」解锁这两道门，也不要替用户编 operator。
 - 扫描结论进报告前，先看 `summary.verdict`：`inconclusive`（会话失效/签名被拒等）**
   不等于**「未检出」，不要向上游汇报成"没有漏洞"。
 
@@ -172,7 +174,11 @@ API 只持镜像；路由预生成的 `scanId` 经 RPC 原样传给子进程。`
 
 ### 四、常驻待复核队列（`docs/_claims-ledger.json`）
 
-**以台账为唯一真源**（`status` 字段）：当前 34 条 = 25 verified / 8 refuted / 1 unverified（D284 时点）。
+**以台账为唯一真源**（`status` 字段）：**不在此硬编码任何计数**——读 [质量台账](docs/质量台账.md)
+（由 `node scripts/quality-ledger.mjs` 从 `docs/_claims-ledger.json` 生成，`quality-ledger --check`
+已进收口清单）。**stale 规则**：本节禁止写「N 条 = X verified / Y refuted / Z unverified」
+这类带数字的状态快照——D284 写死 34/25/8/1，到 D366 已漂到 50/38/11/1，两次都是
+「代理读的第一份指令」先过期。要引用就跑生成命令取当前真值，或直链台账。
 `refuted` 必须保留旧数字、标注作废、指向新证据，并在 CHANGELOG 留推翻链——本仓已执行的
 7 条：`detect-benchmark-redteam-26`（D91）、`waf-bypass-legacy-claim`（09-19 重写 + D73）、
 `external-judge-dvga-d114` / `graphql-inline-injection-gap`（D121）、`external-judge-benchmark-d114`（D115）、

@@ -64,7 +64,10 @@ const LABS = [
   //   每条载体配一个真参数化的同形态安全对照。真 MariaDB（凭据同其它靶场：root/root 或 LAB_DB_PASSWORD）。
   //   接线理由：旧口径「只测末段 + 含点即静态」在这里实测 2/2 漏检（修复后 10/10），
   //   不进门禁的话下次同型回归没人看得见。
-  { name: 'detect-surface-lab', desc: '检测面探针：路径多段/数据后缀/矩阵/重复键（真 MariaDB，10 用例）', entry: 'e2e/detect-surface-lab/run.mjs', deps: ['mysql'] },
+  // [D365 F-8] deps: mysql → sandbox：原先宿主 3306 没在听就整轮跳过，而同一轮 redteam-lab
+  // 随后自己就在 3306 起了 MySQL —— 覆盖面取决于"谁先跑"，不是判据。改走隔离沙箱后，
+  // 这三套在 run-all 默认入口里也有结论（与 acceptance 门禁同形态）。
+  { name: 'detect-surface-lab', desc: '检测面探针：路径多段/数据后缀/矩阵/重复键（真 MariaDB，10 用例）', entry: 'e2e/detect-surface-lab/run.mjs', deps: ['sandbox'] },
   { name: 'retest-lab', desc: '单点重测接口端到端（自起靶场）', entry: 'e2e/retest-lab/verify.mjs', deps: [] },
   { name: 'multi-engine-lab', desc: '多引擎 tamper A/B（真 JDBC：H2/HSQLDB/Derby，挂 CRS）', entry: 'e2e/multi-engine-lab/verify.mjs', deps: ['java'], env: multiEngineJarEnv },
   // [CI-FIX 2026-09-25] 同一份 verify 的 NO_WAF 档必须也注册。为什么两条不能合成一条：
@@ -90,10 +93,12 @@ const LABS = [
   { name: 'real-mysql-lab', desc: '真实 MySQL 驱动靶场验证', entry: 'e2e/real-mysql-lab/verify.mjs', deps: ['sandbox'] },
   // [D95] D93 的参数名注入真靶场：自带幂等夹具（自建 paramname_lab + 种子），
   // 只要有可连的 mysqld 就能真跑（原先复用 blackbox_lab 表 ⇒ 未跑过黑盒靶场的环境永久 SKIP）。
-  { name: 'param-name-lab', desc: '参数名注入真靶场（键名拼 SQL 检出 + 白名单对照 + 开关语义）', entry: 'e2e/param-name-lab/run.mjs', deps: ['mysql'] },
+  // [D365 F-8] 同上，改走隔离沙箱（lab.mjs 已读 MYSQL_PORT/MYSQL_USER/MYSQL_PASSWORD）
+  { name: 'param-name-lab', desc: '参数名注入真靶场（键名拼 SQL 检出 + 白名单对照 + 开关语义）', entry: 'e2e/param-name-lab/run.mjs', deps: ['sandbox'] },
   // [D102] 参数挖掘真靶场（隐藏参数 kw 只能靠字典猜出——不开挖整体漏检；与 sqlmap 的
   // 同题对照证据器在同目录 sqlmap-contrast.mjs，需 sqlmap ⇒ 不进 CI，本地跑）
-  { name: 'param-mine-lab', desc: '参数挖掘真靶场（零告知发现隐藏参数检出 + 开关语义 + 安全点零检出）', entry: 'e2e/param-mine-lab/run.mjs', deps: ['mysql'] },
+  // [D365 F-8] 同上，改走隔离沙箱（lab.mjs 已读 MYSQL_HOST/PORT/USER/PASSWORD）
+  { name: 'param-mine-lab', desc: '参数挖掘真靶场（零告知发现隐藏参数检出 + 开关语义 + 安全点零检出）', entry: 'e2e/param-mine-lab/run.mjs', deps: ['sandbox'] },
   // [2026-09-28] 其余靶场验证的是**引擎**（多数直接 import ScanManager），这一套只走 HTTP：
   // 22 条对外端点 + 真 MySQL 靶站，逐条核"接口有没有把能力交付到用户手上"。
   // 它自带的靶站会记录每一个到达的请求（pause/resume、retest、凭据继承这类承诺
@@ -271,7 +276,15 @@ const LAB_TIMEOUT_MS = Number(process.env.RUN_ALL_LAB_TIMEOUT_MS) || 300000;
 // 子用例累计 736.4s（单个 6~88s，logs/gate-detect-surface-final.log），加上起停沙箱与汇总
 // 约 1000s —— 默认 300s 必然被强杀。取实测 1.8 倍 = 1800s：留足抖动余量，又不至于让挂死
 // 拖到 CI job 上限。注：CI 的 run-all 步骤所在 job 无 mysqld，本靶场按缺依赖 SKIP，不受此值影响。
-const LAB_TIMEOUT_OVERRIDES_MS = { 'detect-surface-lab': 1800000 };
+// [D365 F-2] redteam-lab：两轮独立复跑（间隔约 1h、机器负载不同）都在默认 300000ms 处
+// 被强杀，耗时同为 300.4s；19 个注入靶点 + 5 个安全对照已 HIT，最后 F23/F24 没跑到。
+// 逐靶点 19 注入 + 7 对照，总墙钟贴着 300s —— 这不是挂死，是「真在干活但慢」，正是 override
+// 存在的理由。取 900000ms（实测 3 倍余量，覆盖逐靶点 --timeout 150000 的最坏串行叠加），
+// CI（ubuntu）上本靶场因缺 mysqld 自起环境而 SKIP，不受此值影响；本机 15min < job 25min。
+const LAB_TIMEOUT_OVERRIDES_MS = {
+  'detect-surface-lab': 1800000,
+  'redteam-lab': 900000,
+};
 const timeoutFor = (lab) => LAB_TIMEOUT_OVERRIDES_MS[lab.name] ?? LAB_TIMEOUT_MS;
 
 // ── 隔离沙箱的宿主：python 必须"真跑一次"才算可用 ────────────────────────────

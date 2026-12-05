@@ -427,7 +427,10 @@ def do_start(wait_sec: int | None = None) -> int:
     subprocess.Popen(
         [str(MYSQLD), f"--defaults-file={INI}", "--console"],
         stdout=logf, stderr=logf,
-        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+        # [D365 F-1] 同 run-with-pg.py：DETACHED_PROCESS 让 mysqld 没有控制台，它派生的
+        # sys_eval('cmd /c …') / UDF 落 DLL 会各自弹一个新窗口。CREATE_NO_WINDOW 给一个
+        # 不可见控制台，孙进程继承；stdio 已显式重定向到 logf，输出不会丢。
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
 
     t0 = time.time()

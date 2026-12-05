@@ -162,8 +162,13 @@ def main() -> int:
 
         try:
             cmd = [node, str(entry_path), *args.extra_arg]
-            proc = subprocess.run(cmd, env=env,
-                                  cwd=str(PROJECT), text=True)
+            # [D365 F-1 附带坑] 显式给 stdin=DEVNULL：在「上级以 CREATE_NO_WINDOW 启动本进程」
+            # 的无控制台宿主下，若 stdio 一个都不传（close_fds 默认），孙进程拿不到父的管道
+            # 句柄 ⇒ 输出静默消失（Node 对不可用 stdout 装黑洞流，不报错）。实测对照：
+            # 不传 creationflags→到达；CREATE_NO_WINDOW 且不传 stdio→丢失；+stdin=DEVNULL→到达。
+            # stdout/stderr 保持 None = 继承，让靶场断言文本照常回到调用方。
+            proc = subprocess.run(cmd, env=env, cwd=str(PROJECT), text=True,
+                                  stdin=subprocess.DEVNULL)
             print(f"[sandbox-run] 退出码 = {proc.returncode}")
             rc = proc.returncode
         finally:

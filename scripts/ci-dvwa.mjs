@@ -132,6 +132,8 @@ function startServer() {
   const child = spawn(PHP, ['-S', `127.0.0.1:${PORT}`, '-t', DIR], {
     cwd: DIR,
     detached: true,
+    // [D365 F-1] 同 ci-benchmark.mjs：detached 在无控制台宿主下弹可见窗口，windowsHide 消除。
+    windowsHide: true,
     stdio: ['ignore', fd, fd],
     env: {
       ...process.env,

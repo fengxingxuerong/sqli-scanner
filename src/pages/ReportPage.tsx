@@ -74,7 +74,10 @@ function SqlmapVulnCard({ v }: { v: SqlmapVulnEntry }) {
           </Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <Chip label={v.technique} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
-            <Chip label={t('risk.critical')} size="small" sx={{ backgroundColor: '#d32f2f', color: '#fff' }} />
+            {/* [D366 F-4] 原固定渲染 Critical 徽章，与内置引擎「按技术位 + 可达数据分级」的
+                口径冲突：同一份报告两种风险语义。sqlmap 桥只输出 param/technique/raw，
+                没有风险字段 ⇒ 这里不伪造等级，改为「已确认注入（sqlmap）」标签。 */}
+            <Chip label={t('report.sqlmapVuln.confirmedBadge')} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
           </Stack>
         </Stack>
         {open && (

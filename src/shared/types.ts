@@ -738,6 +738,20 @@ export interface ExploitTarget {
   point: { originalValue: string; echoCols?: number };
   dbms: DbmsType;
   authorized: boolean;
+  /**
+   * [D366 F-3] 结构化授权声明。服务端默认 AUTH_DECLARATION_STRICT=strict，
+   * 仅布尔 authorized=true 会被拒（AUTH_DECLARATION_MISSING）——桌面/网页利用台
+   * 必须随请求发这个字段，否则默认配置下四个利用动作一律不可用。
+   */
+  authDeclaration?: AuthorizationDeclaration;
+}
+
+/** [D366 F-3] 与 server/src/core/authDeclaration.js 的校验形状对齐 */
+export interface AuthorizationDeclaration {
+  operator: string;
+  scope: { hosts?: string[]; domains?: string[] };
+  timestamp: number;
+  validWindowMs?: number;
 }
 
 /**
@@ -753,6 +767,8 @@ export interface ExploitScanRef {
   /** 省略时沿用扫描的定库结果；扫描未定库成功时必须显式给 */
   dbms?: DbmsType;
   authorized: boolean;
+  /** [D366 F-3] 同 ExploitTarget：strict 模式下必填 */
+  authDeclaration?: AuthorizationDeclaration;
 }
 
 export type ExploitRequest = ExploitTarget | ExploitScanRef;

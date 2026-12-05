@@ -36,6 +36,8 @@ import { attachVulnContext } from '../engine/vulnEnrich.js';
 // 风险/技术分布的计数口径（与 finalize 写 summary.byRisk/byTechnique 同一实现）
 import { countBy } from '../engine/models.js';
 import { vulnTypeOf } from './vulnTaxonomy.js';
+// [D367] SARIF properties 带发现级证据充分性（与 MCP get_findings 同源）
+import { evidenceLevelOf } from './evidenceLevel.js';
 // [D125] 人工裁决展示（状态中文名/备注）；渲染层只读，不写存储。
 import { triageStatusText, triageNoteText } from './findingTriage.js';
 // [2026-09-13] 交付层：元信息/执行摘要/WAF 交战/修复建议+CVSS（markdown/html/csv 共用单一取数源）
@@ -118,11 +120,20 @@ function csvVulnRow(v, cvssOf, remOf, delim = ',') {
  * @returns {object}
  */
 function sarifPropertiesOf(v, point, vt, r, triage) {
+  // [D367] 证据充分性 + OWASP 双编号（平台分诊时按证据强度排序，而不是只看 riskLevel）
+  const ev = evidenceLevelOf(v, r);
   return {
     dbms: v.dbms || null,
     affectedParam: (v && v.param) || point.param || null,
     location: (v && v.location) || point.location || null,
     vulnType: vt.nameEn,
+    cwe: vt.cwe || null,
+    owasp: vt.owasp || null,
+    owasp2025: vt.owasp2025 || null,
+    // API Sec 2023 无 Injection 类别 ⇒ 只给 2019 版并标版本，不伪造 2023。
+    apiSec2019: vt.apiSec2019 || null,
+    evidenceLevel: ev.level,
+    evidenceReasons: ev.reasons,
     payloads: (v.payloads || []).slice(0, 5),
     method: r.target?.method || 'GET',
     triage,

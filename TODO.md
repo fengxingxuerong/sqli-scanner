@@ -5,7 +5,27 @@
 
 ---
 
-## 2026-12-04 批次 D358-A · 事件循环 p95 与队列失败率（2/5 子项完成，整批未关闭）
+## 2026-12-05 批次 D367 · 证据分级与 OWASP 双编号（已落地，整批收口见 CHANGELOG）
+
+- `evidenceLevel`（疑似/已确认/已证明）：把 PoC / repro / 定库证据 / 服务端数据四项汇总成单一等级；「已证明」四项缺一不可，降级必须带 `evidenceReasons`。MCP `get_findings` 与 SARIF 已接线。
+- OWASP 双编号：`owasp: A03:2021-Injection` 保留 + `owasp2025: A05:2025-Injection`（官方核实）。**推翻**评估文档 §7.2「补 API Sec 2023 标签」——2023 版无 Injection 类别，只给 `apiSec2019` 并显式标版本。
+- 验证：`server/tests/evidenceLevel.test.js` 11/11（含接线守卫）；MCP/报告 48/48；七道静态守卫 + typecheck + lint 全绿。
+- **边界**：报告 JSON 本体不落 `evidenceLevel`（repro 在 `--repro-check` 后挂，引擎期算会漏），消费方按模块现算；`proven` 的数据证据仅判非空，正确性另由 extract-proof 靶场守。
+
+---
+
+## 2026-12-05 批次 D365 / D366 · 证据工具与利用台闭环（已落地，整批收口见 CHANGELOG）
+
+承接[渗透能力评估与优化路线图（12-05）](docs/渗透能力评估与优化路线图-2026-12-05.md) P0 两项。
+
+- **D365**：F-1 弹窗四修 + stdio 完整性；F-2 红队 900s override + `ms`；F-8 参数面三靶场走隔离沙箱（沙箱真跑 param-name / param-mine PASS，detect-surface 代表性子集漏检 0 / 误报 0）。守卫 `server/tests/e2eLabInfra.guard.test.js` 9/9。
+- **D366**：F-3 strict 授权声明前端闭环（operator / scope / 有效期）；F-4 sqlmap 命中不再固定 Critical；F-5 `AGENTS.md` 两处口径 + stale 规则。前端 exploitPage 11/11、reportPage 10/10。
+
+**边界（不得说成已解决）**：redteam-lab 900s 是按 300.4s 实测推的 3 倍余量、未完整复跑；detect-surface 全量未在本轮跑满；零弹窗的「从 IDE 启动并枚举窗口」自动化判据未建；GUI 声明用浏览器时钟，跨机时钟偏 >5s 会被服务端拒绝。
+
+---
+
+## 2026-12-04 批次 D358（前半）· 事件循环 p95、队列失败率与导出指标（3/5 子项完成，整批未关闭）
 
 **来源**：[优化交接文档 D358](docs/优化交接文档-2026-12-01.md) 五任务中的第 4（事件循环 p95/p99 报告）与第 5（写盘队列长度与失败率指标）。此前 eventLoop 只有 p99/max、队列只有计数，两个数都不是「指标」——卡顿水位和审计丢盘率无法一眼读出。
 
@@ -16,7 +36,9 @@
 
 **判据口径**：判红靠结构不变量（字段存在、0..1、p95 取自 95 分位、与计数同源），**不拿墙钟数值硬判红**——D316 已实测 Windows/Node 24 上同步长条幅值入账随上下文漂移，拿墙钟当阈值就是在测机器负载。
 
-**边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、2（报告导出 p95 与内存峰值）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺。整批仍开放。
+**第二批（原任务 2：导出 p95 与内存峰值）已完成**：`reportStream.js` 的可选 `opts.metrics` 在真实写出路径逐段采 writeMs/RSS，纯函数 `createStreamMetrics` / `summarizeStreamMetrics` 折算 p95/max/RSS 峰值；`e2e/perf/exportStream.probe.mjs` 真 HTTP 跑 10MB，判据为结构不变量（字节完整、无 Content-Length、分块数>1、p95≤max、RSS 合法）+ 4 向自证，指标落盘 `docs/_perf-stream-metrics.json`。本机实测 320 段 / p95 0.1ms / max 3.5ms / RSS 增量 23.3MB——只做跨版本对照，不硬判墙钟或内存绝对值。`reportStream.test.js` 5/5。
+
+**边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺；导出 writeMs 含背压 drain 等待，RSS 含 Node 进程基线。整批仍开放。
 
 ---
 

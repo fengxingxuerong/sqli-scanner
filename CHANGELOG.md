@@ -7,13 +7,16 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 38 个批次（D321–D358，2026-11-25 → 2026-12-04）**。正文按时间倒序排列；
+**本段覆盖 41 个批次（D321–D367，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D367 | 12-05 | 证据分级与 OWASP 双编号 |
+| D366 | 12-05 | 利用台授权声明闭环与 sqlmap 命中口径 |
+| D365 | 12-05 | 靶场基础设施修复（零弹窗 / 超时预算 / 覆盖缺口） |
 | D358 | 12-04 | 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭） |
 | D363 | 12-03 | 前端覆盖率接进本地收口（零增长，扩既有项） |
 | D362 | 12-03 | 前端覆盖率门禁实红修复：历史存储层测试补齐 |
@@ -53,6 +56,37 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-05 批次 D367 · 证据分级与 OWASP 双编号
+
+- **发现级证据充分性**：新增 `server/src/services/evidenceLevel.js`（纯函数，零 IO、永不抛），把已有三样原料——PoC（`vuln.poc`）、复现判定（`vuln.repro.status`）、定库证据（`summary.dbmsEvidence.level`）——加服务端数据证据汇总成单一 `evidenceLevel`（疑似 / 已确认 / 已证明）。**已证明门槛刻意严苛**：重放一致 + 可执行 PoC + 方言真引擎验证 + 有服务端侧数据证据，四项缺一不可；「reproduced 只表示两次响应一致，不等于漏洞仍存在」写进模块口径。降级时 `evidenceReasons` 逐项说明缺什么，杜绝只给等级不给理由。
+- **三处接线**：MCP `get_findings` 的 `compactVuln(v, report)` 带 `evidenceLevel/evidenceReasons`（map 显式传 report，避免传 index 算错）；SARIF `sarifPropertiesOf` 同源带出；报告 JSON 在 repro 后由消费方计算（引擎期算会漏 `--repro-check` 后挂的 repro，故不写进 finalize）。
+- **OWASP 双编号**：`vulnTaxonomy` 保留 `owasp: A03:2021-Injection`（向后兼容），新增 `owasp2025: A05:2025-Injection`。官方页面已核实：2025 版注入从 A03 移到 A05，A03:2025 已是 Software Supply Chain Failures。MCP 与 SARIF 同时带两套编号。
+- **推翻评估文档 §7.2 第 2 条的 API Sec 要求**：官方文档核实显示 **API Security Top 10 2023 没有 Injection 类别**（2019 版才有 `API8:2019-Injection`）。故不实现「API Sec 2023 标签」，也不把 SQLi 硬贴 `API8:2023-Security Misconfiguration`；只提供 `apiSec2019` 并显式标版本。评估文档那句「补 API Security Top 10 2023」按推翻协议作废，本条即反证与新结论。
+- **验证**：`server/tests/evidenceLevel.test.js` 11/11（含 taxonomy 双编号 + MCP/SARIF 接线守卫 + 反例）；MCP 契约、报告生成、vulnEnrich 相关 48/48；`npm run typecheck` 0。
+- **边界**：`evidenceLevel` 只基于引擎已有事实字段，不做真机复验；`proven` 的「服务端数据证据」判据是 `report.data` / `vuln.extracted` 非空，不保证数据一定是目标真库（提取正确性另由 extract-proof 靶场守）；报告 JSON 本体不落 `evidenceLevel` 字段，消费方需按本模块现算。
+
+---
+
+### 2026-12-05 批次 D366 · 利用台授权声明闭环与 sqlmap 命中口径
+
+- **F-3 strict 授权声明闭环**：服务端默认 `AUTH_DECLARATION_STRICT=strict`，此前前端利用台只发 `authorized: true`，默认配置下四个利用动作一律 `AUTH_DECLARATION_MISSING`。`ExploitRequest` 增 `authDeclaration{operator,scope,timestamp,validWindowMs?}`；利用台勾选授权后展开操作者 / 授权 host / 有效期（默认 1h）表单，未填操作者拒绝发起请求；`scanId` 形态不重复限制 scope（target 由报告解析）。`AGENTS.md` §0 同步声明格式，明确不替用户编 operator。
+- **F-4 sqlmap 命中分级**：`ReportPage` 原把每条 sqlmap 命中固定渲染 `Critical` 徽章，与内置引擎「按技术位 + 可达数据分级」口径冲突；sqlmap 桥只输出 param/technique/raw、无风险字段 ⇒ 改标「已确认注入（sqlmap）」，不伪造等级。
+- **F-5 文档 stale 规则**：`AGENTS.md` §3.5 原写死「34 条 = 25/8/1（D284）」，实测已漂到 50 = 38/11/1。改为不写任何计数、直链由 `quality-ledger.mjs` 生成的 [质量台账](docs/质量台账.md)，并写清 stale 规则；守卫断言该节不得再出现 `N 条 = X verified` 形态。
+- **验证**：新守卫 `e2eLabInfra.guard.test.js` D366 部分 9/9；`exploitPage.test.tsx` 11/11、`reportPage.test.tsx` 10/10；服务端 `exploitRoutes.authDeclaration` + `authQuota` 23/23；`npm run typecheck` 0、`npm run lint` 0 error。
+- **边界**：前端生成的声明用浏览器时钟，跨机器时钟差 >5s 会被服务端 `AUTH_DECLARATION_EXPIRED` 拒绝（服务端既有 ±5s 容差）；`scanId` 形态的 scope 由报告目标决定，前端不提供二次限定；sqlmap 命中不携带风险等级是上游数据缺失，本批只消除错误口径、未新增等级推定。
+
+---
+
+### 2026-12-05 批次 D365 · 靶场基础设施修复（零弹窗 / 超时预算 / 覆盖缺口）
+
+- **F-1 零弹窗**：`e2e/run-with-pg.py`、`e2e/udf-lab/mysql_sandbox.py` 的 `DETACHED_PROCESS` → `CREATE_NO_WINDOW`（无控制台宿主下孙进程 `COPY TO PROGRAM` / `sys_eval('cmd /c …')` 会各自弹新可见窗口）；`scripts/ci-benchmark.mjs`、`scripts/ci-dvwa.mjs` 的 detached spawn 补 `windowsHide: true`。`e2e/run-with-sandbox.py` 的 `subprocess.run` 补 `stdin=DEVNULL` —— 上级以 `CREATE_NO_WINDOW` 启动时若 stdio 一个都不传，子进程输出静默消失（Node 装黑洞流不报错），对照实验已钉死。
+- **F-2 红队超时预算**：两轮独立复跑（间隔约 1h、负载不同）都在默认 300000ms 处被强杀（300.4s），19 注入 + 5 安全对照已 HIT、最后对照点没跑到；给 `redteam-lab` 单独 override 900000ms（不动全局默认，CI 上因缺 mysqld 自起环境而 SKIP）。`run-scan.mjs` 的无报告分支补 `ms`，消除 `undefinedms`。
+- **F-8 参数面三靶场接入自起沙箱**：`detect-surface-lab` / `param-name-lab` / `param-mine-lab` 的 `deps: ['mysql']` → `['sandbox']`，宿主 3306 不通时不再整轮跳过；`detect-surface-lab/server.mjs` 口令读 `MYSQL_PASSWORD ?? LAB_DB_PASSWORD ?? 'root'`，兼容沙箱 root/sandbox 与宿主 root/root。
+- **验证**：新守卫 `e2eLabInfra.guard.test.js` F-1/F-2/F-8 部分 8/8（含反例自证）；沙箱真跑 `param-name-lab`（12 条判据全过）、`param-mine-lab`（PASS）、`detect-surface-lab` 前 12 用例 + multipart + 3 个盲档盲注用例（漏检 0 / 误报 0），`node --check` 五处 JS、Python `ast.parse` 三处通过。`npm run lint` 0 error、`npm run typecheck` 0。
+- **边界**：`detect-surface-lab` 全量 30+ 用例单轮墙钟 >900s，本轮只跑了代表性子集（全量 override 已在 run-all 中为 1800000ms，未改）；`redteam-lab` 900s 覆盖值是按实测 300.4s 的 3 倍余量推定，尚未在完整一轮里复跑确认；本批改的是 Windows 无控制台宿主下的窗口形态，未做「从 IDE 启动并枚举窗口」的自动化判据（看门狗人工验证形态见评估文档 §1.1）。
+
+---
 
 ### 2026-12-04 批次 D358 · 事件循环 p95 与落盘队列失败率（2/5 子项，整批未关闭）
 

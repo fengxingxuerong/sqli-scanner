@@ -21,6 +21,8 @@ import { TargetParser } from '../engine/TargetParser.js';
 import { listScans, readReport } from '../services/scanLedger.js';
 import { attachTriage } from '../services/findingTriage.js';
 import { nextStepHints } from '../services/nextStepHints.js';
+// [D367] 发现级证据充分性（PoC + repro + 定库证据 → 疑似/已确认/已证明）
+import { evidenceLevelOf } from '../services/evidenceLevel.js';
 import { buildMcpTarget, applyMcpTimeouts, prepareMcpArgs, runMcpPreflight } from './mcpRequest.js';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { mcpError, findingsPage, reportPayload } from './mcpResults.js';
@@ -99,13 +101,28 @@ function compactTriage(v) {
   return { findingKey: v.findingKey || null, triage: v.triage || null };
 }
 
+/** [D367] 漏洞类型紧凑形态：OWASP 2021/2025 双编号 + API Sec 2019（2023 无 Injection 类） */
+function compactVulnType(t = {}) {
+  return {
+    nameZh: t.nameZh || null,
+    nameEn: t.nameEn || null,
+    cwe: t.cwe || null,
+    owasp: t.owasp || null,
+    owasp2025: t.owasp2025 || null,
+    apiSec2019: t.apiSec2019 || null,
+  };
+}
+
 /** 漏洞条目 → 代理可读的紧凑形态（与 manifest 的 findings 四要素同源口径） */
-function compactVuln(v) {
-  const t = v.vulnType || {};
+function compactVuln(v, report) {
+  // [D367] 证据等级与理由必须一起给：只给「已证明」而不说为什么，正是本仓要防的门面数字。
+  const ev = evidenceLevelOf(v, report);
   return {
     id: v.id,
     technique: v.technique,
-    vulnType: { nameZh: t.nameZh || null, nameEn: t.nameEn || null, cwe: t.cwe || null, owasp: t.owasp || null },
+    vulnType: compactVulnType(v.vulnType),
+    evidenceLevel: ev.level,
+    evidenceReasons: ev.reasons,
     riskLevel: v.riskLevel,
     cvss: v.cvss ? { score: v.cvss.score, severity: v.cvss.severity, vector: v.cvss.vector } : null,
     affectedParam: v.param || null,
@@ -131,7 +148,7 @@ function findingsPayload(report) {
         : null,
     dbms: report.dbms || null,
     totalVulns: (report.vulns || []).length,
-    findings: (report.vulns || []).map(compactVuln),
+    findings: (report.vulns || []).map((v) => compactVuln(v, report)),
     // [D153 2026-10-25] 代理下一步建议（纯函数，见 services/nextStepHints.js）：只引用既有
     // 披露不造新结论，把 AGENTS §2「代理最容易读错的五件事」翻成机器可消费字段。
     nextSteps: nextStepHints(report),

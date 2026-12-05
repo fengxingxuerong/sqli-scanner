@@ -155,7 +155,9 @@ function hsqldbJar() {
 /** 后台常驻进程：detached + unref，pid 落文件供 stop 收工。 */
 function startDetached(label, cmd, args, cwd) {
   const fd = fs.openSync(LOG, 'a');
-  const child = spawn(cmd, args, { cwd, detached: true, stdio: ['ignore', fd, fd] });
+  // [D365 F-1] detached 子进程在无控制台宿主下会拿到新建的可见控制台窗口；windowsHide
+  // 让它不可见，孙进程（cargo/antrun fork 的 java）继承后不再弹窗。stdio 已重定向到日志文件。
+  const child = spawn(cmd, args, { cwd, detached: true, windowsHide: true, stdio: ['ignore', fd, fd] });
   child.unref();
   fs.closeSync(fd);
   if (!child.pid) fail(`${label} 启动失败（无 pid）`);

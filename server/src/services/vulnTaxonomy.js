@@ -16,8 +16,22 @@
 //   - CVSS 不在本模块：评分口径在 reportDelivery.js（cvssFor），避免两处漂移。
 // ============================================================================
 
-/** 统一的 OWASP Top 10 分类（本项目命中的注入类漏洞全部落在此类） */
+/** OWASP Top 10 2021 注入类（历史字段，保持向后兼容） */
 const OWASP_INJECTION = 'A03:2021-Injection';
+/**
+ * [D367] OWASP Top 10 2025 注入类。已核实官方页面（owasp.org/Top10/2025）：
+ * 2025 版注入从 A03 移到 **A05:2025-Injection**；A03:2025 已是 Software Supply Chain Failures。
+ * 两套编号并存，消费方按需要取用，不替换旧字段（外部消费者可能仍按 2021 解析）。
+ */
+const OWASP_INJECTION_2025 = 'A05:2025-Injection';
+/**
+ * [D367] API Security Top 10 **2023 版没有 Injection 类别**（官方 10 项见
+ * owasp.org/API-Security/editions/2023/en/0x11-t10）。2019 版有 API8:2019-Injection，
+ * 2023 版它被并入 API8:2023-Security Misconfiguration 之外，不再单列。
+ * 因此本仓不伪造 API Sec 2023 标签——需要 API 口径时只能引用 2019 版，
+ * 且必须显式标注版本，不能写成「2023」。这是评估文档 §7.2 第 2 条的口径修正。
+ */
+const API_SEC_2019_INJECTION = 'API8:2019-Injection';
 
 /** 注入位置 → 中文名（报告「受影响参数」列的位置说明） */
 const LOCATION_TEXT = {
@@ -42,6 +56,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (UNION-based)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '攻击者用 UNION SELECT 把自有查询的结果拼进原查询回显位，可直接读取任意表数据。',
   },
   error: {
@@ -50,6 +66,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Error-based)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '利用数据库报错信息把查询结果带回页面，同时泄露 SQL 上下文与数据库指纹。',
   },
   boolean: {
@@ -58,6 +76,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Boolean-blind)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '页面无回显无报错，靠「真/假条件导致的内容差异」逐位推断数据，不依赖回显特征。',
   },
   time: {
@@ -66,6 +86,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Time-blind)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '页面在真假条件下完全一致时，用条件化延迟（SLEEP/WAITFOR/pg_sleep）逐位推断数据。',
   },
   stacked: {
@@ -74,6 +96,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Stacked queries)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '注入点支持多语句执行，可追加 INSERT/UPDATE/DELETE 或调用存储过程，直接改写数据库。',
   },
   oob: {
@@ -82,6 +106,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Out-of-band)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '回显与延迟均不可用时，驱动数据库进程主动向外发起 DNS/HTTP 请求把数据带出。',
   },
   second_order: {
@@ -90,6 +116,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Second-order)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '注入载荷先被安全存储，随后在另一处查询中被拼接执行——写入点与触发点分离。',
   },
   inline: {
@@ -98,6 +126,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'SQL Injection (Inline query)',
     cwe: 'CWE-89',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '用户输入被拼进派生表/子查询等内联上下文，非典型 WHERE 位置的回显型注入。',
   },
   nosql: {
@@ -106,6 +136,8 @@ export const VULN_TAXONOMY = {
     nameEn: 'NoSQL Injection',
     cwe: 'CWE-943',
     owasp: OWASP_INJECTION,
+    owasp2025: OWASP_INJECTION_2025,
+    apiSec2019: API_SEC_2019_INJECTION,
     descZh: '把用户输入直接并入 NoSQL 查询对象（如 $where / 查询操作符），可绕过鉴权或读出数据。',
   },
 };
@@ -117,13 +149,15 @@ export const VULN_TYPE_FALLBACK = {
   nameEn: 'SQL Injection (unclassified)',
   cwe: 'CWE-89',
   owasp: OWASP_INJECTION,
+  owasp2025: OWASP_INJECTION_2025,
+  apiSec2019: API_SEC_2019_INJECTION,
   descZh: '检测通道未收录于规范化词表，按 SQL 注入类处置；CWE 按注入类给出，具体子类型待人工复核。',
 };
 
 /**
  * technique → 规范化漏洞类型。
  * @param {string} technique 检测器技术标识
- * @returns {{key:string,nameZh:string,nameEn:string,cwe:string,owasp:string,descZh:string}}
+ * @returns {{key:string,nameZh:string,nameEn:string,cwe:string,owasp:string,owasp2025:string,apiSec2019:string,descZh:string}}
  */
 export function vulnTypeOf(technique) {
   return VULN_TAXONOMY[technique] || { ...VULN_TYPE_FALLBACK, key: technique || 'unknown' };

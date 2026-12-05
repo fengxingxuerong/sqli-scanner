@@ -183,7 +183,12 @@ def start_pg(log_path: Path, probe_js: Path) -> subprocess.Popen | None:
     proc = subprocess.Popen(
         [str(PG_EXE), "-D", str(PG_DATA)],
         cwd=str(PG_DATA), stdout=logf, stderr=logf,
-        creationflags=getattr(subprocess, "DETACHED_PROCESS", 0),
+        # [D365 F-1] DETACHED_PROCESS 让 postgres 没有控制台；它派生的 COPY TO PROGRAM /
+        # cmd.exe 会各自拿到一个**新的可见窗口**（在无控制台宿主下实测复现）。
+        # CREATE_NO_WINDOW 给它一个**不可见**控制台，孙进程继承它 ⇒ 不再弹窗。
+        # 两处都显式重定向了 stdout/stderr=logf，不会触发「CREATE_NO_WINDOW + 不传 stdio
+        # ⇒ 子进程输出静默消失」那个坑（见 run-with-sandbox.py 同行注释）。
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
     )
     t0 = time.time()
     last_msg = ""
