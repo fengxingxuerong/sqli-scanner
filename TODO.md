@@ -5,6 +5,20 @@
 
 ---
 
+## 2026-12-05 批次 D377 · 靶场端口避让与零弹窗进程树判据（已落地）
+
+承接 D368 收口后的基线遗留项：全量 run-all 剩余 3 个失败中的两个是端口占用，看门狗旧判据会把同机其他会话窗口算进来。
+
+- **端口避让**：新增 `e2e/lib/pickLabPort.mjs`——首选端口空闲则沿用（保留可复现命令），被占则取内核分配的空闲端口。`oob-real-lab` 让监听端口与 `callbackBase` 同源；`csrf-lab` 让靶站与 `csrfUrl` 同端口。实测 8899 被 Doubao python、8281 被 Marvis 占用时分别退到 10750 / 9768，两套靶场均真跑 PASS。
+- **api-range-lab 超时**：现场是 `ENGINE_BUSY` 后请求排队 60s；隔离沙箱复跑 47 PASS / 0 FAIL / 2 SKIP（74s）未复现。判为瞬时时序，不改产品代码、不放宽断言。
+- **清理策略**（前期改动一并登记）：`e2e/lib/resetOutputDir.mjs` 用改名归档替代 `rmSync(recursive)`，避开宿主 safe-delete 的 >50 文件阈值；`file-write` 改唯一文件名。
+- **零弹窗判据 v3**：`e2e/lib/watchdog3.ps1` + `e2e/verify-nopopup.mjs` 只把调用方进程树派生的可见控制台/终端窗口判红，其他会话记 `EXTERNAL` 忽略；`watchdog3.ps1` 必须保持 CRLF（PowerShell 5.1 here-string 在 LF 上解析失败，已加守卫）。
+- **验证**：`e2eLabInfra.guard.test.js` 13/13、`noPopupWatchdog.guard.test.js` 2/2；`node e2e/verify-nopopup.mjs -- python e2e/run-with-sandbox.py e2e/csrf-lab/e2e.mjs` 全链 112 次轮询、树内新增窗口 0。
+
+**边界**：端口避让后的端口写在各靶场结果报告里，不作为固定复现命令承诺；win32 之外的宿主不执行窗口判据（直接跑命令，不伪造结论）；api-range-lab 的瞬时忙未做代码级修复，只记录复跑证据。
+
+---
+
 ## 2026-12-05 批次 D368 · 外部裁判证据常态化（已落地，CI 远端待验证）
 
 承接[渗透能力评估与优化路线图（12-05）](docs/渗透能力评估与优化路线图-2026-12-05.md) §7.2 第 3、8 条与 D359 主体。

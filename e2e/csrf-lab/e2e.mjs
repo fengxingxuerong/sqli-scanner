@@ -24,9 +24,13 @@ const express = _require('express');
 const mysql = _require('mysql2/promise');
 
 const { ScanManager } = await import(pathToFileURL(resolve(ROOT, 'server/src/engine/ScanManager.js')).href);
+const { pickLabPort } = await import(pathToFileURL(resolve(ROOT, 'e2e/lib/pickLabPort.mjs')).href);
 
-const PORT = Number(process.env.CSRF_LAB_PORT) || 8281;
+// [2026-12-05] 8281 可能被本机常驻 GUI 进程占用（实测 Marvis），
+// 占用时退到空闲端口；靶站与 csrfUrl/扫描目标必须同端口。
+const PORT = await pickLabPort(Number(process.env.CSRF_LAB_PORT) || 8281);
 const BASE = `http://127.0.0.1:${PORT}`;
+console.log(`[csrf-lab] 端口 ${PORT}${PORT === 8281 ? '（默认）' : '（8281 被占，已避让）'}`);
 const TOKEN = 'sess_csrf_token_20260914';
 let tokenOk = 0, tokenBad = 0;
 // [D279] 场景④ 专用：靶站侧 HEAD 计数（携带有效 token 的 HEAD / 未携带的 HEAD）

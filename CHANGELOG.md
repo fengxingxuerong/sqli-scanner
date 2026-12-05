@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 43 个批次（D321–D368，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
+**本段覆盖 44 个批次（D321–D377，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
 | D368 | 12-05 | 外部裁判证据常态化 |
 | D367 | 12-05 | 证据分级与 OWASP 双编号 |
 | D366 | 12-05 | 利用台授权声明闭环与 sqlmap 命中口径 |
@@ -58,6 +59,18 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-05 批次 D377 · 靶场端口避让与零弹窗进程树判据
+
+- **端口占用不再是「先杀残留进程」**：新增 `e2e/lib/pickLabPort.mjs`——首选端口空闲则原样使用（保留既有复现命令），被占则取内核分配的空闲端口。`oob-real-lab` 的 OOB HTTP 监听与 `callbackBase`、`csrf-lab` 的靶站与 `csrfUrl` 强制同源，避免只改监听端造成「接收端在跑但回连永远不到」。实测本机 8899 被 Doubao 的 python 常驻占用、8281 被 `Marvis.exe` 占用，避让到 10750 / 9768 后两套靶场分别真跑通过（OOB 回连命中 + 对照组零检出；CSRF 两场景全 PASS）。
+- **api-range-lab 的 60s 超时未复现**：现场是 `ENGINE_BUSY`（全局并发扫描达上限）后请求排队 60s，期间有 2030ms 的事件循环同步长条。隔离沙箱复跑 **47 PASS / 0 FAIL / 2 SKIP（74s）**，未复现。本批不改产品代码、不放宽断言，只把证据与归因留在台账。
+- **零弹窗判据按进程树过滤**：`e2e/lib/watchdog3.ps1`（源自基线体检的 v3 脚本）与 `e2e/verify-nopopup.mjs` 入库；用法 `node e2e/verify-nopopup.mjs -- <command>`。只把 `RootPid` 进程树派生的可见 `ConsoleWindowClass` / `CASCADIA_HOSTING_WINDOW_CLASS` 窗口记 `NEW` 并判红，同机其他会话记 `EXTERNAL` 只记录不判红——此前全局新增窗口数把 prompt-master、项目看板、npm 的窗口算进了本仓结论。实测空命令 1 次轮询、`csrf-lab` 全链 112 次轮询，树内新增窗口均为 0。
+- **PowerShell 换行坑**：`watchdog3.ps1` 必须保持 CRLF——PowerShell 5.1 的 here-string 在 LF 文件上把内嵌 C# 当 PS 语句解析，看门狗直接起不来（实测日志为空、20s 超时）；守卫已钉住。
+- **清理策略登记**：`e2e/lib/resetOutputDir.mjs` 以改名归档替代 `rmSync(recursive)`，绕开宿主 safe-delete 的 >50 文件阈值并保留上一轮现场；`file-write` 改唯一文件名 `pwned-<pid>-<ts>.txt`。
+- **验证**：`e2eLabInfra.guard.test.js` 13/13（端口避让源码形态 + 动态占用/释放自证）、`noPopupWatchdog.guard.test.js` 2/2（日志解析正/反例）；`api-range-lab`、`oob-real-lab`、`csrf-lab` 三套隔离沙箱复跑均通过。
+- **边界**：避让后的端口按靶场结果报告为准，不作为固定复现命令承诺；非 Windows 宿主直接跑命令、不伪造窗口结论；api-range-lab 的瞬时 `ENGINE_BUSY` 未做代码级修复。
+
+---
 
 ### 2026-12-05 批次 D368 · 外部裁判证据常态化
 

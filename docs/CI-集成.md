@@ -189,4 +189,11 @@ ls reports/*/diff.json
 # 确认 CLI 开关存在（workflow 示例引用的都应在内）
 node server/bin/cli.js --help | grep -E -- '-F|--formats|--scope'
 node scripts/one-click-scan.mjs --help | grep -E -- '--diff-base'
+
+# [D377] 零弹窗验收（Windows）：只判调用方进程树派生的可见控制台窗口，
+# 同机其他会话窗口记 EXTERNAL 不判红。日志落 logs/nopopup/。
+node e2e/verify-nopopup.mjs -- node e2e/detection-runner/run.js
 ```
+
+> D377 口径：`verify-nopopup.mjs` 的 `--` 之后是被包装命令；退出码透传被包装命令，
+> 树内新增可见窗口 >0 则判红。非 Windows 宿主跳过窗口判据、只跑命令，不伪造结论。

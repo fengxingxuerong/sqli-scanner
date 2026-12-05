@@ -16,6 +16,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 const { ScanManager } = await import(pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), '../../server/src/engine/ScanManager.js')).href);
 const { initDb, createOobLabApp } = await import(pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), './lab-app.mjs')).href);
 const { oobReceiver } = await import(pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), '../../server/src/core/oobReceiver.js')).href);
+const { pickLabPort } = await import(pathToFileURL(resolve(dirname(fileURLToPath(import.meta.url)), '../lib/pickLabPort.mjs')).href);
+
+// [2026-12-05] 默认 8899 常被本机其他常驻进程占用（实测 Doubao 的 python 持有），
+// 占用时退到空闲端口；监听端与回连地址必须同源，否则 OOB 永远等不到 token。
+const OOB_HTTP_PORT = await pickLabPort(Number(process.env.OOB_LAB_HTTP_PORT) || 8899);
+const CALLBACK_BASE = `127.0.0.1:${OOB_HTTP_PORT}`;
+console.log(`[setup] OOB 回连端口 ${OOB_HTTP_PORT}${OOB_HTTP_PORT === 8899 ? '（默认）' : '（8899 被占，已避让）'}`);
 
 const PORT = 8171;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -54,7 +61,7 @@ const results = {};
     config: {
       concurrency: 4, ratePerSec: 0, retry: 0, timeoutMs: 15000, enableExtract: false,
       techniques: ['oob'],
-      oob: { enabled: true, callbackBase: '127.0.0.1:8899', httpPort: 8899, timeoutMs: 8000 },
+      oob: { enabled: true, callbackBase: CALLBACK_BASE, httpPort: OOB_HTTP_PORT, timeoutMs: 8000 },
     },
   });
   results.oobOn = { found: techs(out.vulns), status: out.status };
@@ -91,7 +98,7 @@ console.log(`结论：${oobHit && controlZero ? 'OOB 带外通道真机验证通
 const RESULTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), 'results');
 mkdirSync(RESULTS_DIR, { recursive: true });
 const genAt = new Date().toISOString();
-writeFileSync(resolve(RESULTS_DIR, 'oob-real-report.json'), JSON.stringify({ generatedAt: genAt, engine: 'PostgreSQL 16.2 @5432 (superuser)', results }, null, 2));
+writeFileSync(resolve(RESULTS_DIR, 'oob-real-report.json'), JSON.stringify({ generatedAt: genAt, engine: 'PostgreSQL 16.2 @5432 (superuser)', oobHttpPort: OOB_HTTP_PORT, callbackBase: CALLBACK_BASE, results }, null, 2));
 const md = [
   '# OOB 带外通道真机验证（真实 PostgreSQL 16.2）',
   '',
@@ -103,7 +110,7 @@ const md = [
   `| 对照 | 默认四技术 | ${results.control.found.join(',') || '-'} | ${controlZero ? '0 检出（OOB 为唯一可达通道）' : '有其他检出'} |`,
   '',
   '> 全链路：引擎 payload（COPY TO PROGRAM curl {CALLBACK}）→ 靶场 HTTP → PG 进程执行 →',
-  '> OS curl 真实回连 127.0.0.1:8899/oob/:token → oobReceiver 捕获 → OobDetector 判定。',
+  `> OS curl 真实回连 ${CALLBACK_BASE}/oob/:token → oobReceiver 捕获 → OobDetector 判定（端口 ${OOB_HTTP_PORT}）。`,
 ].join('\n');
 writeFileSync(resolve(RESULTS_DIR, 'oob-real-report.md'), md);
 console.log(`[report] ${RESULTS_DIR}`);

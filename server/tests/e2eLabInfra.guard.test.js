@@ -22,7 +22,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createServer } from 'node:net';
 import path from 'node:path';
+
+const { pickLabPort } = await import(new URL('../../e2e/lib/pickLabPort.mjs', import.meta.url).href);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -160,6 +163,30 @@ test('靶场清理不得用 rmSync 批量删目录（宿主 >50 文件阈值会�
   const fileWrite = codeOnly(read('e2e/fileops/exploit-file-write.e2e.mjs'));
   assert.ok(!/rmSync\(/.test(fileWrite), 'fileWrite 不应删除旧文件，应用唯一文件名');
   assert.match(fileWrite, /pwned-\$\{process\.pid\}/, 'fileWrite 没用唯一文件名');
+});
+
+// ── 2026-12-05：外部常驻进程占端口时靶场必须避让（8899/8281 实测被占）──────────
+test('端口占用避让：默认端口被占时靶场改绑空闲端口，且回连地址同源', async () => {
+  const oob = codeOnly(read('e2e/oob-real-lab/verify.mjs'));
+  const csrf = codeOnly(read('e2e/csrf-lab/e2e.mjs'));
+  assert.match(oob, /pickLabPort\(/, 'oob-real-lab 没走端口避让');
+  assert.match(oob, /callbackBase:\s*CALLBACK_BASE/, '回连地址没有跟随避让后的端口');
+  assert.match(oob, /httpPort:\s*OOB_HTTP_PORT/, '监听端口没有跟随避让后的端口');
+  assert.match(csrf, /pickLabPort\(/, 'csrf-lab 没走端口避让');
+  assert.match(csrf, /const BASE = `http:\/\/127\.0\.0\.1:\$\{PORT\}`/, 'csrfUrl 与靶站不同端口');
+
+  // 动态自证：先占一个内核分配的端口，pickLabPort 必须换一个；释放后必须回到原端口。
+  const holder = createServer();
+  await new Promise((resolve, reject) => {
+    holder.once('error', reject);
+    holder.listen(0, '127.0.0.1', resolve);
+  });
+  const occupied = holder.address().port;
+  const picked = await pickLabPort(occupied);
+  assert.notEqual(picked, occupied, '端口已占用却仍返回原端口 —— 避让失效');
+  assert.ok(picked >= 1 && picked <= 65535);
+  await new Promise((resolve) => holder.close(resolve));
+  assert.equal(await pickLabPort(occupied), occupied, '端口释放后应回到首选端口');
 });
 
 // ── D366 F-5：AGENTS.md 口径与 stale 规则 ─────────────────────────────────────
