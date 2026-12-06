@@ -60,6 +60,13 @@ import { runSingleScan } from '../server/bin/cli.js';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
 
+// [D370] 全局 npm 包从 node_modules 里启动：相对 -o 与默认 reports/ 应落在**调用方 cwd**，
+// 而不是包目录（否则报告写进 node_modules，用户找不到）。本地 npm run scan 不设该 env，
+// 行为与仓库根一致。抽成独立函数而非内联三元：main 已有复杂度基线，不许再涨。
+function outputBase(env = process.env) {
+  return env.SQLI_SCANNER_CWD ? resolve(env.SQLI_SCANNER_CWD) : ROOT;
+}
+
 // 支持的输出格式 → 渲染函数（未知格式在入口处被拒，不做静默回退：交付物格式必须确定）
 const FORMATS = ['html', 'json', 'markdown', 'sarif', 'csv'];
 const DEFAULTS_FORMATS = ['html', 'json', 'markdown'];
@@ -433,7 +440,7 @@ async function main() {
   const hostOf = (() => {
     try { return new URL(args.url).hostname.replace(/[^a-zA-Z0-9.-]/g, '_'); } catch { return 'direct'; }
   })();
-  const outDir = resolve(ROOT, args.out || join('reports', `${hostOf}-${ts}`));
+  const outDir = resolve(outputBase(), args.out || join('reports', `${hostOf}-${ts}`));
   mkdirSync(outDir, { recursive: true });
 
   const rg = new ReportGenerator();

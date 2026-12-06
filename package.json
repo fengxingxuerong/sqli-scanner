@@ -112,6 +112,8 @@
     "redteam:truth": "node e2e/redteam-lab/selftest.mjs",
     "refs:check": "node scripts/ref-integrity.mjs",
     "scan": "node scripts/one-click-scan.mjs",
+    "npm:build": "node scripts/build-npm-package.mjs",
+    "npm:pack": "npm run npm:build && npm pack --pack-destination dist-npm",
     "server": "cd server && node index.js",
     "sqlmap-benchmark": "node e2e/recall-lab/sqlmap-benchmark.e2e.js",
     "docs:index": "node scripts/gen-docs-index.mjs",
