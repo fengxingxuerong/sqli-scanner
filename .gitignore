@@ -7,6 +7,15 @@ dist
 # artifact 上传或放仓库外，不入库（内含 92 MB sidecar）。
 dist-portable
 dist-npm/
+# [D370 2026-12-07] npm 全局包的**本机验证现场**，两者都可重建、只对本机有意义：
+#   · dist-npm.prev-*/  —— 脚本重跑时把上一版产物改名留存的备份（每次 8.5 MB，实测堆了三份）
+#   · .verify-npm/      —— 「装进空目录再跑 --help」的验证沙箱（含 node_modules，139 MB）
+# 用形态而非逐个列举：备份目录名带 pid + 时间戳，写死名字必然漏。
+dist-npm.prev-*/
+.verify-npm/
+# [2026-12-07] 门禁留证目录：本轮 commit-msg 草稿、coverage 快照与 gatefast 日志（24 MB），
+# 属运行记录而非源码；要留证的按既有惯例手工搬进 docs/，不该让整个目录跟着仓库走。
+.security/
 server/node_modules
 src-tauri/target
 src-tauri/binaries
@@ -256,6 +265,9 @@ docs/sqlmap-benchmark/sqlmap-raw/
 /*.zip
 /*.tmp.json
 /*.txt
+# [2026-12-07] 同族的 HTML 残留：一次「图片转 HTML」实验落了两份（pelican-bicycle /
+# pelican-ride）。不能写 /*.html —— 根级 index.html 是被跟踪的入口页，按前缀形态登记。
+/pelican-*.html
 
 # D147 public benchmark raw outputs (machine-specific)
 bench/results/
