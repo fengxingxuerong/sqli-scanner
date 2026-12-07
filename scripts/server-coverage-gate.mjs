@@ -35,6 +35,7 @@ const REL_SCRIPT = 'scripts/server-coverage-gate.mjs';
 
 /** 用 `?query` 隔离实例的测试文件：不参与覆盖率测量，仍参与 `npm test` 全量。 */
 const EXCLUDED = Object.freeze([
+  'aiHumanInLoop.guard.test.js',
   'exploitRoutes.edge.test.js',
   'reportAI.service.test.js',
   'reportAi.boundary.guard.test.js',
