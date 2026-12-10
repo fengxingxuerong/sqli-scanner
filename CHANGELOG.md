@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 44 个批次（D321–D377，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
+**本段覆盖 45 个批次（D321–D378，2026-11-25 → 2026-12-09）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D378 | 12-09 | fileRead/fileWrite 端口避让（acceptance master 红修复） |
 | D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
 | D368 | 12-05 | 外部裁判证据常态化 |
 | D367 | 12-05 | 证据分级与 OWASP 双编号 |
@@ -59,6 +60,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-09 批次 D378 · fileRead/fileWrite 端口避让（acceptance master 红修复）
+
+- **现场**：#46 合并后 master 两轮 CI（push run 47984023391、schedule run 48077269958）acceptance 均红，外部裁判全满分（Juice 2/2、VAmPI 2/2、DVWA 5/5、Benchmark 43/43、VulnLab 2/2、DVGA 1/1、真 MySQL 11/11），唯一 FAIL 是 fileWrite 真闭环：宿主实例启动时 `listen EADDRINUSE 127.0.0.1:8205` 崩掉，文件未落盘被记成能力 FAIL。PR 检查同树全绿，「合并后 master 全绿」的旧记录不成立。
+- **修复**：`e2e/fileops/exploit-file-read.e2e.mjs` 与 `exploit-file-write.e2e.mjs` 接 D377 的 `pickLabPort`——acceptance 派的首选端口空闲则沿用，被占退内核空闲端口，`BASE` 与监听同源。断言、expect 口径、门禁项数均未改。
+- **验证**：`e2eLabInfra.guard.test.js` 13/13（新增两文件端口避让形态断言）；本机占住首选端口后跑 fileWrite，不再 EADDRINUSE，正常走到 MySQL 连接自检（无实例时 exit 2 并给搭建指引）。
+- **边界**：8205 当时被谁占用未点名（日志只证明占用事实）；避让使占用者是谁不再影响结论。远端 acceptance 是否转绿以本批 PR 的 CI 为准，不预先宣称。
+- **同批附带**：`server/tests/oobDnsReceiver.test.js` 四个 socket 用例改 try/finally 关 client socket——此前发送/断言失败时 socket 泄漏，测试进程永不退出（facts 收集曾因此无限挂死）；断言口径不变。另因 Dependabot 合入的 nanoid 6 要求 Node ^22，根与 server 的 `engines.node` 升至 `>=22`，`docs/deploy.md` 同步。
+
+---
 
 ### 2026-12-05 批次 D377 · 靶场端口避让与零弹窗进程树判据
 
