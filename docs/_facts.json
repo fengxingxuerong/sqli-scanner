@@ -5,7 +5,7 @@
     "frontend.tests": "vitest 用例总数（含失败）",
     "server.tests": "node:test 用例总数（含 skip/fail）"
   },
-  "generatedAt": "2026-12-06T23:43:36+00:00",
+  "generatedAt": "2026-12-10T02:50:29+00:00",
   "coverageCollected": true,
   "frontend": {
     "files": 73,
@@ -14,10 +14,10 @@
     "fail": 0,
     "skipped": 0,
     "coverage": {
-      "statements": 88.57,
-      "branches": 79.72,
-      "functions": 85,
-      "lines": 91.19
+      "statements": 88.65,
+      "branches": 79.7,
+      "functions": 85.13,
+      "lines": 91.24
     },
     "thresholds": {
       "statements": 88,
@@ -28,13 +28,13 @@
   },
   "server": {
     "tests": 4627,
-    "pass": 4621,
+    "pass": 4620,
     "fail": 0,
-    "skip": 6,
+    "skip": 7,
     "coverage": {
-      "lines": 95.52,
-      "branches": 81.59,
-      "functions": 90.17
+      "lines": 95.53,
+      "branches": 81.75,
+      "functions": 90.3
     },
     "thresholds": {
       "lines": 85,
@@ -43,6 +43,6 @@
     }
   },
   "badge": {
-    "testsPassing": 5241
+    "testsPassing": 5240
   }
 }
