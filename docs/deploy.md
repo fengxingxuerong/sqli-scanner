@@ -8,8 +8,8 @@
 
 | 组件 | 版本要求 | 说明 |
 |------|------|------|
-| Node.js | **≥ 20** | 根目录与 `server/package.json` 的 `engines.node` 均为 `>=20`；npm 无额外版本约束（随 Node 20+ 自带即可） |
-| npm | 随 Node 20+ | 需支持 `npm ci`（lockfile 安装） |
+| Node.js | **≥ 22** | 根目录与 `server/package.json` 的 `engines.node` 均为 `>=22`；npm 无额外版本约束（随 Node 22+ 自带即可） |
+| npm | 随 Node 22+ | 需支持 `npm ci`（lockfile 安装） |
 | Rust 工具链 | 仅桌面版需要 | Tauri 壳编译（Windows 需 MSVC 目标 + WebView2 运行时） |
 | Docker / Docker Compose | 可选 | 一键容器部署（镜像基于 `node:24-alpine`） |
 | Python 3 + sqlmap | 可选 | 仅 sqlmap 高级模式需要（见 [faq.md §二](./faq.md)） |
