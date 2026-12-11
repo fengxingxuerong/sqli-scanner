@@ -70,9 +70,11 @@ npm run dev
 http://localhost:5173
 ```
 
-> 运行服务端测试前需准备 `server/.env.test`（已被 gitignore）：首次可执行
-> `cp server/.env.test.example server/.env.test`，PowerShell 用 `Copy-Item server/.env.example server/.env.test`。
-> 缺少该文件时 Node 会在加载测试前以 exit 9 退出；模板只放行本机测试所需的回环/私网与利用面开关。
+> 服务端测试需要 `server/.env.test`（已被 gitignore，不入库）：全新 clone 首次跑
+> `cd server && npm test`（含 `test:fast` / `test:coverage*`）时，pre 钩子会自动从模板
+> `server/.env.test.example` 生成它，已存在则不覆盖本地改动；也可手动执行
+> `cp server/.env.test.example server/.env.test`（PowerShell：`Copy-Item server/.env.test.example server/.env.test`）。
+> 绕过 npm 直接用 `node --env-file=.env.test ...` 时文件必须先存在，否则 Node 会在加载测试前以 exit 9 退出；模板只放行本机测试所需的回环/私网与利用面开关，无密钥。
 
 ### Docker 一键部署
 

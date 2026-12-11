@@ -23,9 +23,12 @@ docs/                设计文档与对标分析
    - 后端：`npm run server`（监听 127.0.0.1:4567）
    - 前端：`npm run dev`（http://localhost:5173）
 3. **测试**：
-   - 首次运行服务端测试前，先执行 `cp server/.env.test.example server/.env.test`
-     （PowerShell：`Copy-Item server/.env.example server/.env.test`）。该文件已被 gitignore；
-     缺失时 Node 会在加载测试前以 exit 9 退出。
+   - 服务端测试需要 `server/.env.test`（已被 gitignore）：全新 clone 首次跑
+     `cd server && npm test`（含 `test:fast` / `test:coverage*`）时 pre 钩子会自动从模板
+     `server/.env.test.example` 生成，已存在则不覆盖；也可手动
+     `cp server/.env.test.example server/.env.test`
+     （PowerShell：`Copy-Item server/.env.test.example server/.env.test`）。
+     绕过 npm 直跑 `node --env-file=.env.test ...` 时文件缺失会以 exit 9 退出。
    - 前端：`npm test`（vitest，用例数以 `docs/_facts.json` 为准）
    - 服务端：`cd server && npm test`（node:test，用例数以 `docs/_facts.json` 为准）
    - 服务端**本地快档**：`cd server && npm run test:fast`（并发 8）。

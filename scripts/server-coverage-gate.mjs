@@ -27,6 +27,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureEnvTest } from '../server/scripts/ensure-env-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = join(ROOT, 'server');
@@ -174,6 +175,12 @@ console.error(`[server-coverage] 测量 ${files.length} 个测试文件；排除
 if (args.dryRun) {
   console.log(`[server-coverage] dry-run：child args = ${buildChildArgs({ ...args, files }).slice(0, 9).join(' ')} …（共 ${files.length} 个文件）`);
   process.exit(0);
+}
+// 全新 clone 没有 server/.env.test（gitignore），子进程的 --env-file 会在
+// 加载测试前 exit 9。npm 入口有 pre 钩子兜底，直跑本脚本时在这里自举，
+// 与 server/package.json 共用同一份 ensureEnvTest，不写第二份复制逻辑。
+if (ensureEnvTest(SERVER) === 'created') {
+  console.error('[server-coverage] 已从 .env.test.example 生成 server/.env.test（gitignore，不入库）。');
 }
 const child = spawnSync(process.execPath, buildChildArgs({ ...args, files }), {
   cwd: SERVER, stdio: 'inherit', env: process.env, windowsHide: true,
