@@ -198,7 +198,7 @@
     "fake-indexeddb": "^6.2.8",
     "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "jsdom": "^25.0.1",
+    "jsdom": "^31.0.1",
     "lint-staged": "^17.6.3",
     "playwright": "^1.65.2",
     "postject": "^1.0.0-alpha.6",
