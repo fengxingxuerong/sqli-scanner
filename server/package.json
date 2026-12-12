@@ -40,7 +40,7 @@
     "mssql": "^12.8.4",
     "mysql2": "^3.26.1",
     "nanoid": "^6.0.2",
-    "oracledb": "^7.0.1",
+    "oracledb": "^26.1.0",
     "pg": "^8.23.1",
     "socks-proxy-agent": "^10.1.0",
     "sql.js": "^1.17.0",
