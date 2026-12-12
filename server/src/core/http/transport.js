@@ -25,7 +25,7 @@ export function applyChunkedBody(opts, data, headers) {
     ? { data: Readable.from(data), headers: { ...headers, 'Transfer-Encoding': 'chunked' } }
     : { data, headers };
 }
-import { agentsForTls } from './agentFactory.js';
+import { agentsForTls, agentsNoKeepAlive } from './agentFactory.js';
 import { loadClientCert } from './clientCert.js';
 import {
   decompressResponseBody, decodeResponseBody, attachResMeta, getResponseHeader, finalizeAxiosResponse,
@@ -61,14 +61,16 @@ export async function _rawRequest(cfg, opts, headers, proxyConf, timeoutMs, disa
     //   · 代理自带 Agent（socks）→ 保留代理 Agent（证书校验由 markAgentInsecure 注入，不另挂 Agent）；
     //     mTLS 与代理叠加时证书挂不上代理隧道，warn 一次明示「clientCert 未生效」（不静默）。
     //   · insecureTls / mtls → 换用专用 Agent（keepAlive 跟随 disableKA），绝不改共享 Agent 实例
-    //   · 其余 → 沿用 instance 默认；disableKA 时回退 Node 默认 Agent（保持历史语义）
+    //   · 其余 → 沿用 instance 默认；disableKA 时给显式 keepAlive:false Agent
+    //     （不能给 httpAgent:false——NODE_USE_ENV_PROXY 下 axios 会把它换成
+    //     globalAgent 的缓存直连版并复用 socket，DNS 钉死切换失效，见 agentFactory）
     if (mtls && proxyConf.httpAgent) logOnce('warn', 'clientCert 与代理叠加时 mTLS 证书未生效（代理隧道不支持挂证书），直连目标才能使用客户端证书');
     const transport = proxyConf.httpAgent
       ? {}
       : insecureTls || mtls
         ? agentsForTls(insecureTls, !disableKA, mtls)
         : disableKA
-          ? { httpAgent: false, httpsAgent: false }
+          ? agentsNoKeepAlive()
           : {};
     // [D199 对标 sqlmap --chunked] 请求体改流式 + 头部声明 chunked ⇒ node http 通道
     // 以 Transfer-Encoding: chunked 发送（IDS/WAF 无法预读总长的收发形态）。
