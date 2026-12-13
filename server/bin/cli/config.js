@@ -285,9 +285,22 @@ function applyLoginAndTechnique(config, args) {
     };
   }
   if (args.technique) {
+    // [realcap 2026-12-13] 未知 technique 不得静默过滤后回落默认池：实测
+    // `--technique bogus` 照常全量扫描并 exit 2，用户以为只测了指定通道；
+    // 帮助里宣传的 BEUSTQ 单字母此前也不在白名单内，同样被静默吞掉。
+    // 与未知开关同一政策：宁可拒绝启动，不静默降级。字母映射对齐 sqlmap：
+    // B=boolean E=error U=union S=stacked T=time Q=inline，A=全部。
     const valid = ['union', 'error', 'boolean', 'time', 'stacked', 'oob', 'inline', 'second_order'];
-    const list = String(args.technique).split(',').map(s => s.trim().toLowerCase()).filter(t => valid.includes(t));
-    if (list.length) config.techniques = list;
+    const letters = { b: 'boolean', e: 'error', u: 'union', s: 'stacked', t: 'time', q: 'inline' };
+    const raw = String(args.technique).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const list = [];
+    for (const token of raw) {
+      if (valid.includes(token)) list.push(token);
+      else if (token === 'a') list.push(...valid);
+      else if (/^[beustq]+$/.test(token)) list.push(...[...token].map((ch) => letters[ch]));
+      else throw new Error(`--technique 未知技术：${token}（支持 ${valid.join('/')} 或 BEUSTQ 字母）`);
+    }
+    if (list.length) config.techniques = [...new Set(list)];
   }
 }
 

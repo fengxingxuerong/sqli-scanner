@@ -8,6 +8,7 @@ import { _colGuessCache, colGuessScopeKey } from '../Extractor.js';
 import { discoverEchoColumnsDetailed } from '../injection.js';
 import { unionDebug } from '../unionDebug.js';
 import { commentSuffix as commentSuffixFor } from '../DialectSqlBuilder.js';
+import { diffSpan, isReflectedDiff, stableDiffJudge } from '../detectorSupport/booleanResponse.js';
 
 // 假阳性门控：参数反射会「原样回显」注入串，导致标记出现在响应即可误报 UNION。
 // sqlmap 的做法是先在注入存在性层面确认参数在 SQL 上下文（布尔/报错/时间任一分化），
@@ -181,6 +182,31 @@ export class UnionDetector extends Detector {
       `gate ${dbg} truePayload=${JSON.stringify(truePayload)} trueLen=${t.body.length} falseLen=${f.body.length} similar=${similar}`
     );
     if (!similar) return 'pass';
+    // [realcap 2026-12-13] 大页面稀释救援：真/假差异只占全文极小比例时（如 3MiB
+    // 模板 + 一行结果差异，差异率 0.003%），_similar 按全文比例恒判相似，门控把
+    // 真注入误判为反射，union 通道整体漏检（实测本地 SQLite 靶场 /big 只出
+    // boolean、单独 --technique union 时 exit 0 假安心）。布尔通道早有同族救援
+    // （stableDiffJudge 组间稳定差异），union 门控缺这一格。判据与布尔侧同源：
+    // 差异片段非 payload 反射 + 重发一轮后真/假组内稳定且组间可复现，才放行；
+    // 随机 nonce（组内不稳定）/ 时间戳（stableDiffJudge 内数值归一化）/ 反射
+    // （isReflectedDiff）都过不了，假阳防线不降级。仅 similar 且确有差异时
+    // 多发 2 个请求，正常与完全同态路径零额外开销。
+    if (t.res?.status === 200 && f.res?.status === 200) {
+      const span = diffSpan(t.body, f.body);
+      if (span) {
+        const tSpan = t.body.slice(span.first, span.last);
+        const fSpan = f.body.slice(span.first, span.last);
+        if (!isReflectedDiff(tSpan, fSpan, truePayload, falsePayload)) {
+          const t2 = await this._sendUsable(ctx, httpClient, target, point, truePayload);
+          const f2 = await this._sendUsable(ctx, httpClient, target, point, falsePayload);
+          if (t2.body !== null && f2.body !== null
+            && stableDiffJudge([t.body, t2.body], [f.body, f2.body])) {
+            unionDebug(`gate ${dbg} 大页面稳定差异救援放行 span=[${span.first},${span.last})`);
+            return 'pass';
+          }
+        }
+      }
+    }
     // [D221] 被拦形态判定：真假探针**同态非 200**——典型如 CRS 同义式规则（942130 类）
     // 把 `AND 1=1`/`AND 1=2` 双双 403 成同一个拦截页。此时响应里不含任何 SQL 真假信息：
     // 既不能判「有注入」，也不能判「反射」，属**无判据**而非「不可注入」。

@@ -379,7 +379,13 @@ async function main() {
     preset = presetFromArgv(rest, parseArgs);
   } catch (e) {
     console.error(`[one-click] ${e?.message || e}`);
-    process.exit(2);
+    process.exit(1);
+  }
+  // [realcap 2026-12-13] --format/-f 是 bin/cli.js 的单格式开关，一键扫描用
+  // -F/--formats；此前它被 parseArgs 收下却无人消费，静默按默认格式产出。
+  if (rest.includes('--format') || rest.includes('-f')) {
+    console.error('[one-click] --format 在一键扫描不生效，请用 -F/--formats 指定输出格式');
+    process.exit(1);
   }
   const args = parseArgs(rest, preset);
   // [UNKNOWN-FLAG 2026-09-25] 与 bin/cli.js 同一道硬拒：一键扫描是给 CI/工单用的入口，
@@ -388,7 +394,7 @@ async function main() {
     const flagErr = unknownFlagError(args);
     if (flagErr) {
       console.error(flagErr);
-      process.exit(2);
+      process.exit(1); // 用法错误=执行失败(1)；2 专属 Critical/High 检出，CI 不得误读
     }
   }
   // [D41] --save-config：把本次实际生效参数增量落盘后照常扫描（与 bin/cli.js 同语义）

@@ -805,7 +805,7 @@ async function main() {
     const flagErr = unknownFlagError(args);
     if (flagErr) {
       console.error(flagErr);
-      process.exit(2);
+      process.exit(1); // 用法错误=执行失败(1)；2 专属 Critical/High 检出，CI 不得误读
     }
   }
   if (argvRaw[0] === 'ledger') {
@@ -861,7 +861,7 @@ async function main() {
     const fmt = String(args.format || 'json').toLowerCase();
     if (!['json', 'csv', 'markdown', 'md', 'html', 'sarif', 'db-json'].includes(fmt)) {
       console.error(`[cli] --format 未知格式：${args.format}（仅支持 json|csv|markdown|md|html|sarif|db-json）`);
-      process.exit(2);
+      process.exit(1);
     }
   }
   // [P1 2026-09-15] --advise：扫描前风险评估。
