@@ -258,7 +258,7 @@ test('safeUserRegex：合法子集与原生 RegExp 语义等价（规范化重�
   const pats = [
     '408|429|50[23]', 'logout|admin', '^5\\d\\d$', '(abc)+', '[a-z]+\\.php',
     'a{2,3}?', '(?:foo|bar)', '[]a]', '[^]', '[^x-z]', '\\x41\\u0042', 'a\\.b',
-    '.*', '\\badmin\\b', 'a|', '\\d{3}-\\d{4}', '[\\]\\-]', 'x{0,2}y', '[\\d.]', 'a{2,}',
+    '.*', '\\badmin\\b', 'a|', '\\d{3}-\\d{4}', '[\\]\\-]', 'x{0,2}y', '[\\d.]', 'a{2,}', '[a\\-z]', '[\\\\-]', '[-a]',
   ];
   const strs = ['503', '200', '/logout', 'abcabc', 'index.php', 'aaa', 'foo', ']',
     'w', 'AB', 'a.b', 'axb', '', 'admin', '123-4567', '-', 'xy', '5'];
@@ -281,6 +281,8 @@ test('safeUserRegex：灾难性回溯/注入形态硬拒（嵌套量词、歧义
   for (const p of bad) assert.throws(() => assertSafeUserRegex(p), Error, `${p} 应被拒`);
   assert.throws(() => assertSafeUserRegex('x'.repeat(201), { maxLen: 200 }), /过长/);
   assert.throws(() => assertSafeUserRegex(''), /非空/);
+  // 错误形态契约：AppError + INVALID_PARAM(1003)，非裸 Error。
+  assert.throws(() => assertSafeUserRegex('(a+)+'), (e) => e.name === 'AppError' && e.code === 1003);
 });
 
 test('safeUserRegex 接线：CLI/REST 入口硬拒危险正则，消费点降级不构造', () => {

@@ -20,6 +20,8 @@
 // ============================================================================
 
 /** 组嵌套深度上限：正常状态码/URL 排除表达式远用不到，超限按恶意/误写拒。 */
+import { AppError, ErrorCode } from './errors.js';
+
 const MAX_GROUP_DEPTH = 10;
 /** 量词个数上限：防 a*a*a*… 型多项式回溯堆叠（单量词本身线性，堆叠才危险）。 */
 const MAX_QUANTIFIERS = 32;
@@ -52,17 +54,20 @@ function literalFragment(ch) {
  * @returns {string} 规范片段
  */
 function classCharFragment(ch) {
-  return literalFragment(ch).replace(/-/g, '\\-');
+  const code = ch.charCodeAt(0);
+  if (code < 0x20 || code === 0x7f) return '\\x' + code.toString(16).padStart(2, '0');
+  // 全覆盖转义：反斜杠居字符类首位先转义，再含 '-' 与全部元字符（CodeQL js/incomplete-sanitization）
+  return ch.replace(/[\\\-.*+?^${}()|[\]]/g, '\\$&');
 }
 
 /**
  * 解析失败统一出口：消息带位置，入口层原样透传给用户改表达式。
  * @param {string} reason 拒绝原因
  * @param {number} pos 出错位置（字符下标）
- * @returns {Error} 待抛错误
+ * @returns {AppError} 待抛错误（项目错误契约，INVALID_PARAM）
  */
 function parseError(reason, pos) {
-  return new Error(`${reason}（位置 ${pos}）`);
+  return new AppError(ErrorCode.INVALID_PARAM, `${reason}（位置 ${pos}）`);
 }
 
 /**
@@ -153,7 +158,7 @@ function parseClass(st) {
  * 空类已在 parseClass 先行处理，此处首个 ']' 即闭合；无闭合则报错。
  * @param {object} st 解析状态 {s, i}
  * @param {number} pos 类起始位置（报错用）
- * @returns {Array<{ch: string, src: string}>} 内容项
+ * @returns {Array<{ch: string, src: string, escaped?: boolean}>} 内容项
  */
 function readClassItems(st, pos) {
   const items = [];
@@ -162,7 +167,7 @@ function readClassItems(st, pos) {
     if (c === ']') { st.i += 1; return items; }
     if (c === '\\') {
       const node = parseEscape(st, true);
-      items.push(node.isChar ? { ch: node.ch, src: '' } : { ch: '', src: node.src });
+      items.push(node.isChar ? { ch: node.ch, src: '', escaped: true } : { ch: '', src: node.src });
     } else {
       items.push({ ch: c, src: '' });
       st.i += 1;
@@ -173,14 +178,14 @@ function readClassItems(st, pos) {
 
 /**
  * 字符类内容重构：char '-' char 拼区间（校验序），其余逐项转义。
- * @param {Array<{ch: string, src: string}>} items 内容项
+ * @param {Array<{ch: string, src: string, escaped?: boolean}>} items 内容项
  * @param {number} pos 类起始位置（报错用）
  * @returns {string} 规范类内容
  */
 function renderClassItems(items, pos) {
   let out = '';
   for (let k = 0; k < items.length; k += 1) {
-    const isRange = items[k].ch && items[k + 1]?.ch === '-' && items[k + 2]?.ch;
+    const isRange = items[k].ch && items[k + 1]?.ch === '-' && !items[k + 1].escaped && items[k + 2]?.ch;
     if (isRange) {
       if (items[k].ch.charCodeAt(0) > items[k + 2].ch.charCodeAt(0)) {
         throw parseError('字符类区间逆序', pos);
@@ -325,9 +330,9 @@ function parseAlternation(st) {
 export function assertSafeUserRegex(pattern, opts = {}) {
   const maxLen = opts.maxLen ?? 500;
   if (typeof pattern !== 'string' || pattern.length === 0) {
-    throw new Error('正则须为非空字符串');
+    throw new AppError(ErrorCode.INVALID_PARAM, '正则须为非空字符串');
   }
-  if (pattern.length > maxLen) throw new Error(`正则过长（≤${maxLen} 字符）`);
+  if (pattern.length > maxLen) throw new AppError(ErrorCode.INVALID_PARAM, `正则过长（≤${maxLen} 字符）`);
   const st = { s: pattern, i: 0, depth: 0, quantifiers: 0 };
   const node = parseAlternation(st);
   if (st.i !== pattern.length) throw parseError('多余的 )', st.i);
