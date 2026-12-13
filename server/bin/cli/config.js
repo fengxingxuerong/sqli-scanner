@@ -26,6 +26,8 @@ import { defaults } from '../../src/config/defaults.js';
 import { PAYLOADS, enableDestructivePayloads } from '../../src/engine/payloads.js';
 // [D42 2026-10-11] --second-req：二阶触发页抓包文件解析（与 -r 同源归一化）
 import { parseRequestCollection } from '../../src/core/requestCollectionParser.js';
+// [CodeQL js/regex-injection] 用户正则白名单校验（不直构 argv 串，见 core/safeUserRegex.js）
+import { assertSafeUserRegex } from '../../src/core/safeUserRegex.js';
 
 /**
  * Cookie 串（`a=1; b=2`）→ 键值对象；无 `=` 的片段忽略。
@@ -285,9 +287,22 @@ function applyLoginAndTechnique(config, args) {
     };
   }
   if (args.technique) {
+    // [realcap 2026-12-13] 未知 technique 不得静默过滤后回落默认池：实测
+    // `--technique bogus` 照常全量扫描并 exit 2，用户以为只测了指定通道；
+    // 帮助里宣传的 BEUSTQ 单字母此前也不在白名单内，同样被静默吞掉。
+    // 与未知开关同一政策：宁可拒绝启动，不静默降级。字母映射对齐 sqlmap：
+    // B=boolean E=error U=union S=stacked T=time Q=inline，A=全部。
     const valid = ['union', 'error', 'boolean', 'time', 'stacked', 'oob', 'inline', 'second_order'];
-    const list = String(args.technique).split(',').map(s => s.trim().toLowerCase()).filter(t => valid.includes(t));
-    if (list.length) config.techniques = list;
+    const letters = { b: 'boolean', e: 'error', u: 'union', s: 'stacked', t: 'time', q: 'inline' };
+    const raw = String(args.technique).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const list = [];
+    for (const token of raw) {
+      if (valid.includes(token)) list.push(token);
+      else if (token === 'a') list.push(...valid);
+      else if (/^[beustq]+$/.test(token)) list.push(...[...token].map((ch) => letters[ch]));
+      else throw new Error(`--technique 未知技术：${token}（支持 ${valid.join('/')} 或 BEUSTQ 字母）`);
+    }
+    if (list.length) config.techniques = [...new Set(list)];
   }
 }
 
@@ -789,23 +804,21 @@ function applyWireToggles(config, args) {
   if (args.retryOn === true) throw new Error('--retry-on 需要值：命中即重试的状态码正则（如 "408|429|50[23]"）');
   if (args.crawlExclude === true) throw new Error('--crawl-exclude 需要值：爬虫 URL 排除正则（如 "logout|admin"）');
   validateAlertCommand(args.alert); // [D199] 缺值/过长/换行硬拒；命令本身不落 config（宿主动作只认 argv 字面量）
-  if (args.retryOn) {
-    const re = String(args.retryOn).slice(0, 200);
+  // 用户正则走白名单子集校验（safeUserRegex）：非法/灾难性回溯形态启动期硬拒，
+  // 不把 argv 串原样喂给 RegExp 构造器（CodeQL js/regex-injection）；
+  // 超长不再静默截断（截断会改语义，属「收参数不生效」），与 REST 入口同口径硬拒。
+  const userRegexKeys = /** @type {Array<[string, string, number]>} */ (
+    [['retryOn', '--retry-on', 200], ['crawlExclude', '--crawl-exclude', 500]]
+  );
+  for (const [key, flag, maxLen] of userRegexKeys) {
+    if (!args[key]) continue;
+    const re = String(args[key]);
     try {
-      new RegExp(re);
+      assertSafeUserRegex(re, { maxLen });
     } catch (e) {
-      throw new Error(`--retry-on 正则无效：${e.message}`, { cause: e });
+      throw new Error(`${flag} 正则无效：${e.message}`, { cause: e });
     }
-    config.retryOn = re;
-  }
-  if (args.crawlExclude) {
-    const re = String(args.crawlExclude).slice(0, 500);
-    try {
-      new RegExp(re);
-    } catch (e) {
-      throw new Error(`--crawl-exclude 正则无效：${e.message}`, { cause: e });
-    }
-    config.crawlExclude = re;
+    config[key] = re;
   }
   if (args.skipUrlencode) config.skipUrlencode = true;
   if (args.skipXmlencode) config.skipXmlencode = true;

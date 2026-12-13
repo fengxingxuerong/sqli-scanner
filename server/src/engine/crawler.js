@@ -1,5 +1,7 @@
 import { URL } from 'url';
 import { httpClient as defaultHttpClient } from '../core/httpClient.js';
+// [CodeQL js/regex-injection] 用户正则白名单编译（不直构 config 串，见 core/safeUserRegex.js）
+import { compileSafeUserRegex } from '../core/safeUserRegex.js';
 
 // 链接爬虫（对标 sqlmap --crawl=<depth>）：从目标页递归发现站内链接，
 // 同域限制 + 去重 + 深度/页数上限，供 TargetParser 生成新增注入点。
@@ -92,7 +94,7 @@ function buildCrawlExclude(config) {
   const raw = config && config.crawlExclude;
   if (!raw) return () => false;
   try {
-    const re = new RegExp(String(raw));
+    const re = compileSafeUserRegex(String(raw), { maxLen: 500 });
     return (u) => re.test(String(u));
   } catch {
     return () => false;
