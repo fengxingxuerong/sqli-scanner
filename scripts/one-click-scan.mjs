@@ -366,13 +366,14 @@ function resolveDumpPath(cfg, outDir) {
   return { path: join(outDir, cfg.dumpFile), name: cfg.dumpFile };
 }
 
-async function main() {
-  const argv = process.argv.slice(2);
-  const { opts, rest, error } = splitOwnArgs(argv);
-  if (error) { console.error(error); process.exit(1); }
-
-  if (rest.includes('-h') || rest.includes('--help')) { printHelp(); process.exit(0); }
-
+/**
+ * 入口参数预载与用法硬拒（自 main 提取，顺序与退出码不变）：
+ * --config 预载 → --format/-f 硬拒 → parseArgs → 未知开关硬拒。
+ * 用法错误一律 exit 1（执行失败）；2 专属 Critical/High 检出，CI 不得误读。
+ * @param {string[]} rest splitOwnArgs 摘除本脚本专属开关后的剩余 argv
+ * @returns {object} parseArgs 解析结果（已叠加 --config 预载）
+ */
+function loadPresetAndParseArgs(rest) {
   // [D41 2026-10-11] --config 预载（与 bin/cli.js 同一助手/同一硬拒），argv 显式开关仍优先
   let preset;
   try {
@@ -390,13 +391,22 @@ async function main() {
   const args = parseArgs(rest, preset);
   // [UNKNOWN-FLAG 2026-09-25] 与 bin/cli.js 同一道硬拒：一键扫描是给 CI/工单用的入口，
   //   拼错的开关若被静默吞掉（尤其 --scope / --authorized），退出码 0 就成了假安全。
-  {
-    const flagErr = unknownFlagError(args);
-    if (flagErr) {
-      console.error(flagErr);
-      process.exit(1); // 用法错误=执行失败(1)；2 专属 Critical/High 检出，CI 不得误读
-    }
+  const flagErr = unknownFlagError(args);
+  if (flagErr) {
+    console.error(flagErr);
+    process.exit(1);
   }
+  return args;
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const { opts, rest, error } = splitOwnArgs(argv);
+  if (error) { console.error(error); process.exit(1); }
+
+  if (rest.includes('-h') || rest.includes('--help')) { printHelp(); process.exit(0); }
+
+  const args = loadPresetAndParseArgs(rest);
   // [D41] --save-config：把本次实际生效参数增量落盘后照常扫描（与 bin/cli.js 同语义）
   if (args.saveConfigFile) {
     try {
