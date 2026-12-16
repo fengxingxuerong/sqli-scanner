@@ -57,7 +57,7 @@ export function buildKnownArgKeys(parseArgsFn) {
     // —— [D41] 注入点筛选三件套 / 配置档案 ——
     'testParam', 'paramExclude', 'paramFilter', 'configFile', 'saveConfigFile',
     // —— [D42] 对标 sqlmap 四件 + --verify 开关 ——
-    'secondReq', 'ignoreCode', 'randomize', 'dumpFormat', 'extractVerify',
+    'secondReq', 'ignoreCode', 'abortCode', 'unstable', 'randomize', 'dumpFormat', 'extractVerify',
     // —— [D50] 提取比较算子 ——
     'fetchUsing',
     // —— [D44] 主动 WAF 探测 ——

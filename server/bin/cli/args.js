@@ -375,6 +375,8 @@ function applyScopeAuthzArgs(a, args, next) {
   if (a === '--refresh-url') { args.refreshUrl = next(); return true; }
   if (a === '--refresh-token') { args.refreshToken = next(); return true; }
   if (a === '--refresh-field') { args.refreshField = next(); return true; }
+  // [D380 对标 sqlmap --unstable] 弱网档：默认重试/超时/sleep 翻倍（仅影响未显式指定的键）
+  if (a === '--unstable') { args.unstable = true; return true; }
   const booleanFlag = AUTHZ_BOOLEAN_FLAGS[a];
   if (booleanFlag) { args[booleanFlag] = true; return true; }
   return false;
@@ -495,6 +497,8 @@ function applyDelayBudgetArgs(a, args, next) {
   if (a === '--delay') { args.delay = Number(next()) || 0; return true; }
   if (a === '--delay-sec') { args.delaySec = Number(next()) || 0; return true; }
   if (a === '--max-requests') { args.maxRequests = Number(next()) || 0; return true; }
+  // [D380 对标 sqlmap --abort-code] 命中指定 HTTP 状态码即中止整场（风控/封禁早停）；与 --max-requests 同属停止条件
+  if (a === '--abort-code') { args.abortCode = next(); return true; }
   if (a === '--req-rate') { args.reqRate = Number(next()) || 0; return true; }
   if (a === '--predict-output') { args.predictOutput = true; return true; }
   if (a === '--skip-static') { args.skipStatic = true; return true; }
@@ -644,7 +648,7 @@ export function parseArgs(argv, preset) {
     secondReq: null,
     // [D42 2026-10-11 对标 sqlmap] --ignore-code / --randomize / --dump-format / --verify
     // [D240 2026-11-04 对标 sqlmap -t] 同组：原始 HTTP 流量落盘（trafficFile / trafficMaxBody）
-    ignoreCode: null, randomize: null, dumpFormat: null, dumpFile: null, extractVerify: null, trafficFile: null, trafficMaxBody: null,
+    ignoreCode: null, abortCode: null, randomize: null, dumpFormat: null, dumpFile: null, extractVerify: null, trafficFile: null, trafficMaxBody: null,
     // [D50 2026-10-12] --fetch-using：盲注提取比较算子（gt|between，默认 gt）
     dumpAll: false, identifyWaf: false, commonTables: null, commonColumns: null, fetchUsing: null, noTruncate: false, csvDelimiter: null,
     randomAgent: false, where: null, paramDel: null, blindDump: false,

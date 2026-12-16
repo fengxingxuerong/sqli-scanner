@@ -485,6 +485,42 @@ function applyExportPaths(config, args) {
   }
 }
 
+/**
+ * [D380 对标 sqlmap --abort-code] 命中指定 HTTP 状态码即中止整场扫描（风控/封禁早停）。
+ * 独立函数而非折进 applyD42CodesAndFormats：后者圈复杂度已贴软上限（见其注释）。
+ * @param {Record<string, any>} config @param {any} args
+ */
+function applyAbortCode(config, args) {
+  if (args.abortCode == null || !String(args.abortCode).trim()) return;
+  const codes = String(args.abortCode)
+    .split(',')
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
+    .slice(0, 16);
+  if (!codes.length) throw new Error(`--abort-code 无法解析出合法状态码（100-599，逗号分隔）：${args.abortCode}`);
+  config.abortCodes = [...new Set(codes)];
+}
+
+/**
+ * [D380 对标 sqlmap --unstable] 弱网档：默认 retry / timeoutMs / timeBlindSleepSec 翻倍，
+ * 仅作用于**未显式指定**的项（sqlmap 同样只翻默认值）。三个上限沿用本仓既有 clamp：
+ * retry 上限 5（sqlmap 默认 3→6，本仓 REST 闸门是 0..5）、timeoutMs 上限 60000、sleep 上限 60。
+ * 不复制 sqlmap 的 forcePartial（本仓无 partial 模式概念）。
+ * @param {Record<string, any>} config @param {any} args
+ */
+function applyUnstableProfile(config, args) {
+  if (args.unstable !== true) return;
+  if (!(Number.isFinite(args.httpTimeoutMs) && args.httpTimeoutMs > 0)) {
+    config.timeoutMs = Math.min(60000, defaults.timeoutMs * 2);
+  }
+  if (!Number.isFinite(args.retries)) {
+    config.retry = Math.min(5, defaults.retry * 2);
+  }
+  if (!args.timeSec) {
+    config.timeBlindSleepSec = Math.min(60, defaults.timeBlindSleepSec * 2);
+  }
+}
+
 function applyD42CodesAndFormats(config, args) {
   if (args.ignoreCode != null && String(args.ignoreCode).trim()) {
     const codes = String(args.ignoreCode)
@@ -870,6 +906,8 @@ export function buildConfig(args) {
   applyTimeAndRefresh(config, args);
   applyDbmsAndSecondOrder(config, args);
   applyD42CodesAndFormats(config, args);
+  applyAbortCode(config, args);
+  applyUnstableProfile(config, args);
   applyVerifyAndParamSelection(config, args);
   applyInvalidValue(config, args);
   applyKnownPoint(config, args);

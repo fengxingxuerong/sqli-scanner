@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5244%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5278%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -251,7 +251,7 @@ npm run quality:all         # 全量质量校验
 | 补充检测与 WAF | `--no-sql` `--oob` `--oob-interactsh` `--oob-background` `--audit` `--ldap` `--xpath` `--identify-waf` `--active-waf-probe` `--advise` `--confirm-extreme` `--payload-file` |
 | 枚举与提取 | `--dump` `--dump-all` `--dbs` `--tables` `--banner` `--statements` `--procs` `--exclude` `--current-db` `--current-user` `--users` `--passwords` `--hostname` `--is-dba` `--search` `--common-tables` `--common-columns` `--where` `--param-del` `--dump-format` `--fetch-using` `--hex` |
 | 请求与会话扩展 | `--second-order` `--second-req` `--xml-body` `--xml-body-file` `--cert` `--postprocess` `--refresh-url` `--csrf-url` `--csrf-token` `--prefix` `--suffix` `--time-sec` `--mobile` |
-| 输出、流量与性能 | `--format` `--save-config` `--no-truncate` `--dump-file` `--csv-del` `--data-dir` `--traffic-file` `--traffic-max-body` `--parse-errors` `--delay` `--predict-output` `--skip-static` `--safe-url` `--safe-freq` `--safe-post` `--test-param` `--param-exclude` `--param-filter` `--ignore-code` `--randomize` |
+| 输出、流量与性能 | `--format` `--save-config` `--no-truncate` `--dump-file` `--csv-del` `--data-dir` `--traffic-file` `--traffic-max-body` `--parse-errors` `--delay` `--predict-output` `--skip-static` `--safe-url` `--safe-freq` `--safe-post` `--test-param` `--param-exclude` `--param-filter` `--ignore-code` `--abort-code` `--unstable` `--randomize` |
 | 安全护栏与授权 | `--authorized` `--confirm-destructive` `--confirm-form-writes` `--poc-redact-auth` `--no-poc-redact-auth` `--no-production-mode` `--no-xp-auto-enable` `--no-validation-skip` `--yes` `--allow-inconclusive` |
 | 已移除的占位参数（**收参数但不生效**，仅为兼容旧命令行） | `--no-escape` `--union-char` `--max` `--days` |
 > ⚠️ 上表 `--max` / `--days` 指**扫描侧**的占位（收下即丢弃，无效果）。`node server/bin/cli.js ledger prune --max=N` 是 **ledger 子命令自己的参数**，仍然有效，两者同名不同义。
@@ -388,10 +388,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（620 个用例）
+# 前端测试（640 个用例）
 npm test
 
-# 服务端测试（4630 个用例）
+# 服务端测试（4644 个用例）
 cd server && npm test
 
 # 全部测试
@@ -403,8 +403,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 620/620 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
-- 服务端测试: 4630 用例（4624 pass / 0 fail / 6 skip，并发口径 2026-12-16 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
+- 前端测试: 640/640 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
+- 服务端测试: 4644 用例（4638 pass / 0 fail / 6 skip，并发口径 2026-12-16 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

@@ -16,38 +16,149 @@ try {
 // 该标志让处理器能区分「意外退出」与「我们自己重启的副作用」。
 let engineRestarting = false;
 
+// [DESKTOP-ROBUST] 最近一次引擎拉起失败的原因（Rust 侧 EngineStatus.error 透传），
+// 供启动门禁 UI 展示；成功拿到实连信息后清空。
+let lastEngineError = '';
+
+// 并发合流：App 门禁与「开始扫描 / 续跑」可能同时调用 restartEngineAndApply，
+// 旧实现各自 invoke start_engine + 各自轮询，重复打命令且互相覆盖 engineRestarting。
+let engineApplyInFlight: Promise<{ port: number; token: string } | null> | null = null;
+
+interface EngineInfoRaw {
+  port?: number;
+  token?: string;
+  error?: string | null;
+}
+
+async function readEngineInfo(): Promise<{ port: number; token: string; error?: string } | null> {
+  if (!tauriAvailable) return null;
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    // invoke 的默认返回类型是 {} —— 原先靠 `as any` 抹平，改成显式泛型：
+    // Rust 侧 get_engine_info 的返回形态在这里被写进类型，改壳不改这里就会编译不过。
+    const info = await invoke<EngineInfoRaw | null>('get_engine_info');
+    if (info && typeof info.port === 'number') {
+      return {
+        port: info.port,
+        token: String(info.token || ''),
+        error: info.error ? String(info.error) : undefined,
+      };
+    }
+  } catch { /* 命令不存在（旧壳）或引擎未起 → 降级为默认端口 */ }
+  return null;
+}
+
+/** 把默认文件名/目录拼到用户可写目录（Windows 反斜杠优先，兼容 `/` 结尾）。 */
+function joinDir(dir: string, name: string): string {
+  if (!dir) return name;
+  const sep = dir.includes('\\') ? '\\' : '/';
+  return dir.endsWith('\\') || dir.endsWith('/') ? `${dir}${name}` : `${dir}${sep}${name}`;
+}
+
+/** 取桌面壳给出的默认文件目录（下载 → 文档 → 主目录）；旧壳无此命令时返回空串。 */
+async function defaultFileDir(): Promise<string> {
+  if (!tauriAvailable) return '';
+  try {
+    const { invoke } = await import('@tauri-apps/api/core');
+    const dir = await invoke<string | null>('default_file_dir');
+    return typeof dir === 'string' ? dir : '';
+  } catch {
+    return '';
+  }
+}
+
+/** 把一次「确保引擎在线」流程收敛为单飞：成功落地 base/token 并返回信息，失败返回 null。 */
+async function ensureEngineOnce(): Promise<{ port: number; token: string } | null> {
+  const { invoke } = await import('@tauri-apps/api/core');
+  const { setApiBase, setApiToken } = await import('./apiClient');
+  const apply = (info: { port: number; token: string }) => {
+    setApiBase(`http://127.0.0.1:${info.port}/api`);
+    setApiToken(info.token);
+    lastEngineError = '';
+  };
+  // ① 已在跑：直接落地返回，不碰引擎
+  const current = await readEngineInfo();
+  if (current && current.port > 0 && current.token) {
+    apply(current);
+    return current;
+  }
+  // ② 未就绪：拉起 + 有界轮询等新就绪信息
+  engineRestarting = true;
+  try {
+    const startErr = await invoke('start_engine').then(
+      () => '',
+      (e: unknown) => (e instanceof Error ? e.message : String(e ?? 'start_engine failed')),
+    );
+    // 立即看一次：spawn 失败（error 非空）无需空等 12s 轮询；正常启动则立刻进入 500ms 轮询
+    const immediate = await readEngineInfo();
+    if (immediate && immediate.port > 0 && immediate.token) {
+      apply(immediate);
+      return immediate;
+    }
+    if (immediate?.error) {
+      lastEngineError = immediate.error;
+      return null;
+    }
+    if (startErr) lastEngineError = startErr;
+    for (let i = 0; i < 24; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      const info = await readEngineInfo();
+      if (info && info.port > 0 && info.token) {
+        apply(info);
+        return info;
+      }
+      if (info?.error) {
+        lastEngineError = info.error;
+        return null;
+      }
+    }
+  } finally {
+    engineRestarting = false;
+  }
+  return null;
+}
+
+function applyEngineWithFlight(): Promise<{ port: number; token: string } | null> {
+  if (engineApplyInFlight) return engineApplyInFlight;
+  engineApplyInFlight = ensureEngineOnce().finally(() => { engineApplyInFlight = null; });
+  return engineApplyInFlight;
+}
+
 export const tauriBridge = {
   isTauri: tauriAvailable,
 
   // 监听引擎退出事件（Tauri 桌面版：Rust 侧 emit('engine-exit')）
   // Web 版为 no-op；Tauri 版注册监听器返回取消函数
-  onEngineExit(callback: (payload: { code: number | null; signal: string | null }) => void): (() => void) | null {
+  onEngineExit(callback: (payload: { code: number | null; signal: string | null; error?: string }) => void): (() => void) | null {
     if (!tauriAvailable) return null;
     let unlisten: (() => void) | null = null;
+    let cancelled = false;
+    // [DESKTOP-ROBUST] 清理可能早于 listen() 异步完成（React StrictMode 双挂载 / 页面快速切换）：
+    // 旧实现在取消时 unlisten 仍为 null 直接跳过，随后注册成功的监听器永远泄漏，
+    // 每次 engine-exit 会触发多次 recover（重复重启/横幅抖动）。
     import('@tauri-apps/api/event')
-      .then(({ listen }) => listen<{ code: number | null; signal: string | null }>('engine-exit', (event) => {
+      .then(({ listen }) => listen<{ code: number | null; signal: string | null; error?: string }>('engine-exit', (event) => {
         callback(event.payload);
       }))
-      .then((fn) => { unlisten = fn; })
+      .then((fn) => {
+        if (cancelled) { fn(); return; }
+        unlisten = fn;
+      })
       .catch(() => undefined);
-    return () => { if (unlisten) unlisten(); };
+    return () => {
+      cancelled = true;
+      if (unlisten) {
+        unlisten();
+        unlisten = null;
+      }
+    };
   },
 
-  // [A3 2026-09-17] 读取 Rust 侧 sidecar 的实连信息：{ port, token }
+  // [A3 2026-09-17] 读取 Rust 侧 sidecar 的实连信息：{ port, token, error? }
   // 桌面版引擎不再固定 4567（被占则用随机端口），且带一次性 token，
   // 前端必须向 Rust 询问后才能正确连接（Web 版返回 null，走同源 /api）。
-  async getEngineInfo(): Promise<{ port: number; token: string } | null> {
-    if (!tauriAvailable) return null;
-    try {
-      const { invoke } = await import('@tauri-apps/api/core');
-      // invoke 的默认返回类型是 {} —— 原先靠 `as any` 抹平，改成显式泛型：
-      // Rust 侧 get_engine_info 的返回形态在这里被写进类型，改壳不改这里就会编译不过。
-      const info = await invoke<{ port?: number; token?: string } | null>('get_engine_info');
-      if (info && typeof info.port === 'number') {
-        return { port: info.port, token: String(info.token || '') };
-      }
-    } catch { /* 命令不存在（旧壳）或引擎未起 → 降级为默认端口 */ }
-    return null;
+  async getEngineInfo(): Promise<{ port: number; token: string; error?: string } | null> {
+    return readEngineInfo();
   },
 
   // 启动本地引擎（Tauri 由 Rust 侧 sidecar 自动拉起；Web 版无需操作）
@@ -65,40 +176,26 @@ export const tauriBridge = {
   // Web 版为 no-op（无 sidecar 概念）。
   async restartEngineAndApply(): Promise<{ port: number; token: string } | null> {
     if (!tauriAvailable) return null;
-    const { invoke } = await import('@tauri-apps/api/core');
-    const { setApiBase, setApiToken } = await import('./apiClient');
-    const apply = (info: { port: number; token: string }) => {
-      setApiBase(`http://127.0.0.1:${info.port}/api`);
-      setApiToken(info.token);
-    };
-    // ① 已在跑：直接落地返回，不碰引擎
-    const current = await this.getEngineInfo();
-    if (current && current.port > 0 && current.token) {
-      apply(current);
-      return current;
-    }
-    // ② 未就绪：拉起 + 有界轮询等新就绪信息
-    engineRestarting = true;
-    try {
-      await invoke('start_engine').catch(() => undefined);
-      for (let i = 0; i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 500));
-        const info = await this.getEngineInfo();
-        if (info && info.port > 0 && info.token) {
-          apply(info);
-          return info;
-        }
-      }
-    } finally {
-      engineRestarting = false;
-    }
-    return null;
+    return applyEngineWithFlight();
+  },
+
+  // [DESKTOP-ROBUST] 扫描入口统一调用：桌面版确保引擎在线（失败抛出可读原因），Web 版 no-op。
+  // 供 ScanPage / 历史续跑 / 报告续跑共用，避免只有 ScanPage 做了引擎就绪检查。
+  async ensureEngineReady(message = '检测引擎未就绪'): Promise<void> {
+    if (!tauriAvailable) return;
+    const info = await applyEngineWithFlight();
+    if (!info) throw new Error(lastEngineError || message);
   },
 
   // [D81 热修] 我们自己的重启是否在进行中：engine-exit 处理器据此跳过
   // 「意外退出才重启」逻辑，避免重启→exit→重启的无限循环。
   isRestartingEngine(): boolean {
     return engineRestarting;
+  },
+
+  // [DESKTOP-ROBUST] 最近一次引擎拉起失败原因（空串 = 无错误或已成功）
+  getEngineError(): string {
+    return lastEngineError;
   },
 
   // 停止本地引擎
@@ -129,7 +226,10 @@ export const tauriBridge = {
     //    现在包已入 dependencies ⇒ 用字面量导入，类型与打包都恢复正常；
     //    Web 侧靠上面的 `if (!tauriAvailable)` 提前 return，这个 chunk 永不被加载。
     const dialog = await import('@tauri-apps/plugin-dialog');
-    const path = await dialog.save({ defaultPath: name });
+    // [DESKTOP-ROBUST] 默认落到用户可写目录（下载/文档/主目录），不再用裸文件名让对话框
+    // 落在进程 cwd（开发态是仓库目录、安装态可能是只读的 Program Files）。
+    const dir = await defaultFileDir();
+    const path = await dialog.save({ defaultPath: joinDir(dir, name) });
     if (path) {
       const fs = await import('@tauri-apps/plugin-fs');
       await fs.writeTextFile(path, content);
@@ -158,9 +258,15 @@ export const tauriBridge = {
     }
     // 桌面版：dialog 选文件 + fs 读文本（同上：字面量导入，不再用 as any 蒙住签名）
     const dialog = await import('@tauri-apps/plugin-dialog');
+    const extensions = accept
+      .split(',')
+      .map((s) => s.trim().replace(/^\./, ''))
+      .filter(Boolean);
+    const dir = await defaultFileDir();
     const path = await dialog.open({
       multiple: false,
-      filters: [{ name: 'HTTP Request', extensions: ['txt', 'req', 'http'] }],
+      ...(extensions.length ? { filters: [{ name: 'HTTP Request', extensions }] } : {}),
+      ...(dir ? { defaultPath: dir } : {}),
     });
     if (typeof path !== 'string') return null;
     const fs = await import('@tauri-apps/plugin-fs');

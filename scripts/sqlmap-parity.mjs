@@ -127,7 +127,8 @@ export const STATUS = {
   '--auth-type': 'ok',
   '--auth-cred': 'ok:--auth',
   '--auth-file': 'ok:--cert',
-  '--abort-code': 'gap:P3',
+  // [D380] 命中配置的状态码即中止整场（ScanValidityGuard aborted 粘滞态 + shouldAbort）
+  '--abort-code': 'ok',
   '--ignore-code': 'ok',
   '--ignore-proxy': 'part:--proxy-bypass-local',
   '--ignore-redirects': 'ok',
@@ -382,7 +383,8 @@ export const STATUS = {
   '--shell': 'out:交互式 SQL 执行已由 --sql-shell 覆盖，不做 REPL 形态',
   '--tmp-dir': 'out:无本地临时目录概念（与 --tmp-path 同因）',
   '--tui': 'out:不做 TUI（Web/桌面壳/MCP 已覆盖交互面）',
-  '--unstable': 'gap:P3',
+  // [D380] 弱网档：未显式指定时 retry/timeoutMs/timeBlindSleepSec 翻倍
+  '--unstable': 'ok',
   '--update': 'out:经 npm/git 分发并受版本一致性门禁约束，不做自更新（供应链完整性）',
   '--wizard': 'out:向导是交互式引导；agent/CI 用法需要的是显式旗标与 --advise 预检',
 
@@ -428,7 +430,6 @@ export const NOTES = {
   '--oob-token': '自托管 OOB 服务端（--oob-server）的鉴权 token 未实现',
   // [D205 收口 D198] --live-cookies / --load-cookies 已落地，gap 理由不再成立（已移出本表）
   // [D201 收口 2026-11-04] --http1/--http2/--null-connection 已落地，gap 理由不再成立（已移出本表）
-  '--abort-code': '命中指定状态码即中止整场（风控/封禁早停）；当前只有 --ignore-code 的反向语义',
   '--ignore-proxy': '本仓用「本地/私网豁免环境变量代理」表达，缺「对所有目标都不走代理」的全局口',
   '--ignore-timeouts': '超时不计入可信度判定；当前超时会被记为未验证面（更诚实，但缺用户显式覆盖口）',
   '--proxy-file': '代理池轮换（每请求换出口）未实现；--proxy 只有单出口',
@@ -454,7 +455,6 @@ export const NOTES = {
   '--unsafe-naming': '拖库产物命名安全化开关未暴露（长尾）',
   '--web-root': '文件写用的 Web 根路径（写 webshell 落点）未暴露；当前要求绝对路径 --file-dest',
   '--no-logging': '关闭日志落盘开关未暴露（当前恒写 ledger）',
-  '--unstable': '不稳定连接模式（弱网重试策略）未实现',
   '-c': '档案格式为 JSON（键=长旗标名）；不支持 sqlmap 的 INI(`sqlmap.conf`) 语法',
   '-s': '会话是 JSON 台账（断点续跑语义一致），不读写 sqlmap 的 SQLite 会话文件',
   '-v': '日志详细度无 CLI 开关（级别走环境变量/配置），与 sqlmap -v 0-6 的逐级详细度不对位',
@@ -478,14 +478,13 @@ export const PLAN = [
     batch: 'D204',
     title: '长尾 P3（按需；不与上面抢优先级，但都在底账里点名，不许「关起门来」）',
     items: [
-      '--abort-code', '--ignore-timeouts', '--safe-req', '--csrf-retries',
+      '--ignore-timeouts', '--safe-req', '--csrf-retries',
       '--openapi', '--openapi-base', '--openapi-tags', '--esperanto', '--lengths', '--multi-bit',
       '--links', '--xslt', '--xxe', '--hql', '--sparql', '--odata', '--jwt', '--oob-token',
       '--union-values', '--abort-on-empty', '--table-prefix',
       '--unsafe-naming', '--web-root', '--no-logging', '--comments', '--pivot-column',
       '--common-files', '--binary-fields', '--proxy-file', '--proxy-freq', '--tor-type', '-v',
       '--dbms-cred',
-      '--unstable',
     ],
   },
   // [D202/D203 2026-11-04 已落地] 强制面四项、非 SQL 的 LDAP/XPath 两项

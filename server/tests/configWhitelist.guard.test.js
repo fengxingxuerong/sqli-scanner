@@ -22,9 +22,11 @@ test('守卫：defaults.js 顶层键全部被 KNOWN_CFG_KEYS 覆盖（防手工�
   const src = readFileSync(new URL('../src/api/scanRoutes.js', import.meta.url), 'utf8');
   const m = src.match(/const KNOWN_CFG_KEYS = new Set\(\[([\s\S]*?)\]\)/);
   assert.ok(m, '应能定位 KNOWN_CFG_KEYS 定义');
-  const listed = new Set(
-    Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1])
-  );
+  const listed = new Set([
+    ...Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1]),
+    // [D380] 大列表已贴重复代码基线：新键可经 KNOWN_CFG_KEYS.add('x') 单独登记
+    ...Array.from(src.matchAll(/KNOWN_CFG_KEYS\.add\('([^']+)'\)/g)).map((x) => x[1]),
+  ]);
   assert.ok(listed.size >= 50, `白名单规模异常（实际 ${listed.size}）——解析失败？`);
 
   const missing = [];
@@ -44,7 +46,11 @@ test('守卫（反向）：KNOWN_CFG_KEYS 每个键都有落地方（白名单�
   const scanRoutesSrc = readFileSync(new URL('../src/api/scanRoutes.js', import.meta.url), 'utf8');
   const m = scanRoutesSrc.match(/const KNOWN_CFG_KEYS = new Set\(\[([\s\S]*?)\]\)/);
   assert.ok(m, '解析不到 KNOWN_CFG_KEYS —— scanRoutes.js 结构变了，请同步本守卫');
-  const listed = Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1]);
+  const listed = [
+    ...Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1]),
+    // [D380] 同前：.add('x') 登记的键一并计入
+    ...Array.from(scanRoutesSrc.matchAll(/KNOWN_CFG_KEYS\.add\('([^']+)'\)/g)).map((x) => x[1]),
+  ];
   assert.ok(listed.length > 0, '白名单解析为空 —— 判据可能空转');
 
   // [2026-10-05 修正判据方向] 原判据假设"白名单里的键都应是 defaults.js 的顶层标量键"，

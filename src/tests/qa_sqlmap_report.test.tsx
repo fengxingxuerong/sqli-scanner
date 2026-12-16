@@ -18,6 +18,7 @@ import type { ScanConfig, SqlmapReportData } from '../shared/types';
 vi.mock('../shared/apiClient', () => ({
   API_BASE: 'http://test/api',
   getApiBase: () => 'http://test/api',
+  getApiToken: () => '',
   apiClient: { get: vi.fn(), post: vi.fn() },
 }));
 
@@ -83,7 +84,8 @@ describe('P0-U1 useEvents sqlmap 结果闭环', () => {
     vi.mocked(apiClient.get).mockResolvedValue(SQLMAP_RAW);
 
     renderHook(() => useEvents('sq1'));
-    expect(FakeEventSource.last.url).toBe('http://test/api/sqlmap/sq1/events');
+    // [D383] 首次订阅也带 lastEventId=0（服务端从头回放缓冲，避免秒级终态事件丢失）
+    expect(FakeEventSource.last.url).toBe('http://test/api/sqlmap/sq1/events?lastEventId=0');
 
     emit({
       type: 'scan_started',

@@ -36,9 +36,9 @@ function makeReport(overrides: Partial<ReportModel> = {}): ReportModel {
   } as ReportModel;
 }
 
-function renderPage() {
+function renderPage(scanId = 's1') {
   return render(
-    <MemoryRouter initialEntries={['/report/s1']}>
+    <MemoryRouter initialEntries={[`/report/${scanId}`]}>
       <Routes>
         <Route path="/report/:id" element={<ReportPage />} />
         <Route path="/scan" element={<div>SCAN_PAGE_PROBE</div>} />
@@ -75,6 +75,26 @@ describe('ReportPage · 加载分支', () => {
     getReportMock.mockResolvedValueOnce(null);
     renderPage();
     await waitFor(() => expect(screen.getByText('未找到报告')).toBeTruthy());
+  });
+
+  it('SPA 导航到不存在的报告：不得展示 store 里上一份报告（按路由 id 校验）', async () => {
+    const stale = makeReport({ scanId: 'other', target: { baseUrl: 'http://stale-target', method: 'GET', bodyParams: {}, cookieParams: {}, headerParams: {} } });
+    useScanStore.getState().setReport(stale);
+    getReportMock.mockResolvedValueOnce(null);
+    renderPage('missing');
+    await waitFor(() => expect(screen.getByText('未找到报告')).toBeTruthy());
+    expect(screen.queryByText('http://stale-target')).toBeNull();
+  });
+
+  it('刷新失败：展示错误提示（不得静默无反应）', async () => {
+    const report = makeReport();
+    getReportMock.mockResolvedValueOnce(report);
+    useScanStore.getState().setReport(report);
+    renderPage();
+    await waitFor(() => expect(screen.getByText('刷新')).toBeTruthy());
+    getReportMock.mockRejectedValueOnce(new Error('engine down'));
+    fireEvent.click(screen.getByText('刷新'));
+    await waitFor(() => expect(screen.getByText('engine down')).toBeTruthy());
   });
 });
 

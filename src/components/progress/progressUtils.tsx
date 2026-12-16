@@ -25,6 +25,7 @@ const EVENT_STYLE: Record<string, { icon: ReactNode; color: string }> = {
   scan_phase: { icon: <InfoIcon fontSize="small" />, color: '#1565c0' },
   http_request: { icon: <InfoIcon fontSize="small" />, color: '#475569' },
   point_discovered: { icon: <BugReportIcon fontSize="small" />, color: '#7c3aed' },
+  point_stage: { icon: <HourglassBottomIcon fontSize="small" />, color: '#0891b2' },
   point_testing: { icon: <SecurityIcon fontSize="small" />, color: '#ed6c02' },
   detection_found: { icon: <CheckCircleIcon fontSize="small" />, color: '#2e7d32' },
   extraction_progress: { icon: <BugReportIcon fontSize="small" />, color: '#7c3aed' },
@@ -55,6 +56,8 @@ const LOG_COLOR: Record<string, string> = {
 
 type TFunc = ReturnType<typeof useTranslation>['t'];
 
+// [D381] 注入点阶段/检测事件的渲染在 pointActivityUtils.tsx（避免本函数越过守卫基线）
+
 // 可信度状态 → 中文短标签（与 ValidityBanner 同一组 i18n 键，防漂移）
 // ⚠ 键类型钉成 ScanValidity['status'] 而不是 string：本表下方对未知状态 **回退显示「可信度正常」**，
 //   后端新增状态若忘了在这里登记，界面上就会出现一条"被目标判非法的扫描显示成正常"——
@@ -70,6 +73,8 @@ const VALIDITY_STATUS_KEY: Record<ValidityStatus, string> = {
   // 本表 `|| 'report.validity.status.ok'` 的既有行为）—— 把「签名被拒」显示成「正常」，
   // 正是这条判据要防的那件事。漏登记的形态已由 TS2741 实测抓到（本行删掉后 typecheck 即红）。
   transform_rejected: 'report.validity.status.transform_rejected',
+  // [D380] --abort-code 命中中止（与 ValidityBanner 同表）
+  aborted: 'report.validity.status.aborted',
 };
 
 // scan_validity / scan_validity_abort 共用渲染：状态标签 + 实测原因（+ 中止时的未完成点数）

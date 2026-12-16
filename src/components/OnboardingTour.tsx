@@ -17,6 +17,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ArticleIcon from '@mui/icons-material/Article';
 import { tauriBridge } from '../shared/tauriBridge';
 import { useOnboardingReplay } from './onboardingReplay';
+import { storageGet, storageSet } from '../shared/safeStorage';
 
 const STORAGE_KEY = 'sqli_onboarded';
 
@@ -32,7 +33,7 @@ export default function OnboardingTour() {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!tauriBridge.isTauri) return;
-    if (typeof window !== 'undefined' && window.localStorage.getItem(STORAGE_KEY) === '1') return;
+    if (storageGet(STORAGE_KEY) === '1') return;
     const timer = window.setTimeout(() => setOpen(true), 1500);
     return () => window.clearTimeout(timer);
   }, []);
@@ -54,7 +55,7 @@ export default function OnboardingTour() {
   const last = step === total - 1;
 
   const close = useCallback(() => {
-    if (typeof window !== 'undefined') window.localStorage.setItem(STORAGE_KEY, '1');
+    storageSet(STORAGE_KEY, '1');
     setOpen(false);
   }, []);
 

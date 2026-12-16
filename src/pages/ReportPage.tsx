@@ -21,7 +21,7 @@ import ReportSummarySection from '../components/ReportSummarySection';
 import ReportResumeButton from '../components/ReportResumeButton';
 import ReportVerdictHint from '../components/ReportVerdictHint';
 import { resolveValidityMode } from '../components/ValidityBanner';
-import type { SqlmapVulnEntry } from '../shared/types';
+import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
 
 // [P1-FIX] sqlmap 日志无界渲染：超大日志（数千行）全量挂 DOM 会冻结页面，仅渲染最近 500 行
 const VISIBLE_LOG_TAIL = 500;
@@ -113,12 +113,35 @@ function TabPanel({ children, value, index }: { children: React.ReactNode; value
   ) : null;
 }
 
+// [DESKTOP-ROBUST] 只渲染与路由 id 匹配的报告：store.report 是「上一次查看的报告」，
+// 旧实现在 SPA 内跳到不存在/已回收的 /report/:id 时 getReport 返回 null 但 store 仍留着
+// 旧报告，页面会把上一份报告当成当前报告展示（真机复现：先看 A 再 pushState 到不存在 id）。
+function reportForId(report: ReportModel | null, id?: string): ReportModel | null {
+  if (!report) return null;
+  // 无路由参数（测试直挂页面/未匹配路由）时保持旧行为：直接展示 store 当前报告
+  return !id || report.scanId === id ? report : null;
+}
+
+/** 强制重取报告：失败时把原因写进页面错误态（旧实现不接 catch，失败静默且产生未处理拒绝） */
+function forceRefreshReport(
+  id: string | undefined,
+  getReport: (scanId: string, opts?: { force?: boolean }) => Promise<ReportModel | null>,
+  setError: (msg: string) => void,
+  fallback: string,
+): void {
+  if (!id) return;
+  setError('');
+  getReport(id, { force: true }).catch((e: unknown) => {
+    setError(e instanceof Error ? e.message : fallback);
+  });
+}
+
 export default function ReportPage() {
   const { t } = useTranslation();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { getReport } = useScan();
-  const report = useScanStore((s) => s.report);
+  const report = reportForId(useScanStore((s) => s.report), id);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   // [D125] 选中态只存 id：裁决保存后刷新报告，详情必须跟着最新 vuln 对象走（不能拿旧快照）
@@ -193,7 +216,7 @@ export default function ReportPage() {
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">{t('report.back')}</Button>
         <Button
           startIcon={<Refresh />}
-          onClick={() => { if (id) getReport(id, { force: true }); }}
+          onClick={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
           size="small"
         >
           {t('report.refresh')}
@@ -255,7 +278,7 @@ export default function ReportPage() {
                   expanded={selectedVulnId === vuln.id}
                   onToggle={() => setSelectedVulnId(selectedVulnId === vuln.id ? null : vuln.id)}
                   scanId={report.scanId}
-                  onTriageChanged={() => { if (id) getReport(id, { force: true }); }}
+                  onTriageChanged={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
                 />
               ))}
             </Stack>

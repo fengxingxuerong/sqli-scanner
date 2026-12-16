@@ -203,7 +203,8 @@ describe('tauriBridge D81：引擎重启重连（restartEngineAndApply）', () =
       h.invoke.mockImplementation((cmd: string) => {
         if (cmd === 'start_engine') return Promise.resolve('ok');
         calls += 1;
-        return Promise.resolve(calls < 2 ? { port: 0, token: '' } : { port: 4567, token: 't' });
+        // 首轮就绪探测 + 拉起后的立即探测均未就绪，500ms 后轮询才就绪
+        return Promise.resolve(calls < 3 ? { port: 0, token: '' } : { port: 4567, token: 't' });
       });
       const p = tauriBridge.restartEngineAndApply();
       // 首轮 500ms 轮询之前：重启窗口内（engine-exit 处理器据此跳过「再重启一次」）。
@@ -217,4 +218,77 @@ describe('tauriBridge D81：引擎重启重连（restartEngineAndApply）', () =
       vi.useRealTimers();
     }
   }, 20_000);
+});
+
+describe('tauriBridge 桌面分支 · 健壮性回归（监听清理 / 默认目录 / 错误透传 / 单飞）', () => {
+  beforeEach(() => {
+    h.listen.mockReset().mockResolvedValue(() => undefined);
+    h.invoke.mockReset().mockResolvedValue(undefined);
+    dialogSave.mockReset();
+    dialogOpen.mockReset();
+    writeTextFile.mockReset().mockResolvedValue(undefined);
+    readTextFile.mockReset().mockResolvedValue('');
+  });
+
+  it('onEngineExit 在 listen 解析前取消：解析后立即注销（防 React StrictMode 双挂载泄漏）', async () => {
+    let resolveListen: (fn: () => void) => void = () => undefined;
+    const unlisten = vi.fn();
+    h.listen.mockImplementation(() => new Promise((res) => { resolveListen = res; }));
+    const cancel = tauriBridge.onEngineExit(vi.fn());
+    await vi.waitFor(() => expect(h.listen).toHaveBeenCalled());
+    cancel!();
+    resolveListen(unlisten);
+    await vi.waitFor(() => expect(unlisten).toHaveBeenCalledTimes(1));
+  });
+
+  it('saveFile：default_file_dir 给出用户可写目录时作为对话框默认路径（含中文用户名路径）', async () => {
+    const bs = String.fromCharCode(92);
+    const dir = ['C:', 'Users', 'Admin（无密码）', 'Downloads'].join(bs);
+    h.invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === 'default_file_dir' ? dir : undefined));
+    const expected = `${dir}${bs}report.json`;
+    dialogSave.mockResolvedValue(expected);
+    await tauriBridge.saveFile('report.json', '{}', 'application/json');
+    expect(dialogSave).toHaveBeenCalledWith({ defaultPath: expected });
+  });
+
+  it('openTextFile：按 accept 生成过滤器并带默认目录', async () => {
+    const dir = 'C:/Users/Admin（无密码）/Documents';
+    h.invoke.mockImplementation((cmd: string) => Promise.resolve(cmd === 'default_file_dir' ? dir : undefined));
+    dialogOpen.mockResolvedValue('C:/req.req');
+    readTextFile.mockResolvedValue('GET / HTTP/1.1');
+    await expect(tauriBridge.openTextFile('.req,.http')).resolves.toBe('GET / HTTP/1.1');
+    expect(dialogOpen).toHaveBeenCalledWith({
+      multiple: false,
+      filters: [{ name: 'HTTP Request', extensions: ['req', 'http'] }],
+      defaultPath: dir,
+    });
+  });
+
+  it('spawn 失败（error 非空）：立即返回 null 不空等，并记录 getEngineError', async () => {
+    h.invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'start_engine') return Promise.resolve('ok');
+      return Promise.resolve({ port: 0, token: '', error: 'sidecar missing' });
+    });
+    const info = await tauriBridge.restartEngineAndApply();
+    expect(info).toBeNull();
+    expect(tauriBridge.getEngineError()).toBe('sidecar missing');
+  });
+
+  it('并发调用合流：两个调用方只触发一次 start_engine，拿到同一份实连信息', async () => {
+    let ready = false;
+    let startCalls = 0;
+    h.invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'start_engine') { startCalls += 1; ready = true; return Promise.resolve('ok'); }
+      return Promise.resolve(ready ? { port: 4567, token: 'tok' } : { port: 0, token: '' });
+    });
+    const [a, b] = await Promise.all([
+      tauriBridge.restartEngineAndApply(),
+      tauriBridge.restartEngineAndApply(),
+    ]);
+    expect(startCalls).toBe(1);
+    expect(a).toEqual({ port: 4567, token: 'tok' });
+    expect(b).toEqual(a);
+    expect(tauriBridge.getEngineError()).toBe('');
+  });
+
 });

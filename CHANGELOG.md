@@ -7,13 +7,17 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 46 个批次（D321–D379，2026-11-25 → 2026-12-16）**。正文按时间倒序排列；
+**本段覆盖 50 个批次（D321–D384，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D384 | 12-17 | 桌面端全链路问题排查：启动/交互/路径/权限/健壮性 |
+| D383 | 12-16 | 修复秒级扫描 SSE 初次订阅漏终态导致下一目标被锁死 |
+| D382 | 12-16 | 扫描过程可见性增强（实时活动卡 + point_stage 阶段事件） |
+| D380 | 12-16 | D374 后半之一：--abort-code 与 --unstable 收口 |
 | D379 | 12-16 | D374 前半：对标基准升 1.10.12 + 会话层 --csrf-data / --safe-post 收口 |
 | D378 | 12-16 | D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁 |
 | D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
@@ -61,6 +65,50 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-17 批次 D384 · 桌面端全链路问题排查：启动/交互/路径/权限/健壮性
+
+- **启动运行**：CSP `connect-src` 放行 `ipc: http://ipc.localhost`（消除 Tauri IPC 被拦后的 postMessage 回退与控制台错误）；Rust 壳 `spawn_engine` 不再同步等 token（setup 阻塞最长 5s → 异步回填），`EngineStatus` 增加 generation 与 error（旧引擎迟到退出不误清新状态、失败即时可见），`stop_engine` 同步清空实连信息；新增 `default_file_dir` 命令让导出/导入对话框默认落在 `%LOCALAPPDATA%` 下的可写目录（本机中文用户名 `（无密码）` 路径实测正常）。
+- **孤儿 sidecar**：新增 `server/src/core/parentWatchdog.js`，壳在 spawn 时经 `SQLI_PARENT_PID` 传递自身 pid；父进程消失后引擎优雅收尾，避免强杀后残留引擎占用 4567/台账。未配置时完全 no-op（CLI/服务端无行为变化）。
+- **交互/语义**：报告页按路由 id 校验 store 报告（旧实现 SPA 跳到不存在 id 会显示上一份报告，真机复现）；刷新与裁决后重取接住失败并展示；历史列表 `inconclusive` 显示「结论不可信（未完成有效检测）」且不再伪造低危；扫描入口统一 `ensureEngineReady()`（ScanPage / 历史续跑 / 报告续跑），引擎不可用给可读失败原因。
+- **桥接健壮性**：`onEngineExit` 修复取消早于 listen 解析的监听器泄漏；`restartEngineAndApply` 并发单飞 + 错误快速失败；SSE token 改用 `getApiToken()` 统一来源；localStorage 统一经 `safeStorage` 容错（i18n 模块加载 / 主题 / 免责声明 / 新手引导 / 历史迁移不再因存储异常白屏）；文件对话框默认目录从 cwd（安装态可能是只读 Program Files）改为用户可写目录。
+- **桌面启动器（AppData）**：`launch-sqli-scanner.pyw` 显式声明 Win32 句柄原型（64 位安全）、失败写日志 + 原生错误框（pythonw 静默消失的问题）、已有实例聚焦窗口、`SQLI_SCANNER_ROOT` 覆盖路径、保留 SQLMAP/Python/SQLI_LEDGER_DIR 与附加 WebView2 参数。
+- **验证**：`cargo test --lib` 7/7、`cargo fmt --check` 与 `cargo clippy -- -D warnings` 通过；新增/更新前端用例后全量 vitest **640/640**（74 文件）；服务端新增 `parentWatchdog.test.js` 5/5，facts 采集服务端 4644 用例（4638 pass / 0 fail / 6 skip；期间 `castBudget` 因新增 2 处测试 cast 判红，已改为无 cast 写法并单跑 3/3 通过）；`gate:fast` **25/25** 通过（含 arch/nesting/complexity/duplication/deadcode/typecode/error-contract/version/refs/facts/readme/pack-check 与三端 typecheck）；重建 dist + sidecar（SEA 冒烟：point_stage 事件链 + SQLite 真扫通过）+ `npx tauri build --debug --no-bundle`。桌面真机（经 AppData 启动器以 Python39 pythonw 拉起 + CDP）：控制台 IPC/CSP 报错 0 条；`get_engine_info` 返回 port=4567 / token 64 位 / error=null；`default_file_dir` 返回 `C://Users//Admin（无密码）//Downloads` 且另存为对话框默认落在 Downloads；二次运行启动器日志 `already running pid=… focused=True`；扫本地召回靶场 `/num?id=1` 完成1 注入点 / 5 漏洞并出现 `point_stage` 实时活动卡（完成/命中 5 条 + 最近请求 200）；SPA 跳到不存在报告显示「未找到报告」而非上一份报告；历史页 inconclusive 行显示「结论不可信（未完成有效检测）」；强杀壳进程后 sidecar 8 秒内自行退出、4567 释放。
+
+---
+
+### 2026-12-16 批次 D383 · 修复秒级扫描 SSE 初次订阅漏终态导致下一目标被锁死
+
+- **现象（用户报 + 真机复现）**：桌面端扫第一个目标完成后，第二个目标无法开始（输入框禁用、按钮停在「停止扫描」且一直显示「正在启动扫描…」）。复现：扫 `http://127.0.0.1:8090/`（无 query 参数，扫描 16ms 完成）后 UI 永久 running。
+- **根因**：`src/hooks/useEvents.ts` 首次订阅时 `lastSeq=0` 会省略 `lastEventId` 参数；服务端 `eventBus.toSSE` 对「无游标」按既定契约**不回放历史缓冲**。POST `/scan/start` 返回与 EventSource 握手之间有竞态：秒级/零注入点扫描在订阅建立前就 emit 了 `scan_completed` → 前端永远收不到终态 → `status` 卡 `running` → `startScan` 的重复扫描守卫 + 表单 `disabled={running}` 锁死下一目标。
+- **修复**：首次订阅也显式携带 `lastEventId=${lastSeq}`（初始 0）；服务端按 `seq>0` 回放全部缓冲（含终态则回放后收尾），重连仍用推进后的游标不重复。
+- **验证**：`src/tests/useEvents.test.tsx` 更新初始 URL 断言并新增 D383 回放回归（16/16）；`server/tests/eventBus.test.js` 新增 `lastEventId=0` 全量回放+终态收尾用例（12/12）；重建 dist + Tauri 壳后 CDP 真机两连扫：① `http://127.0.0.1:8090/`（16ms）→ 正常 completed、按钮回「开始扫描」、事件流 5 条；② 改填 `http://127.0.0.1:8090/article?id=1` 可点击开扫 → completed High / 3 漏洞 / 1 注入点 / 105 请求（scanId `FAJG7dkilzG8`）。
+- **边界**：仅前端订阅参数一行修复，不改服务端回放契约；首次连接若命名空间已回收（超过 TTL），仍走既有 `scan_error(SCAN_NOT_FOUND)` → 报告对账恢复路径。
+
+---
+
+### 2026-12-16 批次 D382 · 扫描过程可见性增强（实时活动卡 + point_stage 阶段事件）
+
+- **`point_stage` 事件（服务端）**：`server/src/engine/scan/detect.js` 新增 `emitPointStage()`，在注入点内按 `boundary → fingerprint → fast → slow → adaptive-retry → done` 播报阶段（空层不播报）；payload `{ pointId, param?, location?, stage, techniques?, found? }`，只报阶段/技术名/命中数，不带请求与响应正文。`done` 带当前 `found` 数量与命中技术；WAF 自适应重跑播报 `adaptive-retry` 与参与技术。
+- **前端「实时活动卡」**：新增 `src/components/progress/LiveActivity.tsx`（由 `ScanLiveHeader.tsx` 组合进 `ProgressView`，不增加 `ProgressView` 行数）：显示当前动作（参数/位置/阶段）、并行技术、最近请求（方法/路径/状态/耗时）、最近命中（技术/参数/风险）；无活动事件时不渲染，不发起任何网络请求。
+- **事件行人类可读**：新增 `pointActivityUtils.tsx`，`EventTimeline` 先查它渲染 `point_stage` 与 `point_testing`（参数/位置/技术/WAF 重跑标记），未命中回退 `progressUtils.renderSecondary`（不改其守卫基线）；i18n zh/en 同步新增阶段/位置/活动卡文案。
+- **类型与文档**：`src/shared/types.ts` 新增 `EventType['point_stage']`、`PointStagePayload` 与 `point_testing` 的 `param/location` 字段；`docs/api.md` §6 SSE 表补 `point_stage` 行；`docs/user-guide.md` 扫描流程第 6 步更新。
+- **真实靶场 SSE 实测**：隐藏拉起 MariaDB+DVWA（:8099）+ 引擎 REST（:4567，清环境 env），POST `/api/scan/start`（level=3/risk=1）并订阅 `/api/scan/:id/events` 至 `scan_completed`：101 个 `http_request`、8 个 `point_stage`（`283e732d(id)` 与 `09932c50(Submit)` 各 boundary→fingerprint→fast→done；id `fast` 带 union/error/boolean 且 `done found=3`；Submit `done found=0`）、7 个 `point_testing`、3 个 `detection_found`；收工已 kill 三进程、端口全释放。证据摘要见 `logs/test-evidence/2026-12-16-d382-pointstage/summary.md`（logs 不入库）。
+- **验证**：`server/tests/detect.orchestration.test.js` 新增 2 例（19/19 通过）；`src/tests/liveActivity.test.tsx` 新增 9 例；三端 tsc、改动文件 eslint、`vite build`、`complexity/nesting/deadcode/arch` 守卫通过；`facts` 全量刷新完成——前端 **629/629**（74 文件）、服务端 **4638 用例（4632 pass / 0 fail / 6 skip）**，`facts:check` / `readme:check` / `changelog:index` / `version:check` 全绿。
+- **边界**：阶段事件不含 payload/响应正文（完整证据仍在报告）；实时流仍沿用既有 `http_request` 250ms 节流；本次真实靶场只验证了事件通道与阶段顺序（未覆盖 slow/adaptive-retry 的真实触发，它们由 detect.orchestration 单测覆盖）。
+
+---
+
+### 2026-12-16 批次 D380 · D374 后半之一：--abort-code 与 --unstable 收口
+
+- **`--abort-code <c1,c2>`（对标 sqlmap）**：命中配置的 HTTP 状态码（100-599，逗号分隔，最多 16 个）即中止整场剩余检测。实现落在 `ScanValidityGuard`：新增粘滞状态 `aborted`（严重度 6，最高——用户显式指令优先于推断阈值）与 `shouldAbort` 纳入；`counts` 新增固定字段 `abortHits` / `abortCode`（未配置恒 0 / null）；`reason`/`advice` 点出命中的状态码与复扫建议。接线：`args.js` → `configFile` → `config.js`（非法码直接拒绝启动）→ `defaults.abortCodes` → `scanRoutes` KNOWN_CFG_KEYS → `scalarsCore`（与 ignoreCodes 同口径 clamp）→ `scanRunner` 传入守卫。**命中优先于 `ignoreCodes` 与推算阈值**。
+- **`--unstable`（对标 sqlmap）**：CLI 弱网档——只对**未显式指定**的项翻倍：`timeoutMs` 30000→60000、`retry` 3→5（受本仓 0-5 上限约束，sqlmap 为 6）、`timeBlindSleepSec` 2→4；显式 `--retries/--http-timeout/--time-sec` 一律优先，不覆盖。不设 REST/config 键（CLI-only 派生档）；不复制 sqlmap 的 `forcePartial`（本仓无 partial 模式概念）。
+- **前端同步**：`ScanValidity.status` 联合类型加 `aborted`，`ValidityBanner` / `progressUtils` 映射表 + `i18n` zh/en 文案；`validityBanner` B8 从六种扩为七种；配置契约把 `abortCodes` 记进无 UI 入口债务清单。
+- **对标底账**：`--abort-code` / `--unstable` 由 `gap:P3` 转 `ok`，缺口 34 → 32（P1/P2 仍 0）；`--safe-req` / `--proxy-file` 留 D381。
+- **验证**：新增 `d380.abortCodeUnstable.test.js` 6/6；`configWhitelist.passthrough` / `.guard` / `configReachability.guard` / `sqlmapParity.guard` / `scanValidity` 合计 54/54；前端 `validityBanner` / `progressUtils` / `scanConfig.contract` 57/57；`sqlmap-parity --write/--check` 同步。
+- **边界**：`--abort-code` 只有守卫单测 + 接线校验，**未起真实靶场 e2e**；`--unstable` 只在 CLI 生效（REST 传同名键会被白名单丢弃）；`abortCodes` 不进行动面板（已登记债务）。
+
+---
 
 ### 2026-12-16 批次 D379 · D374 前半：对标基准升 1.10.12 + 会话层 --csrf-data / --safe-post 收口
 

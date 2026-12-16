@@ -297,6 +297,8 @@ export const defaults = {
   randomize: [],
   // [D42 2026-10-11 对标 sqlmap --ignore-code] 忽略的 HTTP 错误码（不参与拦截/会话失效/5xx 判定）
   ignoreCodes: [],
+  // [D380 对标 sqlmap --abort-code] 命中即中止整场扫描的 HTTP 状态码（风控/封禁早停）
+  abortCodes: [],
   // 注：--dump-format 不进 defaults —— 它是 CLI/一键扫描**产物层**选项（one-click 按
   // cfg.dumpFormat 写 dump.<ext>），引擎不消费；进 defaults 会被「defaults 全量 ⊆ 白名单」
   // 守卫逼着进 REST 白名单，而 REST 导出没有对应消费路径（configReachability.guard 的

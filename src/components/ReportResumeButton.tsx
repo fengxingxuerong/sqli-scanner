@@ -11,6 +11,7 @@ import { Button, Typography } from '@mui/material';
 import { PlayArrow } from '@mui/icons-material';
 import { useScan } from '../hooks/useScan';
 import type { ReportModel } from '../shared/types';
+import { tauriBridge } from '../shared/tauriBridge';
 
 interface ReportResumeButtonProps {
   /** 当前报告（续跑需要 target 与会话配置） */
@@ -33,6 +34,7 @@ export default function ReportResumeButton({ report, onStarted }: ReportResumeBu
   const handleResume = async () => {
     if (!report.target) return;
     try {
+      await tauriBridge.ensureEngineReady(t('common.engineUnavailable'));
       await startScan({
         engine: 'builtin',
         url: report.target.baseUrl,

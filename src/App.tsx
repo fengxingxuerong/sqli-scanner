@@ -15,6 +15,8 @@ import ErrorBoundary from './components/ErrorBoundary';
 import HistoryPersistenceBootstrap from './components/HistoryPersistenceBootstrap';
 import { tauriBridge } from './shared/tauriBridge';
 import { useEngineRecovery } from './hooks/useEngineRecovery';
+import { useEngineGate } from './hooks/useEngineGate';
+import { storageGet, storageSet } from './shared/safeStorage';
 import './i18n';
 
 // 主题模式：浅色 / 跟随系统 / 暗色
@@ -31,9 +33,26 @@ export { useThemeMode } from './shared/themeMode';
 // AppThemeProvider 变浅 —— 它本就在复杂度基线的豁免名单上，再长胖不合适（只许持平或变浅）。
 // [D86 修白屏] 载入态补文案：原来只有一个转圈，桌面 dev 白屏时用户分不清「正在加载」
 // 还是「死了」——排查 FirstBlood 白屏现场时根本无法从 UI 区分这两种状态。
-function EngineGate({ ready, children }: { ready: boolean; children: ReactNode }) {
+// [DESKTOP-ROBUST] error !== null 表示引擎拉起失败：不再放行到「处处 404」的主界面，
+// 而是明确提示失败原因并提供「重试」按钮（错误详情放在次要位置，避免长堆栈淹没操作）。
+function EngineGate({ ready, error, onRetry, children }: { ready: boolean; error: string | null; onRetry: () => void; children: ReactNode }) {
   const { t } = useTranslation();
   if (ready) return <>{children}</>;
+  if (error !== null) {
+    return (
+      <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 2, p: 3 }}>
+        <Alert severity="error" variant="outlined" sx={{ maxWidth: 560 }}>
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('common.engineBootFailed')}</Typography>
+          {error && (
+            <Typography variant="caption" sx={{ display: 'block', mt: 0.5, wordBreak: 'break-all', color: 'text.secondary' }}>
+              {error}
+            </Typography>
+          )}
+        </Alert>
+        <Button variant="contained" onClick={onRetry}>{t('common.engineRestart')}</Button>
+      </Box>
+    );
+  }
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 2 }}>
       <CircularProgress size={28} />
@@ -49,10 +68,8 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const { engineDown, engineRecovering, restartEngine } = useEngineRecovery();
   const [mode, setModeState] = useState<ThemeMode>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = window.localStorage.getItem(THEME_KEY);
-      if (saved === 'light' || saved === 'system' || saved === 'dark') return saved;
-    }
+    const saved = storageGet(THEME_KEY);
+    if (saved === 'light' || saved === 'system' || saved === 'dark') return saved;
     // [D80 2026-10-14] 默认主题改暗色：视觉语言（点阵/霓虹描边/青色辉光/毛玻璃）整套按暗底
     // 设计，浅色只是附加项；原默认 light 让用户第一眼看到的是"灰色 SaaS"，赛博资产
     // （.glass/.dot-grid/.neon-border/.scanline-active）反而只在暗色下现身。
@@ -73,7 +90,7 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
 
   // 持久化主题模式
   useEffect(() => {
-    if (typeof window !== 'undefined') window.localStorage.setItem(THEME_KEY, mode);
+    storageSet(THEME_KEY, mode);
   }, [mode]);
 
   // [A3 2026-09-17] 桌面版：向 Rust 询问 sidecar 实际端口与一次性 token。
@@ -81,15 +98,9 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
   // [D84] 这里还加了**渲染门禁**：引擎实连信息是异步取得的，深链路由（冷启动直达 /report/:id）
   // 在旧实现下页面比它先发请求 ⇒ 用默认 base 打 404 ⇒ 「未找到报告」（而报告其实好好的在）。
   // 现在：等引擎就绪（有界等待）后再渲染路由，覆盖所有深链页；web/测试环境立即就绪（isTauri=false 不开门禁）。
-  const [engineReady, setEngineReady] = useState(!tauriBridge.isTauri);
-  useEffect(() => {
-    if (!tauriBridge.isTauri) return;
-    let cancelled = false;
-    void tauriBridge.restartEngineAndApply().finally(() => {
-      if (!cancelled) setEngineReady(true); // 即使引擎最终没起来也渲染（默认 base 兜底给出可见反馈，好过停在白屏）
-    });
-    return () => { cancelled = true; };
-  }, []);
+  // [DESKTOP-ROBUST] 门禁状态与失败重试拆到 useEngineGate：失败时保持门禁并展示错误，
+  // 不再放行到默认相对 base（否则整页 404 且无任何引擎失败提示）。
+  const { ready: engineReady, error: engineError, retry: retryEngine } = useEngineGate();
 
   // [D81] 引擎生命周期 UI（自动重连 + 手动重启 + 横幅）抽至 useEngineRecovery
   const effectiveMode: 'light' | 'dark' =
@@ -207,7 +218,7 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
       <ThemeProvider theme={theme}>
         {/* [D84] 引擎就绪前不渲染路由：否则深链页会提前发请求、打默认 base。
             web/测试环境 engineReady 初值即 true，看不到这个加载态。 */}
-        <EngineGate ready={engineReady}>{children}</EngineGate>
+        <EngineGate ready={engineReady} error={engineError} onRetry={retryEngine}>{children}</EngineGate>
       </ThemeProvider>
       {/* Tauri 桌面版：引擎退出提示（D81：重连中/已失败两态） */}
       {tauriBridge.isTauri && (
@@ -232,16 +243,11 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
 // 应用根组件：主题 + 一次性免责声明门禁 + 顶栏 + 路由出口。
 // 未接受授权声明（localStorage['sqli_disclaimer'] !== '1'）时不渲染任何业务内容。
 export default function App() {
-  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      return window.localStorage.getItem(DISCLAIMER_KEY) === '1';
-    }
-    return false;
-  });
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => storageGet(DISCLAIMER_KEY) === '1');
 
   // 勾选「已知晓」后写入 localStorage，此后不再弹出
   const acceptDisclaimer = useCallback(() => {
-    if (typeof window !== 'undefined') window.localStorage.setItem(DISCLAIMER_KEY, '1');
+    storageSet(DISCLAIMER_KEY, '1');
     setDisclaimerAccepted(true);
   }, []);
 

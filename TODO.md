@@ -5,6 +5,46 @@
 
 ---
 
+## 2026-12-17 批次 D384 · 桌面端全链路问题排查：启动/交互/路径/权限/健壮性
+
+- **启动运行**：`tauri.conf.json` 的 CSP `connect-src` 放行 `ipc: http://ipc.localhost`（此前每次 Tauri IPC 都被 CSP 拦后回退 postMessage，控制台持续报错）；Rust 壳 `spawn_engine` 改为异步回填 token（不再在 setup 阻塞等 5s），EngineStatus 带 generation + error，spawn 失败即时可见；`stop_engine` 清空实连信息；新增 `default_file_dir` 命令把导出/导入对话框默认落到用户可写的下载/文档目录（中文用户名路径正常）；壳经 `SQLI_PARENT_PID` 告知引擎自身 pid。
+- **孤儿进程**：新增 `server/src/core/parentWatchdog.js` —— 桌面壳崩溃/被强杀时 sidecar 自行优雅退出（未设 pid 完全 no-op，不影响 CLI/服务端）；新测 5 例。
+- **界面交互**：报告页按路由 id 校验 store 报告（SPA 跳到不存在 id 不再显示上一份报告）；刷新/裁决后重取接住错误并显示；历史页 `inconclusive` 不再显示「未发现漏洞」与兜底低危；扫描入口统一经 `tauriBridge.ensureEngineReady()`（ScanPage / 历史续跑 / 报告续跑覆盖同一条引擎就绪语义），失败给可读原因。
+- **桥接/持久化**：`onEngineExit` 修复「listen 尚未解析就取消」导致的监听器泄漏；`restartEngineAndApply` 单飞合流 + 引擎 error 快速失败；SSE token 改用 `getApiToken()`（运行期 token 优先）；localStorage 统一经 `safeStorage` 容错（i18n 初始化/主题/免责声明/引导/历史迁移不再因存储异常白屏）。
+- **启动器（AppData 侧 .pyw）**：Win32 句柄 argtypes/restype 修正（64 位安全）；exe 缺失/spawn 失败写 `launcher.log` 并弹原生错误框（pythonw 无控制台时不再静默）；已有实例时把主窗口带到前台；`SQLI_SCANNER_ROOT` 可覆盖仓库路径；最小环境保留 SQLMAP/PYTHON 与 SQLI_LEDGER_DIR；额外 WebView2 参数保留并追加兼容参数。
+- **构建**：重建 dist + sidecar（含 D379–D383 服务端代码与 `point_stage`）+ 生产模式 Tauri debug 壳（`npx tauri build --debug --no-bundle`；注意纯 `cargo build` 是 devUrl 模式）。
+- **验证**：`cargo test --lib` 7/7、`cargo fmt --check` 与 `cargo clippy -- -D warnings` 通过；新增/更新前端用例后全量 vitest **640/640**（74 文件）；服务端新增 `parentWatchdog.test.js` 5/5，facts 采集服务端 4644 用例（4638 pass / 0 fail / 6 skip；期间 `castBudget` 因新增 2 处测试 cast 判红，已改为无 cast 写法并单跑 3/3 通过）；`gate:fast` **25/25** 通过（含 arch/nesting/complexity/duplication/deadcode/typecode/error-contract/version/refs/facts/readme/pack-check 与三端 typecheck）；重建 dist + sidecar（SEA 冒烟：point_stage 事件链 + SQLite 真扫通过）+ `npx tauri build --debug --no-bundle`。桌面真机（经 AppData 启动器以 Python39 pythonw 拉起 + CDP）：控制台 IPC/CSP 报错 0 条；`get_engine_info` 返回 port=4567 / token 64 位 / error=null；`default_file_dir` 返回 `C://Users//Admin（无密码）//Downloads` 且另存为对话框默认落在 Downloads；二次运行启动器日志 `already running pid=… focused=True`；扫本地召回靶场 `/num?id=1` 完成1 注入点 / 5 漏洞并出现 `point_stage` 实时活动卡（完成/命中 5 条 + 最近请求 200）；SPA 跳到不存在报告显示「未找到报告」而非上一份报告；历史页 inconclusive 行显示「结论不可信（未完成有效检测）」；强杀壳进程后 sidecar 8 秒内自行退出、4567 释放。
+
+---
+
+## 2026-12-16 批次 D383 · 修复秒级扫描 SSE 初次订阅漏终态导致下一目标被锁死
+
+- **现象**：桌面端扫完一个目标后，下一个目标不能执行（按钮卡「停止扫描」、输入框禁用、一直「正在启动扫描…」）。
+- **根因**：`useEvents.ts` 首次订阅省略 `lastEventId`（lastSeq=0）→ 服务端不回放；零参数/秒级扫描的 `scan_completed` 在 EventSource 握手前已 emit 而丢失 → 前端 status 永久 running → `startScan` 运行中守卫 + 表单 disabled 锁死。
+- **修复**：首次订阅也带 `lastEventId=0`，服务端回放全部缓冲（含终态则收尾）；重连沿用推进游标。
+- **验证**：useEvents 16/16（含新增回放回归）、eventBus 12/12（含 lastEventId=0 用例）；重建 dist/Tauri 壳后 CDP 两连扫复验：首页 16ms 完成正常收尾，第二个 `article?id=1` 可开扫并 completed High/3 洞/1 点/105 请求。docs/api.md §SSE 回放说明同步。
+
+---
+
+## 2026-12-16 批次 D382 · 扫描过程可见性增强（实时活动卡 + point_stage 阶段事件）
+
+- **服务端**：detect.js 新增 `emitPointStage`，按 `boundary → fingerprint → fast → slow → adaptive-retry → done` 播报 `point_stage`（空层不播报）；只带阶段/技术/命中数，不带报文。
+- **前端**：新增 `LiveActivity`（经 `ScanLiveHeader` 接入 `ProgressView`，主组件行数不涨）、`pointActivityUtils` 人类可读渲染；i18n 中英同步。
+- **验证**：真实 DVWA 扫描经 REST/SSE 实测播报 8 个 `point_stage`（boundary/fingerprint/fast/done × 2 点）；`detect.orchestration` 19/19；facts 全量刷新后前端 629/629、服务端 4638（4632 pass/0 fail/6 skip）；三端 tsc、eslint、vite build、facts/readme/changelog/version 与 complexity/nesting/deadcode/arch 守卫通过。
+- **边界**：真实靶场只验证事件通道与阶段顺序（slow/adaptive-retry 由单测覆盖）；D381 编号仍留给 `--safe-req` / `--proxy-file`。
+
+---
+
+## 2026-12-16 批次 D380 · D374 后半之一：--abort-code 与 --unstable 收口
+
+- **`--abort-code <c1,c2>`**：命中即中止整场（新粘滞状态 `aborted`，severity 6，shouldAbort 纳入；counts 增 `abortHits`/`abortCode`）；CLI→REST 全链 `abortCodes`；UI 类型/映射/i18n 同步。
+- **`--unstable`**：CLI 弱网档，未显式指定时 timeoutMs 30s→60s、retry 3→5（本仓上限 5）、timeBlindSleepSec 2s→4s；显式旗标优先；CLI-only。
+- **对标底账**：两项转 `ok`，缺口 34 → 32。
+- **验证**：d380 新测 6/6、相关服务端 54/54、前端 57/57。
+- **边界**：未起真实靶场 e2e；`--safe-req` / `--proxy-file` 留给 D381。
+
+---
+
 ## 2026-12-16 批次 D379 · D374 前半：对标 1.10.12 刷新 + --csrf-data / --safe-post 收口
 
 承接 D374（对标底账刷新 + 5 个实用 P3 缺口）；本批先落地对标刷新与两个会话层缺口，其余 4 个 P3 留下批。

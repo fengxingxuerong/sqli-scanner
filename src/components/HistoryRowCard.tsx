@@ -46,6 +46,18 @@ const SOURCE_LABEL: Record<MergedHistoryRow['source'], { key: string; color: 'in
   local: { key: 'history.sourceLocal', color: 'default' },
 };
 
+/** 行摘要文案：inconclusive 且无命中时不得显示「未发现漏洞」（未完成有效检测） */
+function rowSummary(row: MergedHistoryRow, t: (key: string, opts?: Record<string, unknown>) => string): { text: string; warn: boolean } {
+  if (row.vulns > 0) return { text: t('history.vulns', { count: row.vulns }), warn: false };
+  if (row.verdict === 'inconclusive') return { text: t('history.inconclusive'), warn: true };
+  return { text: t('history.noVulns'), warn: false };
+}
+
+/** inconclusive 行不展示可能来自兜底的风险等级（避免「低危 + 结论不可信」自相矛盾） */
+function rowRisk(row: MergedHistoryRow): RiskLevel | null {
+  return row.verdict === 'inconclusive' && row.vulns === 0 ? null : row.riskLevel;
+}
+
 interface HistoryRowCardProps {
   row: MergedHistoryRow;
   canResume: (h?: HistoryRecord) => boolean;
@@ -58,7 +70,8 @@ export default function HistoryRowCard({
   row, canResume, onResume, onDelete, onGoto,
 }: HistoryRowCardProps) {
   const { t } = useTranslation();
-  const risk: RiskLevel | null = row.riskLevel;
+  const risk: RiskLevel | null = rowRisk(row);
+  const summary = rowSummary(row, t);
   const targetUrl = row.target || t('history.unknownTarget');
   const isSqlmap = (row.local?.report?.engine ?? row.local?.engine) === 'sqlmap';
   const meta = SOURCE_LABEL[row.source];
@@ -109,8 +122,8 @@ export default function HistoryRowCard({
               <Chip label={t(meta.key)} size="small" color={meta.color} variant="outlined" />
               {isSqlmap && <Chip label="sqlmap" size="small" color="secondary" variant="outlined" />}
             </Stack>
-            <Typography variant="caption" className="mt-1" sx={{ color: "text.secondary" }}>
-              {row.vulns > 0 ? t('history.vulns', { count: row.vulns }) : t('history.noVulns')}
+            <Typography variant="caption" className="mt-1" sx={{ color: summary.warn ? 'warning.main' : 'text.secondary' }}>
+              {summary.text}
             </Typography>
           </Grid>
           <Grid size={{ xs: 6, sm: 3 }}>

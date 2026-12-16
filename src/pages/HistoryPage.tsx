@@ -19,6 +19,7 @@ import HistoryEmpty from '../components/HistoryEmpty';
 import HistoryList from '../components/HistoryList';
 import PageHeader from '../components/cyber/PageHeader';
 import { buildResumeConfig } from '../shared/scanConfig';
+import { tauriBridge } from '../shared/tauriBridge';
 
 export default function HistoryPage() {
   const { t } = useTranslation();
@@ -39,6 +40,7 @@ export default function HistoryPage() {
     if (!report?.target) return;
     const cfg = report.target.config;
     try {
+      await tauriBridge.ensureEngineReady(t('common.engineUnavailable'));
       await startScan({
         engine: report.engine || 'builtin',
         url: report.target.baseUrl,

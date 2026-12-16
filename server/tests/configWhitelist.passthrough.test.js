@@ -20,7 +20,11 @@ import { defaults as D } from '../src/config/defaults.js';
 const src = readFileSync(new URL('../src/api/scanRoutes.js', import.meta.url), 'utf8');
 const m = src.match(/const KNOWN_CFG_KEYS = new Set\(\[([\s\S]*?)\]\)/);
 assert.ok(m, '应能定位 KNOWN_CFG_KEYS 定义');
-const WHITELIST = Array.from(new Set(Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1])));
+const WHITELIST = Array.from(new Set([
+  ...Array.from(m[1].matchAll(/'([^']+)'/g)).map((x) => x[1]),
+  // [D380] 大列表已贴重复代码基线：新键可走 KNOWN_CFG_KEYS.add('x') 登记，提取口径必须同步覆盖
+  ...Array.from(src.matchAll(/KNOWN_CFG_KEYS\.add\('([^']+)'\)/g)).map((x) => x[1]),
+]));
 
 // 探针值：必须能通过该键自身的 clamp/校验，否则测不到「透传是否存在」
 const PROBE = {
@@ -71,6 +75,7 @@ const PROBE = {
   paramFilter: 'get,post',
   // [D42 2026-10-11] --ignore-code / --randomize 探针值（默认探针 1 过不了数组形状校验）
   ignoreCodes: [401, 403],
+  abortCodes: [429],
   randomize: ['csrf', 'page'],
   // [D50 2026-10-12] --fetch-using 探针值：枚举 gt|between，默认探针 1 过不了校验是
   // **正确行为**（非法值不静默回落 gt）。这里给合法值只测「透传在不在」。

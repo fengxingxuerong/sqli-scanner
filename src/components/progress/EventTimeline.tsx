@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom';
 import type { ScanEvent } from '../../shared/types';
 import { getEventStyle, renderSecondary } from './progressUtils';
+import { renderPointActivityLine } from './pointActivityUtils';
 
 export interface EventTimelineProps {
   events: ScanEvent[];
@@ -96,7 +97,7 @@ export default function EventTimeline({ events, running = false }: EventTimeline
                 {e.type}
               </Typography>
               <Typography component="span" variant="caption" sx={{ color: 'text.secondary', minWidth: 0 }}>
-                {renderSecondary(e, t)}
+                {renderPointActivityLine(e, t) ?? renderSecondary(e, t)}
               </Typography>
             </Box>
           );

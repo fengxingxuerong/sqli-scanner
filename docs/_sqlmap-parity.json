@@ -4,15 +4,15 @@
   "sqlmapVersion": "1.10.12",
   "stats": {
     "total": 242,
-    "ok": 131,
+    "ok": 133,
     "alias": 32,
     "part": 11,
     "auto": 3,
-    "gap": 34,
+    "gap": 32,
     "out": 31,
     "gapP1": 0,
     "gapP2": 0,
-    "gapP3": 34
+    "gapP3": 32
   },
   "groups": [
     {
@@ -225,11 +225,11 @@
         },
         {
           "opt": "--abort-code",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "命中指定状态码即中止整场（风控/封禁早停）；当前只有 --ignore-code 的反向语义"
+          "note": null
         },
         {
           "opt": "--ignore-code",
@@ -1903,11 +1903,11 @@
         },
         {
           "opt": "--unstable",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "不稳定连接模式（弱网重试策略）未实现"
+          "note": null
         },
         {
           "opt": "--update",
@@ -2042,7 +2042,6 @@
       "batch": "D204",
       "title": "长尾 P3（按需；不与上面抢优先级，但都在底账里点名，不许「关起门来」）",
       "items": [
-        "--abort-code",
         "--ignore-timeouts",
         "--safe-req",
         "--csrf-retries",
@@ -2074,8 +2073,7 @@
         "--proxy-freq",
         "--tor-type",
         "-v",
-        "--dbms-cred",
-        "--unstable"
+        "--dbms-cred"
       ]
     }
   ]

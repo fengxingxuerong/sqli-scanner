@@ -22,6 +22,8 @@ export interface MergedHistoryRow {
   finishedAt: string | null;
   riskLevel: RiskLevel | null;
   vulns: number;
+  /** 扫描结论（verdict）：inconclusive 不得在列表里显示成「未发现漏洞」 */
+  verdict: string | null;
   /** 本地快照（服务端没有 report 全文；有它才能续跑） */
   local?: HistoryRecord;
   /** 数据来源：ledger=服务端台账 · live=服务端在途 · local=仅本地 */
@@ -64,6 +66,7 @@ export function mergeHistory(
       // **都不许兜底成 'Low'**：编出来的风险等级会污染 list/readme 之外的第二个地方。
       riskLevel: isRisk(s.riskLevel) ? s.riskLevel : (isRisk(local?.riskLevel) ? local!.riskLevel : null),
       vulns: typeof s.vulns === 'number' ? s.vulns : (local?.vulnCount ?? local?.report?.vulns?.length ?? 0),
+      verdict: s.verdict || (typeof local?.report?.summary?.verdict === 'string' ? local.report.summary.verdict : null),
       local,
       source: s.source === 'live' ? 'live' : 'ledger',
     });
@@ -77,6 +80,7 @@ export function mergeHistory(
       finishedAt: h.finishedAt ?? null,
       riskLevel: isRisk(h.riskLevel) ? h.riskLevel : null,
       vulns: h.vulnCount ?? h.report?.vulns?.length ?? 0,
+      verdict: typeof h.report?.summary?.verdict === 'string' ? h.report.summary.verdict : null,
       local: h,
       source: 'local',
     });

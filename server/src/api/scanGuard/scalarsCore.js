@@ -221,12 +221,15 @@ function applyParamSelection(config, cfg) {
  * @param {object} cfg 请求载荷
  */
 function applyIgnoreAndRandomize(config, cfg) {
-  if (Array.isArray(cfg.ignoreCodes)) {
-    const codes = cfg.ignoreCodes
+  // [D42] ignoreCodes / [D380 对标 sqlmap --abort-code] abortCodes：同一口径 clamp
+  // （100-599 整数、最多 16 个、去重）；循环处理避免两段同形代码触发重复代码门禁。
+  for (const key of ['ignoreCodes', 'abortCodes']) {
+    if (!Array.isArray(cfg[key])) continue;
+    const codes = cfg[key]
       .map((n) => Number(n))
       .filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
       .slice(0, 16);
-    if (codes.length) config.ignoreCodes = [...new Set(codes)];
+    if (codes.length) config[key] = [...new Set(codes)];
   }
   if (Array.isArray(cfg.randomize)) {
     const list = cfg.randomize.map((s) => String(s).trim()).filter(Boolean).slice(0, 16);

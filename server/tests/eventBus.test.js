@@ -180,3 +180,19 @@ test('toSSE 多订阅者共享同一 SSE 帧（同一事件只序列化一次）
   // 收尾：清理两个连接的心跳定时器与监听器
   for (const fn of hooks) if (typeof fn === 'function') fn();
 });
+
+// [D383] 首次订阅带 lastEventId=0 时按 seq>0 回放全部缓冲；回放含终态则直接收尾
+test('toSSE lastEventId=0 回放全部缓冲事件并在终态后收尾', () => {
+  eventBus.create('scanZeroReplay');
+  eventBus.emit('scanZeroReplay', 'scan_started', { scanId: 'scanZeroReplay' });
+  eventBus.emit('scanZeroReplay', 'scan_completed', { scanId: 'scanZeroReplay', status: 'completed' });
+  const writes = [];
+  const hooks = [];
+  const req = { query: { lastEventId: '0' }, on: (_e, fn) => hooks.push(fn) };
+  const res = { writeHead() {}, write: (s) => writes.push(s), end() { writes.push('__END__'); }, on: (_e, fn) => hooks.push(fn) };
+  eventBus.toSSE('scanZeroReplay', req, res);
+  assert.ok(writes.some((w) => w.startsWith('id:') && w.includes('scan_started')), '应回放游标 0 之后的早期事件');
+  assert.ok(writes.some((w) => w.includes('scan_completed')), '应回放终态事件');
+  assert.ok(writes.includes('__END__'), '回放含终态后必须收尾关闭（否则前端悬挂）');
+  eventBus.dispose('scanZeroReplay');
+});

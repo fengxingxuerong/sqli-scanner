@@ -26,12 +26,13 @@ function serverRow(over: Record<string, unknown> = {}) {
   };
 }
 
-function localRow(scanId: string, over: Partial<HistoryRecord> = {}): HistoryRecord {
+function localRow(scanId: string, over: Partial<HistoryRecord> = {}, summary?: Record<string, unknown>): HistoryRecord {
   const report = {
     scanId,
     target: { baseUrl: `http://local-${scanId}`, config: { sessionFile: 'f.json' } },
     vulns: [{ id: 'v1' }],
     engine: 'builtin',
+    ...(summary ? { summary } : {}),
   } as unknown as ReportModel;
   return {
     schemaVersion: 1,
@@ -88,6 +89,14 @@ describe('mergeHistory', () => {
       []
     );
     expect(rows.map((r) => r.scanId)).toEqual(['new', 'old', 'no-time']);
+  });
+
+  it('verdict 透传：服务端优先；服务端缺失时回退本地报告结论', () => {
+    expect(mergeHistory([serverRow({ verdict: 'inconclusive' })], [])[0].verdict).toBe('inconclusive');
+    const localWithVerdict = localRow('v1', {}, { verdict: 'inconclusive' });
+    expect(mergeHistory([serverRow({ scanId: 'v1', verdict: null })], [localWithVerdict])[0].verdict).toBe('inconclusive');
+    expect(mergeHistory([], [localWithVerdict])[0].verdict).toBe('inconclusive');
+    expect(mergeHistory([serverRow({ verdict: null })], [])[0].verdict).toBe(null);
   });
 
   it('source=live 的条目如实标记为 live', () => {

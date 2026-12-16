@@ -14,7 +14,7 @@
 // 门禁未开时整个 RouterProvider 都不在——比匹配聚合文案稳。
 // ============================================================================
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 // [D84] 不抬高 cast 预算：给 Window 加一个**具名可选**的类型槽，而不是 `as any`
 // （后者会把"这里到底该是什么类型"整个关掉，本仓 castBudget 守卫只许减不许增）。
@@ -74,8 +74,27 @@ describe('D84 桌面版引擎就绪渲染门禁', () => {
 
   it('web 模式契约：门禁初值绑定 !isTauri（jsdom 无 Tauri 标记时同步渲染）', async () => {
     // 上两例已覆盖桌面两档；本用例锁定 web 初值不被改坏（源码字面契约）。
+    // [DESKTOP-ROBUST] 门禁状态已从 AppThemeProvider 拆到 useEngineGate（避免 App 复杂度基线增长），
+    // 契约判据跟随真源文件。
     const fs = await import('node:fs');
-    const src = fs.readFileSync('src/App.tsx', 'utf8');
+    const src = fs.readFileSync('src/hooks/useEngineGate.ts', 'utf8');
     expect(src).toMatch(/useState\(!tauriBridge\.isTauri\)/);
+  });
+
+  it('引擎启动失败：不放行到主界面，展示失败提示与重试按钮；重试成功后放行', async () => {
+    let failed = true;
+    h.invoke.mockImplementation((cmd: string) => {
+      if (cmd === 'start_engine') return Promise.resolve('ok');
+      if (failed) return Promise.resolve({ port: 0, token: '', error: 'sidecar 不存在' });
+      return Promise.resolve({ port: 4567, token: 't-ok' });
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText(/检测引擎启动失败/)).toBeTruthy(), { timeout: 5_000 });
+    expect(screen.getByText('sidecar 不存在')).toBeTruthy();
+    // 失败态下路由不可见（旧实现 12s 后仍渲染主界面，所有请求打 tauri.localhost 404）
+    expect(topBarRendered()).toBe(false);
+    failed = false;
+    fireEvent.click(screen.getByRole('button', { name: '重启引擎' }));
+    await waitFor(() => expect(topBarRendered()).toBe(true), { timeout: 5_000 });
   });
 });

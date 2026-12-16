@@ -1,4 +1,5 @@
 import type { HistoryRecord, ReportModel } from '../shared/types';
+import { storageGet } from '../shared/safeStorage';
 
 export const LEGACY_HISTORY_KEY = 'sqli_scan_history_v1';
 export const HISTORY_LIMIT = 100;
@@ -31,7 +32,7 @@ export function historyIndex(record: HistoryRecord): HistoryRecord {
 }
 
 export function legacyHistory(): HistoryRecord[] {
-  const raw = localStorage.getItem(LEGACY_HISTORY_KEY);
+  const raw = storageGet(LEGACY_HISTORY_KEY);
   if (!raw) return [];
   const value: unknown = JSON.parse(raw);
   if (!Array.isArray(value)) throw new Error('Invalid history index');

@@ -70,6 +70,18 @@ describe('HistoryPage 数据源', () => {
     expect(screen.getByText('5 个漏洞')).toBeTruthy();
   });
 
+  it('inconclusive 行不得显示「未发现漏洞」：显示结论不可信，且不展示兜底风险等级', () => {
+    hookState.rows = [{
+      scanId: 'inconclusive-1', target: 'http://inconclusive', method: 'GET',
+      startedAt: null, finishedAt: '2026-12-16T00:00:00.000Z', points: 0, vulns: 0,
+      riskLevel: 'Low', dbms: null, verdict: 'inconclusive', source: 'ledger',
+    }];
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.getByText('结论不可信（未完成有效检测）')).toBeTruthy();
+    expect(screen.queryByText('未发现漏洞')).toBeNull();
+    expect(screen.queryByText('风险 低危')).toBeNull();
+  });
+
   it('没有风险等级时显示「风险未知」，不得编一个等级', () => {
     hookState.rows = [{
       scanId: 'no-risk', target: 'http://no-risk', method: 'GET',

@@ -14,6 +14,7 @@ import { apiClient } from '../shared/apiClient';
 vi.mock('../shared/apiClient', () => ({
   API_BASE: 'http://test/api',
   getApiBase: () => 'http://test/api',
+  getApiToken: () => { try { return localStorage.getItem('scanApiToken') || ''; } catch { return ''; } },
   apiClient: { get: vi.fn(), post: vi.fn() },
 }));
 
@@ -83,12 +84,14 @@ describe('useEvents · 订阅建立', () => {
     expect(MockEventSource.instances).toHaveLength(0);
   });
 
-  it('按引擎快照选命名空间（builtin → /scan）并透传 token', () => {
+  it('按引擎快照选命名空间（builtin → /scan）并透传 token；首次订阅带 lastEventId=0 回放', () => {
     localStorage.setItem('scanApiToken', 'tok 123');
     startSessionBuiltin();
     renderHook(() => useEvents('s1'));
     const es = MockEventSource.latest;
-    expect(es.url).toBe('http://test/api/scan/s1/events?token=tok%20123');
+    // [D383] 必须带 lastEventId=0：否则秒级完成扫描的 scan_completed 会在订阅前丢失，
+    // UI 永久停在 running → 下一目标无法开始（真机复现的二次扫描锁死）。
+    expect(es.url).toBe('http://test/api/scan/s1/events?token=tok%20123&lastEventId=0');
   });
 
   it('订阅时清空上一次事件流与 WAF 建议', () => {
@@ -281,5 +284,27 @@ describe('useEvents · 完成态报告处理', () => {
     expect(useScanStore.getState().scanId).toBe('s2');
     expect(useScanStore.getState().report).toBeNull();
     expect(useScanStore.getState().history).toHaveLength(0);
+  });
+});
+
+// [D383] 秒级/无注入点扫描的终态事件可能在 EventSource 握手前就已 emit；
+// 首次订阅带 lastEventId=0 让服务端回放，避免 UI 永久卡 running 锁死下一次扫描。
+describe('useEvents · D383 初始回放（快速扫描不丢终态）', () => {
+  it('首次订阅回放 scan_completed：状态置 completed，可立即开始下一个目标', async () => {
+    startSessionBuiltin('s1');
+    mockedGet.mockResolvedValueOnce(REPORT);
+    renderHook(() => useEvents('s1'));
+    expect(MockEventSource.latest.url).toContain('lastEventId=0');
+    act(() => MockEventSource.latest.onmessage!({
+      data: JSON.stringify({
+        type: 'scan_completed', seq: 3, scanId: 's1',
+        payload: { scanId: 's1', engine: 'builtin', status: 'completed', finishedAt: '2026-01-01T00:00:30Z', riskLevel: 'Low', vulnCount: 0 },
+      }),
+    }));
+    await waitFor(() => expect(useScanStore.getState().status).toBe('completed'));
+    // 下一目标会话：startSession 覆盖 scanId/status，不再被上一轮 running 锁死
+    act(() => useScanStore.getState().startSession('s2', 'builtin'));
+    expect(useScanStore.getState().scanId).toBe('s2');
+    expect(useScanStore.getState().status).toBe('running');
   });
 });

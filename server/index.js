@@ -26,6 +26,7 @@ import { exploitRoutes } from './src/api/exploitRoutes.js';
 import { reportAiRoutes } from './src/api/reportAiRoutes.js';
 import { logger } from './src/core/logger.js';
 import { startEventLoopWatch, stopEventLoopWatch } from './src/core/eventLoopWatch.js';
+import { startParentWatchdog } from './src/core/parentWatchdog.js';
 import { setAuthEnabled } from './src/core/apiAuthState.js';
 import { sweepOrphanJobs } from './src/services/jobStore.js';
 import { startJobReaper, stopJobReaper } from './src/services/jobReaper.js';
@@ -402,9 +403,11 @@ export function start() {
   });
 
   let shuttingDown = false;
+  let stopParentWatch = () => {};
   const shutdown = async (signal) => {
     if (shuttingDown) return;
     shuttingDown = true;
+    stopParentWatch();
     logger.info(`收到 ${signal}，正在优雅关闭引擎…`);
     // 仅从收到信号起计时 10 秒（不在启动时计时，防「启动 10 秒后自杀」）
     const killTimer = setTimeout(() => {
@@ -433,6 +436,12 @@ export function start() {
   });
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+
+  // [DESKTOP-ROBUST] 桌面壳崩溃/被强杀时 sidecar 不能成为孤儿：壳经 SQLI_PARENT_PID
+  // 递下自身 pid，父进程消失后自行优雅关闭（未设置时为 no-op，CLI/服务端不受影响）。
+  stopParentWatch = startParentWatchdog({
+    onExit: () => { void shutdown('parent-exit'); },
+  });
 
   return server;
 }

@@ -14,7 +14,7 @@
 
 import { useEffect } from 'react';
 import { useScanStore } from '../store/scanStore';
-import { apiClient, getApiBase } from '../shared/apiClient';
+import { apiClient, getApiBase, getApiToken } from '../shared/apiClient';
 import type { ScanEvent, SqlmapReportData, MethodType, ReportModel } from '../shared/types';
 import { ErrorCode } from '../shared/types';
 import { wrapSqlmapReport } from './useScan';
@@ -149,11 +149,10 @@ function subscribeScanEvents(scanId: string, actions: EventsActions): () => void
     const st0 = useScanStore.getState();
     const nsEngine = st0.scanEngine ?? st0.engine;
     const ns = nsEngine === 'sqlmap' ? 'sqlmap' : 'scan';
-    const token = (() => {
-      const env = import.meta.env.VITE_SCAN_API_TOKEN as string | undefined;
-      if (env) return env;
-      try { return localStorage.getItem('scanApiToken') || ''; } catch { return ''; }
-    })();
+    // 与 apiClient 同源取 token（运行期注入优先，其次 env / localStorage）：
+    // 旧实现在这里手抄了一份「env → localStorage」，漏掉运行期 runtimeToken ——
+    // localStorage 不可用时 SSE 不带 token 被 401，而普通请求正常。
+    const token = getApiToken();
 
     let disposed = false;
     let es: EventSource | null = null;
@@ -282,7 +281,13 @@ function subscribeScanEvents(scanId: string, actions: EventsActions): () => void
       // token 走 query（EventSource 无法设自定义头），lastEventId 供服务端回放断线窗口内错过的事件
       const qs: string[] = [];
       if (token) qs.push(`token=${encodeURIComponent(token)}`);
-      if (lastSeq > 0) qs.push(`lastEventId=${lastSeq}`);
+      // [D383] 首次订阅也必须带 lastEventId（0 = 从头回放）：POST /scan/start 返回与
+      // EventSource 握手之间存在竞态，无注入点/秒级完成的扫描会在订阅建立前就 emit
+      // scan_completed——旧实现 lastSeq=0 时省略该参数，服务端按「无游标」不回放，
+      // 前端永远停在 running，下个目标被「运行中守卫」锁死（真机复现：扫 8090 首页后
+      // 按钮卡在「停止扫描」、输入框禁用）。带 0 后服务端按 seq>0 回放全部缓冲，
+      // 含终态则回放完直接收尾；重连沿用推进后的 lastSeq 不重复。
+      qs.push(`lastEventId=${lastSeq}`);
       // [P2-FIX] 实例引用保护：onerror/onopen 回调按 current 判定归属，
       // 浏览器对已关闭实例补发的迟到 error 不会误关/误处理当前连接（防双连接/重复计数）。
       // [桌面版断链修复] 必须走 getApiBase()：桌面 sidecar 端口不固定（4567 被占则随机），

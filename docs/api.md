@@ -443,7 +443,7 @@ SSRF 与 scope 是两条独立判据：`SSRF_ALLOW_PRIVATE=1`（打内网靶站�
 #### `GET /scan/:id/events`
 
 SSE 实时进度流，事件结构 `{ type, scanId, ts, payload, seq }`（帧内含 `id:` 行），事件类型见 [§6](#6-sse-事件类型)。
-断线重连带 `Last-Event-ID` 时回放游标之后缓冲的事件；终态事件（completed/error/stopped）后服务端主动收尾。
+断线重连带 `Last-Event-ID` 时回放游标之后缓冲的事件；终态事件（completed/error/stopped）后服务端主动收尾。首次订阅也须带 `lastEventId=0`（从头回放）——否则秒级完成扫描的 `scan_completed` 可能在握手前已 emit，前端永久停在 running、下一目标无法开始（[D383] 真机修复）。
 
 #### `POST /scan/:id/stop`
 
@@ -887,7 +887,8 @@ running，额度随收尾释放。启动限速的跨进程共享另由 `SQLI_MUL
 |------|------|------|
 | `scan_started` | 扫描开始 | `{ scanId, engine?, target? }` |
 | `point_discovered` | 发现注入点 | `{ point }` |
-| `point_testing` | 正在测试注入点 | `{ pointId, technique }` |
+| `point_stage` | [D382] 注入点内阶段进度（给前端「实时活动」说明正在做什么） | `{ pointId, param?, location?, stage, techniques?, found? }`；`stage` ∈ `boundary`（闭合前缀）/ `fingerprint`（基线采样与定库）/ `fast`（快速层）/ `slow`（慢速层）/ `adaptive-retry`（WAF 重跑）/ `done`；不含请求/响应正文；空层不播报 |
+| `point_testing` | 正在测试注入点 | `{ pointId, technique, param?, location?, tamperRetry? }` |
 | `point_skipped` | resume 跳过已完成点 | `{ pointId, reason }` |
 | `detection_found` | 检测命中 | `{ pointId, technique, result }` |
 | `extraction_progress` | 拖库进度 | `{ db?, table?, count?, totalTables?, doneTables?, note? }`（`count` = 当前表已取行数；[D302] `doneTables/totalTables` 给出表级 ETA，消费端结合事件 ts 估算剩余墙钟） |

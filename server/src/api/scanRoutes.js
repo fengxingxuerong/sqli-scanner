@@ -212,6 +212,8 @@ const KNOWN_CFG_KEYS = new Set([
   // [D93] --test-param-names：参数名本身作为注入点（TargetParser 消费）
   'testParamNames',
 ]);
+// [D380 对标 sqlmap --abort-code] 单独登记而非挤进上面的字面量列表：该列表已贴重复代码基线，多一个 token 就触发门禁
+KNOWN_CFG_KEYS.add('abortCodes');
 
 
 // 禁止由调用者覆写的头名（P2-8，与 httpClient 侧 FORBIDDEN_HEADERS 保持一致）

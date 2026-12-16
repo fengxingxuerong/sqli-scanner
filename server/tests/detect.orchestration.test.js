@@ -366,3 +366,43 @@ test('⑩ OOB 接收端启动失败 → oobUnavailable 写入产物（不让 tim
     assert.ok('oobUnavailable' in out, '产物必须带 oobUnavailable 字段（报告据此说明带外未测成）');
   } finally { h.done(); }
 });
+
+// ⑪ [D381] 注入点内阶段播报（point_stage）：让前端「实时活动」能说清具体在干嘛
+test('⑪ point_stage：按 boundary → fingerprint → fast → done 播出阶段，带参数/位置/参与技术', async () => {
+  const h = build({ points: [{ id: 'p1', param: 'id', location: 'url' }] });
+  try {
+    await detectPhase(h.run);
+    const stages = h.byType('point_stage').map((e) => e.payload.stage);
+    assert.deepEqual(stages, ['boundary', 'fingerprint', 'fast', 'done'], '无命中且未选中慢速技术时：四个阶段按序播报');
+    const fast = h.byType('point_stage').find((e) => e.payload.stage === 'fast');
+    assert.equal(fast.payload.param, 'id');
+    assert.equal(fast.payload.location, 'url');
+    assert.deepEqual([...fast.payload.techniques].sort(), ['boolean', 'error', 'union'], '快速层要播报并行技术清单');
+    const done = h.byType('point_stage').find((e) => e.payload.stage === 'done');
+    assert.equal(done.payload.found, 0);
+  } finally { h.done(); }
+});
+
+test('⑪ [D381] point_stage：命中时 done 带 found 与技术；WAF 自适应重跑播报 adaptive-retry', async () => {
+  const h = build({
+    points: [{ id: 'p1', param: 'q', location: 'body' }],
+    detectors: {
+      union: { results: [{ vulnerable: false }, { vulnerable: true }] },
+      error: { results: [{ vulnerable: true }, { vulnerable: false }] },
+      boolean: {},
+    },
+    counts: { blockHits: 3, serverErr: 0, injection5xx: 0 },
+  });
+  try {
+    await detectPhase(h.run);
+    const stages = h.byType('point_stage');
+    const done = stages.find((e) => e.payload.stage === 'done');
+    assert.equal(done.payload.found, 1, '主轮命中 error 先记一次');
+    assert.deepEqual([...done.payload.techniques], ['error']);
+    const retry = stages.find((e) => e.payload.stage === 'adaptive-retry');
+    assert.ok(retry, '拦截驱动重跑必须播报 adaptive-retry 阶段');
+    assert.ok(retry.payload.techniques.includes('union'), '重跑阶段要带本轮参与技术');
+    assert.ok(stages.findIndex((e) => e.payload.stage === 'adaptive-retry') > stages.findIndex((e) => e.payload.stage === 'done'),
+      '重跑阶段的 point_stage 应在主轮 done 之后播报');
+  } finally { h.done(); }
+});

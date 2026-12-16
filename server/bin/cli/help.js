@@ -107,6 +107,8 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
                              POST + 认证头 + Cookie 时 --second-order <url> 表达不了——认证触发页
                              不带会话必 401，二阶必漏。方法仍过幂等门：productionMode 下 POST 触发
                              读取需 --allow-second-order-writes
+  --abort-code <c1,c2>       命中指定 HTTP 状态码即中止整场剩余检测（[D380] 对标 sqlmap --abort-code，100-599；
+                             结论标 aborted、不可信；风控/封禁早停）
   --ignore-code <c1,c2>      忽略指定 HTTP 错误码（[D42] 对标 sqlmap --ignore-code，100-599）：
                              这些状态码不再计入「拦截/会话失效/服务器错误」可信度判定（响应内容
                              照常参与比对）。注入点确实坐在 401/500 后面的目标（单点鉴权接口）
@@ -352,6 +354,8 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
                              不是模型编的；AI_REPORT_MASK=0 让 host/路径原样输出（PoC 可直接复现）[D205]
   -c, --concurrency <n>     批量并发扫描数（默认 1）
   --timeout <ms>             单次扫描等待上限（默认 0 = 无限制）
+  --unstable                 弱网档（[D380] 对标 sqlmap --unstable）：未显式指定时 retry 3→5、
+                             timeoutMs 30s→60s、timeBlindSleepSec 2s→4s（显式旗标优先，不覆盖）
   --retries <n>              单请求连接失败重试次数（[D41] 对标 sqlmap --retries，0-5，默认 3；
                              此前只有 REST 能配，CLI 无入口）
   --http-timeout <ms>        单请求超时（[D41] 1000-60000，默认 30000）。命名避开 --timeout

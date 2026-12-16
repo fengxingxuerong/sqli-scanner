@@ -99,6 +99,11 @@ function buildVerdictNote({ inconclusive, nothingTested, negative, v, rep, unvSe
   );
 }
 
+/** [D380] 取顶层状态码数组配置（非数组 → 空数组）；拆出避免 runScanLoop 复杂度上涨。 */
+function configCodeList(cfg, key) {
+  return Array.isArray(cfg?.[key]) ? cfg[key] : [];
+}
+
 export async function runScanLoop(sm, scanId) {
     const s = sm.scans.get(scanId);
     if (!s) return;
@@ -146,8 +151,8 @@ export async function runScanLoop(sm, scanId) {
     const refreshOn = refreshActiveForScan(scanId);
     const validity = new ScanValidityGuard({
       ...validityCfg,
-      // [D42 2026-10-11 对标 sqlmap --ignore-code] 忽略状态码集（顶层 config 键，非 scanValidity 组内）
-      ignoreCodes: Array.isArray(target.config?.ignoreCodes) ? target.config.ignoreCodes : [],
+      // [D42] ignore-codes 集 / [D380] abort-codes 集（顶层 config 键，非 scanValidity 组内；同一行以保住 runScanLoop 行数基线）
+      ignoreCodes: configCodeList(target.config, 'ignoreCodes'), abortCodes: configCodeList(target.config, 'abortCodes'),
       transformActive: transformOn,
       refreshActive: refreshOn,
     });

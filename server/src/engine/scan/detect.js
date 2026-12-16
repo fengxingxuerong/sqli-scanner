@@ -364,6 +364,28 @@ function blockHitsSnapshot(validity, validityEnabled) {
   return validityEnabled && validity ? Number(validity.blockHits || 0) : 0;
 }
 
+/**
+ * [D381] 播报注入点内阶段进度（只报阶段/技术名/命中数，不带请求与响应正文）。
+ * 目的：让前端「实时活动」能说清「现在具体在干嘛」（探测闭合前缀 / 定库 / 快速层 /
+ * 慢速层 / WAF 重跑 / 本点完成），而不用每包一条事件刷屏。
+ * @param {string} scanId
+ * @param {any} point
+ * @param {string} stage
+ * @param {object} [extra]
+ */
+function emitPointStage(scanId, point, stage, extra = {}) {
+  const techs = extra.techniques;
+  const emptyLayer = (stage === 'fast' || stage === 'slow') && Array.isArray(techs) && techs.length === 0;
+  if (emptyLayer) return; // 该层没有选中任何检测技术：不播报空阶段（避免 UI 显示「慢速层（无）」）
+  eventBus.emit(scanId, 'point_stage', {
+    pointId: point.id,
+    param: point.param,
+    location: point.location,
+    stage,
+    ...extra,
+  });
+}
+
 export async function detectPhase(run) {
   const { cfg, ctxBase, guard, pointsToScan, rawClient, s, scanId, session, sm, target, validity, validityEnabled } = run;
 
@@ -487,7 +509,7 @@ export async function detectPhase(run) {
       // 提前后指纹与 UnionDetector 用同一套闭合前缀，列数一致，缓存共享才成立。
       // 请求数不变（原本每个点也只探测一次），仅顺序调整。
       if (_hasFirstOrder && point.boundary == null && !point.boundaryProbed) {
-        point.boundaryProbed = true;
+        point.boundaryProbed = true; emitPointStage(scanId, point, 'boundary');
         try {
           // 用构造函数名查找 UnionDetector（避免依赖 detectors[0] 构造顺序）
           const unionDetector = sm.detectors.find(d => d.constructor.name === 'UnionDetector' || d.constructor.name === 'Detector');
@@ -511,7 +533,7 @@ export async function detectPhase(run) {
       // 同目标多注入点共享：首点跑完整指纹（8-9 请求），后续点命中缓存零额外指纹请求。
       let fpResult = null;
       if (_hasFirstOrder && !forcedDbms) {
-        fpResult = await sm._fingerprintCached(fpCache, ctxBase, target, point);
+        emitPointStage(scanId, point, 'fingerprint'); fpResult = await sm._fingerprintCached(fpCache, ctxBase, target, point);
       }
       let detectedDbms = forcedDbms || (fpResult && fpResult.dbms);
       // [⑳] 指纹识别未命中时，回落到 direct 模式 dialect 映射的 DBMS（避免死回退 MySQL）
@@ -585,8 +607,8 @@ export async function detectPhase(run) {
       const FAST = FAST_TECHNIQUES;
       const SLOW = SLOW_TECHNIQUES;
       const active = sm.activeDetectors(target.config);
-      const runLayer = async (techniques) => {
-        const inLayer = active.filter((d) => techniques.includes(d.technique));
+      const runLayer = async (techniques, stageName) => {
+        const inLayer = active.filter((d) => techniques.includes(d.technique)); emitPointStage(scanId, point, stageName, { techniques: inLayer.map((d) => d.technique) });
         const results = await Promise.all(
           inLayer.map(async (detector) => {
             eventBus.emit(scanId, 'point_testing', { pointId: point.id, technique: detector.technique, param: point.param, location: point.location });
@@ -624,13 +646,13 @@ export async function detectPhase(run) {
 
       const found = [], blockHitsBefore = blockHitsSnapshot(validity, validityEnabled); // [D123] 本点拦截快照
       // 层1：快速层并行
-      const fastHits = await runLayer(FAST);
+      const fastHits = await runLayer(FAST, 'fast');
       found.push(...fastHits);
       const fastConfirmed = fastHits.length > 0;
       // 是否还需跑慢速层：未命中、或 stacked 被选中（需独立确认）→ 跑层2；否则省去慢速层请求
       const needSlow = !fastConfirmed || stackedSelected;
       if (needSlow && !s.cancelled) {
-        const slowHits = await runLayer(SLOW);
+        const slowHits = await runLayer(SLOW, 'slow');
         found.push(...slowHits);
       }
       if (found.length) foundByPoint.set(point.id, { point, ctx, found });
@@ -639,9 +661,8 @@ export async function detectPhase(run) {
       // 写盘可能仍在进行——测试/调用方在扫描结束后清理会话文件会被迟到的写盘重新创建
       // （曾导致 phase3.sessionDefault 测试偶发竞态失败）。
       if (session) await session.savePointResult(point.id, { found: found.map((f) => ({ technique: f.technique, result: f.result })) }).catch(() => null);
-      attributePointBlocks(point, blockHitsBefore, validity, validityEnabled); fullyTestedPoints.add(point.id);
+      attributePointBlocks(point, blockHitsBefore, validity, validityEnabled); fullyTestedPoints.add(point.id); emitPointStage(scanId, point, 'done', { found: found.length, techniques: found.map((f) => f.technique) });
     }, 0); // [MERGED: perf] retry=0：单请求重试归 HttpClient 统一负责，避免双重放大为 (retry+1)² 次物理请求
-
     // [D106] 参数名点 ORDER BY 固定后缀形态补测（P1-2）：标准赛道零命中的**非 XML** 参数名
     // 点追加序数差分探针（`{k}, 1-- -` 有效 vs `{k}, 9999-- -` 序数越界）。
     await runDetectPostPasses(pointsToScan, { scheduler, ctxBase, target, selectedTechs, s, guard, session, validity, validityEnabled, foundByPoint, scanId });
@@ -904,7 +925,7 @@ export async function detectPhase(run) {
             const fastAll = sm.activeDetectors(retryConfig).filter((d) =>
               ['union', 'error', 'boolean'].includes(d.technique)
             );
-            const fast = selectRetryTechniques({ fastAll, plugins, blockedTokens, target, scanId });
+            const fast = selectRetryTechniques({ fastAll, plugins, blockedTokens, target, scanId }); emitPointStage(scanId, point, 'adaptive-retry', { techniques: fast.map((d) => d.technique) });
             // [P0-FIX 2026-09-10 实战实测] 重跑前重探闭合前缀（boundary）。
             // 根因：主轮的 boundary 探测 payload **不带 tamper**，在 CRS 下被 942460 拦光 →
             // probeBoundary 回退空串 → 重跑时探针变成无闭合形态（`alice AND 1=1#` 落进字符串字面量

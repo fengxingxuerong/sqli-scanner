@@ -1,6 +1,7 @@
 import type { HistoryRecord, ReportModel } from '../shared/types';
 import { commitHistory, readHistoryIndex, readHistoryReport } from './historyDatabase';
 import { historyIndex, legacyHistory, HISTORY_LIMIT, LEGACY_HISTORY_KEY } from './historyRecords';
+import { storageRemove } from '../shared/safeStorage';
 
 export interface HistoryPersistenceState {
   history: HistoryRecord[];
@@ -51,7 +52,7 @@ class HistoryPersistence {
         this.access.update({ history: this.access.get().history.map((record) => saved.has(record) ? historyIndex(record) : record) });
       } while (this.revision !== savedRevision);
       // Do not discard the legacy copy until both database stores have committed.
-      localStorage.removeItem(LEGACY_HISTORY_KEY);
+      storageRemove(LEGACY_HISTORY_KEY);
       this.access.update({ historyStorageStatus: 'idle', historyStorageError: '' });
     } catch (error) { this.fail(error); }
   }

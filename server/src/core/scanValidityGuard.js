@@ -104,6 +104,15 @@ export { SQL_ERROR_SIG };
 // [D32] transform_rejected 排在 blocked 之上：blocked 是「对面有 WAF 挡着」（至少请求合法、
 // 判定素材真实存在，只是被中间设备吃掉）；transform_rejected 是「我们自己发出的东西不合法」
 // ⇒ 整轮一个注入都没抵达业务逻辑，阴性结论的失效程度更彻底，必须盖过其它标签显示出来。
+// [D380] 状态码集归一（100-599 整数，去非整数；ignoreCodes / abortCodes 共用）
+function statusCodeSet(v) {
+  return new Set(
+    (Array.isArray(v) ? v : [])
+      .map(Number)
+      .filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
+  );
+}
+
 const SEVERITY = {
   ok: 0,
   target_error: 1,
@@ -111,6 +120,8 @@ const SEVERITY = {
   blocked: 3,
   unreachable: 4,
   transform_rejected: 5,
+  // [D380 对标 sqlmap --abort-code] 用户显式配置的中止码命中：最高优先级（显式指令优先于推断）
+  aborted: 6,
 };
 
 // [2026-09-29 收敛] getHeader 全仓唯一实现在 core/getHeader.js（此前本文件、blockPolicy、
@@ -310,11 +321,7 @@ export class ScanValidityGuard {
     // 用途：注入点确实坐在 401/500 后面的目标（单点鉴权接口、常态报错页）——不忽略时
     // 这些响应会把结论拖成 blocked/session_expired/inconclusive，而那不是目标的真实健康度。
     // 只认 100-599 整数（防把 0「网络失败」也忽略掉——那是另一类不可用，语义不该混）。
-    this.ignoreCodes = new Set(
-      (Array.isArray(opts?.ignoreCodes) ? opts.ignoreCodes : [])
-        .map(Number)
-        .filter((n) => Number.isInteger(n) && n >= 100 && n <= 599)
-    );
+    this.ignoreCodes = statusCodeSet(opts?.ignoreCodes);
     const thresholds = { ...(opts || {}) };
     delete thresholds.transformActive;
     delete thresholds.refreshActive;
@@ -325,6 +332,11 @@ export class ScanValidityGuard {
     }
     this.total = 0; // 累计观察数（含窗口外），供报告展示「本次扫描共发多少请求」
     this.ignoredHits = 0; // [D42] ignoreCodes 命中数（不计入任何健康账本，仅报告口径展示）
+    // [D380 对标 sqlmap --abort-code] 命中即中止整场的状态码集 + 命中账本
+    // （只认 100-599 整数，与 ignoreCodes 同口径；0 = 网络失败不算状态码）
+    this.abortCodes = statusCodeSet(opts?.abortCodes);
+    this.abortHits = 0; // 命中 abortCodes 的响应次数
+    this.abortHitCode = null; // 首次（也是触发中止的）状态码
     this.samples = []; // 滑动窗口样本：{ fail, blocked, serverErr, auth }
     this.failStreak = 0; // 连续失败（res==null 或 status===0）
     this.maxFailStreak = 0; // 最长连续失败（粘滞展示用：目标恢复后 failStreak 会归零，但结论需保留真实峰值）
@@ -475,7 +487,19 @@ export class ScanValidityGuard {
       cfg: this.cfg,
     });
     // 粘滞：取历史最严重状态；新状态更严重时冻结其计数快照
-    this._stick(nextStatus, r);
+    this._stick(this._abortStatus(status, failed, nextStatus), r);
+  }
+
+  /**
+   * [D380 对标 sqlmap --abort-code] 命中配置状态码 ⇒ 记账并返回 'aborted'，否则原样返回
+   * nextStatus（拆成方法：observe 的行数/复杂度基线是只许持平，不得内联扩大）。
+   * @param {number} status @param {boolean} failed @param {string} nextStatus @returns {string}
+   */
+  _abortStatus(status, failed, nextStatus) {
+    if (failed || !this.abortCodes.has(status)) return nextStatus;
+    this.abortHits += 1;
+    if (this.abortHitCode === null) this.abortHitCode = status;
+    return 'aborted';
   }
 
   /**
@@ -497,6 +521,8 @@ export class ScanValidityGuard {
       blockHits: this.blockHits,
       serverErr: this.serverErr,
       injection5xx: this.injection5xx,
+      abortHits: this.abortHits,
+      abortCode: this.abortHitCode,
       authLostHits: this.authLostHits,
       // [D36] 「从来没进去过」的两本账 + 判定位点（跟着快照冻结，理由同 failStreak 峰值）
       authChallengeHits: this.authChallengeHits,
@@ -609,7 +635,7 @@ export class ScanValidityGuard {
    * @returns {boolean}
    */
   get shouldAbort() {
-    return this.stickyStatus === 'unreachable' || this.stickyStatus === 'transform_rejected';
+    return this.stickyStatus === 'unreachable' || this.stickyStatus === 'transform_rejected' || this.stickyStatus === 'aborted';
   }
 
   /**
@@ -657,6 +683,7 @@ export class ScanValidityGuard {
       netErrPoints: this.netErrPoints.length,
       // [D42] ignoreCodes 命中数（未配置时恒 0，字段固定存在 —— 报告契约不随配置漂移）
       ignoredHits: this.ignoredHits,
+      ...this._abortCounts(base),
       // [D32] 自定义请求变换的计数（未启用时全 0，字段仍固定存在 —— 报告契约不随配置漂移）
       transform: base.transform || { ...this.transform },
       // [D36] Bearer 续期计数
@@ -736,6 +763,10 @@ export class ScanValidityGuard {
         }
         break;
       }
+      case 'aborted':
+        reason = `命中 --abort-code 配置的 HTTP 状态码 ${counts.abortCode}（累计 ${counts.abortHits} 次，触发时已发 ${counts.total} 次请求）—— 按配置中止剩余检测，本次结论不可信`;
+        advice = '确认该状态码对应的真实情况（风控/封禁/认证挑战/业务错误）：换出口或降速后复扫；若该状态码本不该中止，移除或调整 --abort-code（REST: abortCodes）后复扫';
+        break;
       case 'target_error':
         reason = `近 ${win} 次请求中 5xx 共 ${counts.serverErr} 次（占比 ${round2(base.serverErrRatio)}），目标自身处于错误状态`;
         advice = '先看目标应用日志/DB 连接池，确认服务健康后复扫；5xx 期间的响应差异无判定意义（若同时命中 dbHealth 熔断，先降并发避免持续伤害）';
@@ -759,27 +790,41 @@ export class ScanValidityGuard {
         advice = '无需处置';
         break;
     }
-    // [P0-FIX 2026-09-09] 零星网络失败不改变 status（阈值体系不动），但可靠度必须降级：
-    // 有 N 个点「没测成」却报「无漏洞」，是把传输故障写成安全结论。
-    if (status === 'ok' && netErrCount > 0) {
-      reason =
-        `${netErrCount} 个注入点因网络层失败（连接被拒/超时/代理不可用/空响应）未完成有效检测，` +
-        `累计 ${counts.total} 次请求；这些点的「未检出」不等于「无漏洞」`;
-      advice =
-        '确认目标可达与出口路径（本机代理/NO_PROXY、VPN、DNS）后对未决点复扫；' +
-        '复扫时可降并发（concurrency=1）、加大超时（timeoutMs）；报告里 netErrPoints 列出了具体点';
-    }
+    const desc = this._applyNetErrOverride(status, netErrCount, counts, reason, advice);
     return {
       status,
       reliable: status === 'ok' && netErrCount === 0,
-      reason,
+      reason: desc.reason,
       counts,
       blockRatio,
       // 观察到过 Retry-After 就原样透出（不仅限 blocked：ok 状态下的 429 同样值得提示降速）
       suggestBackoffMs: this.lastRetryAfterMs,
       inconclusivePoints: [...this.inconclusive],
-      advice,
+      advice: desc.advice,
     };
+  }
+
+  /** [D380] abortCodes 命中账本（取自状态成立时快照；未配置恒 0/null）。拆出以控 summary 体量。 */
+  _abortCounts(base) {
+    return { abortHits: base.abortHits ?? this.abortHits, abortCode: base.abortCode ?? this.abortHitCode };
+  }
+
+  /**
+   * [D380 从 summary 抽出] [P0-FIX 2026-09-09] 零星网络失败不改变 status（阈值体系不动），
+   * 但可靠度必须降级：有 N 个点「没测成」却报「无漏洞」，是把传输故障写成安全结论。
+   */
+  _applyNetErrOverride(status, netErrCount, counts, reason, advice) {
+    if (status === 'ok' && netErrCount > 0) {
+      return {
+        reason:
+          `${netErrCount} 个注入点因网络层失败（连接被拒/超时/代理不可用/空响应）未完成有效检测，` +
+          `累计 ${counts.total} 次请求；这些点的「未检出」不等于「无漏洞」`,
+        advice:
+          '确认目标可达与出口路径（本机代理/NO_PROXY、VPN、DNS）后对未决点复扫；' +
+          '复扫时可降并发（concurrency=1）、加大超时（timeoutMs）；报告里 netErrPoints 列出了具体点',
+      };
+    }
+    return { reason, advice };
   }
 }
 

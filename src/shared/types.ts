@@ -93,6 +93,7 @@ export type EventType =
   | 'scan_phase' // 阶段提示（payload: { phase: string, message: string }）
   | 'http_request' // 请求日志（payload: { method, url, status, ms }）
   | 'point_discovered'
+  | 'point_stage' // [D381] 注入点内阶段进度（payload: { pointId, param, location, stage, techniques?, found? }）
   | 'point_testing'
   | 'point_skipped' // resume 模式跳过已完成注入点（payload: { pointId, reason }）
   | 'detection_found'
@@ -112,7 +113,7 @@ export type EventType =
 
 /** 结论可信度摘要（report.validity / report.summary.validity / scan_validity* 事件同构） */
 export interface ScanValidity {
-  status: 'ok' | 'blocked' | 'unreachable' | 'session_expired' | 'target_error' | 'transform_rejected';
+  status: 'ok' | 'blocked' | 'unreachable' | 'session_expired' | 'target_error' | 'transform_rejected' | 'aborted';
   reliable: boolean; // false = 阴性结论（未检出）不成立，UI 必须显式提示
   reason: string; // 后端给出的一句话原因（中文，含实测数字）
   counts: {
@@ -658,13 +659,27 @@ export interface SqlmapReportData {
   vulns: SqlmapVulnEntry[];
 }
 
+/** [D381] 注入点内阶段名（与 server/src/engine/scan/detect.js 的 emitPointStage 调用一致） */
+export type PointStageName = 'boundary' | 'fingerprint' | 'fast' | 'slow' | 'adaptive-retry' | 'done';
+
+/** [D381] 注入点内阶段事件载荷（只报阶段与参与技术，不带请求/响应正文，避免泄露凭据与刷屏） */
+export interface PointStagePayload {
+  pointId: string;
+  param?: string;
+  location?: string;
+  stage: PointStageName;
+  techniques?: string[];
+  found?: number;
+}
+
 /** SSE 事件载荷类型映射（按 EventType 分发，消除 any） */
 interface ScanEventPayloads {
   scan_started: { scanId: string; target: { url: string; method: MethodType } };
   scan_phase: { phase: string; message: string };
   http_request: { method: string; url: string; status: number; ms?: number };
   point_discovered: { points: InjectionPoint[] };
-  point_testing: { pointId: string; technique: string; tamperRetry?: boolean };
+  point_stage: PointStagePayload;
+  point_testing: { pointId: string; technique: string; tamperRetry?: boolean; param?: string; location?: string };
   point_skipped: { pointId: string; reason: string; note?: string };
   detection_found: DetectionResult & { riskLevel: RiskLevel };
   extraction_progress: { db: string; table: string | null; count: number };
