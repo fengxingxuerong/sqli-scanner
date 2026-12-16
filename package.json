@@ -97,6 +97,7 @@
     "package:dry": "npm run release:check",
     "package:portable": "npm run release:check && npm run build && npm run build:sidecar && npx tauri build --no-bundle && npm run dist:portable && npm run dist:portable:smoke",
     "perf:budget": "node e2e/perf/request-budget.probe.mjs",
+    "perf:gate": "node scripts/perf-gate.mjs",
     "prepare": "husky",
     "preview": "vite preview",
     "readme:check": "node scripts/readme-consistency.mjs",

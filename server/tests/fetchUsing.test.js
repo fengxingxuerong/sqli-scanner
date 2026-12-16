@@ -264,6 +264,11 @@ function countingClient(oracle) {
 async function extractTimeAttributed(ctx, secret, clientState) {
   const attempts = [];
   for (let i = 0; i < 3; i++) {
+    // [D378] 每次重抽前清掉该目标的预测输出缓存：原实现复用同一 ctx/target，
+    // 首抽把错值写进 _extractCache 后，第 2/3 抽直接命中缓存（0 请求）返回同一错值，
+    // 三抽归因退化成「同一次污染的复读」。清缓存后三次才是独立量测。
+    ex._extractCache.delete(ctx.target);
+    delete ctx.extractConfidence;
     const before = clientState.requests;
     let value;
     try {

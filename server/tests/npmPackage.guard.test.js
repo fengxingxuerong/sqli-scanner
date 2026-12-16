@@ -27,7 +27,14 @@ test('② shim 用当前 Node 执行同源入口，并把 cwd 传给报告落盘
     assert.ok(SHIM.includes(token), `生成的 shim 缺 ${token}`);
   }
   const entry = read('scripts/one-click-scan.mjs');
-  assert.match(entry, /process\.env\.SQLI_SCANNER_CWD/, 'one-click-scan 没有 cwd 分支 —— 全局安装会把报告写进 node_modules');
+  // 断言的是「outputBase 里有 cwd 分支并 resolve」而不是某个字面量写法：
+  // D370 的实现把它抽成 `outputBase(env = process.env)`（便于注入），
+  // 旧断言只认 `process.env.SQLI_SCANNER_CWD` 会误杀正确实现（本机实测 1 fail）。
+  assert.match(
+    entry,
+    /function outputBase\([\s\S]{0,200}?SQLI_SCANNER_CWD[\s\S]{0,200}?resolve\(/,
+    'one-click-scan 没有 cwd 分支 —— 全局安装会把报告写进 node_modules',
+  );
 });
 
 test('③ 反例自证：根包丢失 private 或私设 bin 必须判红', () => {

@@ -18,8 +18,10 @@
 //     guessColumns / extractProof(boolean) / extractInlineProof / enumerateDatabases，
 //     全部经 Extractor._send 收敛到 ctx.httpClient（与检测同款 stub）。
 //     响应恒为安全页 = 「目标无任何回显」的最坏提取场景（二分/布尔通道全走满）。
-//   · 仍**未采样**：time/stacked/oob 慢通道（time 会真 sleep）、完整拖库路径
-//     extractScope.extractAll（需伪造 ScanManager，保真度存疑不硬凑）、WAF 自适应重跑（需真靶场）。
+//   · [D378 2026-12-16] 慢通道 time/stacked/oob 计入：time/stacked 的 sleep 由 stub
+//     立即返回（不真等待），只数投放请求；oob 只计投放请求（回连由目标发起，不计入）。
+//   · 仍**未采样**：完整拖库路径 extractScope.extractAll（需伪造 ScanManager，保真度存疑不硬凑）、
+//     WAF 自适应重跑（需真靶场）。
 //   · [D237] 每个阶段附带 CPU 时间（process.cpuUsage 差值，用户+系统 ms）。
 //
 // [D343 2026-11-30] 从「只打印」升级为「打印 + 钉住」：
@@ -40,6 +42,10 @@ import { ErrorDetector } from '../../server/src/engine/detectors/ErrorDetector.j
 import { BooleanBlindDetector } from '../../server/src/engine/detectors/BooleanBlindDetector.js';
 import { InlineQueryDetector } from '../../server/src/engine/detectors/InlineQueryDetector.js';
 import { NoSqlInjectionDetector } from '../../server/src/engine/detectors/NoSqlInjectionDetector.js';
+import { TimeBlindDetector } from '../../server/src/engine/detectors/TimeBlindDetector.js';
+import { StackedDetector } from '../../server/src/engine/detectors/StackedDetector.js';
+import { OobDetector } from '../../server/src/engine/detectors/OobDetector.js';
+import { oobTunnel } from '../../server/src/core/oobTunnel.js';
 import { Extractor } from '../../server/src/engine/Extractor.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -114,6 +120,7 @@ function classify(o) {
 }
 
 function buildCtx(httpClient, overrides = {}) {
+  const { config: overrideConfig, ...rest } = overrides;
   return {
     httpClient,
     target: {
@@ -125,6 +132,7 @@ function buildCtx(httpClient, overrides = {}) {
     },
     point: { id: 'p1', location: 'url', param: 'q', originalValue: '1', confirmed: false },
     dbms: 'MySQL',
+    ...rest,
     config: {
       timeoutMs: 5000,
       timeThresholdMs: 800,
@@ -137,18 +145,43 @@ function buildCtx(httpClient, overrides = {}) {
       // 关掉所有"会额外发请求"的可选项，得到**最小配置**下的请求预算
       prefilter: false,
       unionSkipGate: true,
+      ...(overrideConfig || {}),
     },
-    ...overrides,
+  };
+}
+
+/**
+ * OOB 检测器需要「隧道已启动」才肯发包；本探针只数投放请求，不真起监听/等回连。
+ * 用一次性的单例替身驱动真实 OobDetector 代码，finally 恢复原型方法。
+ * @returns {() => void} 恢复函数
+ */
+function installOobStub() {
+  const keys = ['isStarted', 'resolveAddresses', 'waitForToken'];
+  const hadOwn = Object.fromEntries(keys.map((k) => [k, Object.prototype.hasOwnProperty.call(oobTunnel, k)]));
+  const orig = Object.fromEntries(keys.map((k) => [k, oobTunnel[k]]));
+  oobTunnel.isStarted = () => true;
+  oobTunnel.resolveAddresses = () => ({ http: 'http://127.0.0.1:1/oob/token', unc: '127.0.0.1\\oob\\token' });
+  oobTunnel.waitForToken = async () => false;
+  return () => {
+    for (const k of keys) {
+      if (hadOwn[k]) oobTunnel[k] = orig[k];
+      else delete oobTunnel[k];
+    }
   };
 }
 
 // ── 逐检测器计数 ───────────────────────────────────────────────────────────
+// 第三项是 ctx overrides（可选）。time/stacked/oob 自 [D378] 起纳入慢通道预算；
+// 安全页 + stub 立即返回 ⇒ 不真 sleep，请求数仍是确定性数字。
 const DETECTORS = [
   ['union', UnionDetector],
   ['error', ErrorDetector],
   ['boolean', BooleanBlindDetector],
   ['inline', InlineQueryDetector],
   ['nosql', NoSqlInjectionDetector],
+  ['time', TimeBlindDetector],
+  ['stacked', StackedDetector],
+  ['oob', OobDetector, { ctx: { config: { oob: { enabled: true, timeoutMs: 50 } } }, oobStub: true }],
 ];
 
 async function runDetectorProbes() {
@@ -158,16 +191,19 @@ async function runDetectorProbes() {
   /** 全局 payload 形态归因 */
   const globalKind = new Map();
 
-  for (const [name, Ctor] of DETECTORS) {
+  for (const [name, Ctor, opts = {}] of DETECTORS) {
     const client = createProbeClient();
     const det = new Ctor();
     const t0 = Date.now();
     const cpu0 = process.cpuUsage();
     let err = null;
+    const restore = opts.oobStub ? installOobStub() : null;
     try {
-      await det.detect(buildCtx(client));
+      await det.detect(buildCtx(client, opts.ctx));
     } catch (e) {
       err = e.message;
+    } finally {
+      if (restore) restore();
     }
     const cpu = process.cpuUsage(cpu0);
     const ms = Date.now() - t0;
@@ -262,6 +298,14 @@ async function collectMetrics() {
     .sort((a, b) => b.n - a.n);
   const wasted = crossDup.reduce((s, d) => s + (d.n - 1), 0);
   const errs = [...rows, ...exRows].filter((r) => r.err).map((r) => `${r.name}: ${r.err}`);
+  // [D378] 慢通道探针若没被驱动到（例如 OOB 未启动就直接抛错已被 errs 收走），
+  // 0 请求会静默让基线“变便宜”——这不是节省，是没测。按结构漂移处理。
+  for (const r of rows) {
+    if (!r.err && r.total === 0) errs.push(`${r.name}: 0 requests（探针未驱动到检测器，基线不可信）`);
+  }
+  for (const r of exRows) {
+    if (!r.err && r.total === 0) errs.push(`${r.name}: 0 requests（提取路径未发出请求，基线不可信）`);
+  }
   return {
     rows,
     exRows,
@@ -328,7 +372,7 @@ function printReport(m) {
   const pad = (s, n) => String(s).padEnd(n);
   const num = (s, n) => String(s).padStart(n);
 
-  console.log('=== 单点检测请求预算（安全点 / 最小配置 / 不含 time·stacked·oob）===');
+  console.log('=== 单点检测请求预算（安全点 / 最小配置 / 含 time·stacked·oob 慢通道）===');
   console.log(`${pad('检测器', 10)}${num('请求数', 8)}${num('唯一', 7)}${num('自身重复', 10)}${num('耗时ms', 9)}${num('CPU ms', 9)}  备注`);
   console.log('-'.repeat(72));
   for (const r of rows) {
@@ -390,7 +434,8 @@ function printReport(m) {
 
   console.log('');
   console.log('=== 未采样通道（本探针不覆盖，别当成「无浪费」）===');
-  console.log('  · time / stacked / oob —— 会真 sleep 或需真靶场');
+  console.log('  · OOB 回连 —— 由目标发起，不是本进程投放请求；只计了投放侧');
+  console.log('  · time/stacked 的真实 sleep 墙钟 —— 请求数已计入，但 stub 不等待 sleep');
   console.log('  · 完整拖库路径 extractScope.extractAll（union/error 的 extractAll 全链）—— 需伪造 ScanManager，保真度存疑不硬凑（[D237] 明示不采样）');
   console.log('  · WAF 自适应重跑路径 —— 需真被拦截（§C1 提到的 +40~60 请求/点）');
   console.log('  · 请求数会随 config.level/risk 与目标响应形态变化；本表是「最小配置 + 安全点」下的下界');
@@ -483,7 +528,7 @@ if (args.includes('--write')) {
     note: 'perf 请求预算基线（[D343]）。离线 stub 探针数出的**请求数**（确定性数字）：stub 响应恒定 ⇒ 同引擎代码必得同请求数。'
       + '判据（--check）：任一指标上涨 = 回归 exit 1；下降 = 改善放行（建议 --write 收紧）；'
       + '键缺失 / 探针抛错 = 结构漂移 exit 2（需人工重建基线并在批次说明）。'
-      + '耗时/CPU 是波动量，不入基线。口径：安全点 + 最小配置 + blindMaxLen=16，不含 time/stacked/oob 慢通道（见探针头注释）。',
+      + '耗时/CPU 是波动量，不入基线。口径：安全点 + 最小配置 + blindMaxLen=16；time/stacked/oob 慢通道计入投放请求（stub 不真 sleep，回连不计），见探针头注释。',
     generatedAt: new Date().toISOString(),
     budget: m.budget,
   };

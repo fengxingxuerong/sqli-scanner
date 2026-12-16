@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-16 批次 D378 · D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁（已完成，D358 可关闭）
+
+承接 D358 剩余两项（① 大 body 正则 CPU 微基准、③ 慢通道请求预算），并把此前「完成但没人跑」的导出探针接进收口。
+
+- **大 body 正则 CPU 微基准**：新增 `e2e/perf/regex-body-cpu.probe.mjs`——10MB 正文跑真实函数（`matchBounded`/`stripEchoedPayload`/`detectGenericBlock`/`chunkSimilarity`）。判红只靠「有界/无界命中一致 + 单次 CPU ≤ 病态上限」；实测约 80–210 / 0–15 / 0–1 / 45–65ms，指标落盘 `docs/_perf-regex-cpu.json`。绝对值只做跨版本对照，不硬判墙钟。
+- **慢通道请求预算**：`request-budget.probe.mjs` 增加 time / stacked / oob（stub 立即返回、OOB 只计投放）。检测阶段 96 → **121** 请求，提取 35 不变；基线已 `--write` 重建。新增「0 请求 = 探针未驱动到」守卫（exit 2），防空基线假绿。
+- **导出探针接线**：`exportStream.probe.mjs` 增加 `--check`（只读不写盘），实测 10MB / 320 段 / p95 0.1ms / max 1.9ms。
+- **统一门禁**：新增 `scripts/perf-gate.mjs` 串跑三条判据，替换 gate-list / ci-local / ci.yml 里的 `perf-budget` 命令；收口清单仍 57 项（D347 零增长），`--selftest` 钉住失败早停与退出码传播。
+- **顺带修复**：① `npmPackage.guard.test.js` 的字面量断言误杀 `outputBase(env)` 实现（全量测试真红）；② D368 的 `aiHumanInLoop.guard.test.js` 用 `?query` 隔离实例却漏进覆盖率排除名单（收口 `server-coverage` 红），补进 `EXCLUDED` 到 9 个、阈值不动。facts 刷新后服务端 4627 例（4621 pass / 0 fail / 6 skip），README 徽章 5241。
+- **覆盖率插桩下的时序 flake**：收口连续两次红在时间盲注用例（`timeDrift` 修复①单字节腐蚀、`timeCharset` gt 探针 21>16、`fetchUsing` blockGt 三抽 574/0/0）。定性为插桩放大墙钟抖动，不是产品回归。`server-coverage-gate.mjs` 新增 3 个 `TIMING_SENSITIVE` 文件，门禁模式先以 `--test-concurrency=1` **无插桩**预跑（断言/标定原样），再从覆盖率测量排除；`--report-only` 不预跑（facts 前已跑 `npm test`）。`fetchUsing` 三抽每抽清 `_extractCache` 修掉「首抽错值被后两抽缓存复读」。预跑 30/30（92s），自证 10 条；阈值 85/74/77 与 include 未动。
+- **验证**：三条探针 `--selftest`、`perf-gate --selftest`、`server-coverage-gate --selftest`（10 条）、计时敏感预跑 30/30、`gateListWiring` 6/6、`gate-close --selftest`（57 项 / wiring 113）、`facts:check`、`quality-ledger --check` 全绿。详见 CHANGELOG 同名条目。
+- **边界**：CPU 上限是灾难性退化兜底，不是性能承诺；sleep 墙钟与 OOB 回连不计。`chunkedSimilar` 对 >64KB body 只采首尾（中段差异会判相似）是**检测语义问题**，另批带靶场证据处理，不混进性能批次。
+
+---
+
 ## 2026-12-05 批次 D377 · 靶场端口避让与零弹窗进程树判据（已落地）
 
 承接 D368 收口后的基线遗留项：全量 run-all 剩余 3 个失败中的两个是端口占用，看门狗旧判据会把同机其他会话窗口算进来。
@@ -53,7 +68,7 @@
 
 ---
 
-## 2026-12-04 批次 D358（前半）· 事件循环 p95、队列失败率与导出指标（3/5 子项完成，整批未关闭）
+## 2026-12-04 批次 D358（前半）· 事件循环 p95、队列失败率与导出指标（3/5 子项完成，余项由 D378 收口）
 
 **来源**：[优化交接文档 D358](docs/优化交接文档-2026-12-01.md) 五任务中的第 4（事件循环 p95/p99 报告）与第 5（写盘队列长度与失败率指标）。此前 eventLoop 只有 p99/max、队列只有计数，两个数都不是「指标」——卡顿水位和审计丢盘率无法一眼读出。
 
@@ -67,6 +82,8 @@
 **第二批（原任务 2：导出 p95 与内存峰值）已完成**：`reportStream.js` 的可选 `opts.metrics` 在真实写出路径逐段采 writeMs/RSS，纯函数 `createStreamMetrics` / `summarizeStreamMetrics` 折算 p95/max/RSS 峰值；`e2e/perf/exportStream.probe.mjs` 真 HTTP 跑 10MB，判据为结构不变量（字节完整、无 Content-Length、分块数>1、p95≤max、RSS 合法）+ 4 向自证，指标落盘 `docs/_perf-stream-metrics.json`。本机实测 320 段 / p95 0.1ms / max 3.5ms / RSS 增量 23.3MB——只做跨版本对照，不硬判墙钟或内存绝对值。`reportStream.test.js` 5/5。
 
 **边界（不得说成 D358 已完成）**：原任务 1（大 body 正则 CPU 微基准）、3（慢通道请求预算）未做；事件循环 p95 沿用 D316 的「观察恢复流动」口径，不是长条幅值承诺；导出 writeMs 含背压 drain 等待，RSS 含 Node 进程基线。整批仍开放。
+
+> **后续（2026-12-16 D378）**：任务 ① 大 body 正则 CPU 微基准、③ 慢通道请求预算已补齐，连同任务 ② 的导出探针一起接入 `scripts/perf-gate.mjs`；D358 整批关闭，证据见 CHANGELOG D378 与 TODO 首节。
 
 ---
 

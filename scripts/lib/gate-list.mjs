@@ -144,13 +144,12 @@ export function closeGateList({ root, quick = false }) {
     // 只对候选跑（12 条，1.4s）；异常退出码 2 = 确认有危险正则。
     { name: 'redos', cmd: ['node', 'scripts/redos-audit.mjs'] },
     { name: 'redos:selftest', cmd: ['node', 'scripts/redos-audit.mjs', '--selftest'] },
-    // [D343 2026-11-30] perf 请求预算基线：离线 stub 探针数出的**确定性**请求数落盘
-    // （docs/_perf-budget.json），判据「只许持平或下降」——请求预算悄悄上涨（多探测、
-    // 多重发、误加循环）从此在收口就红，不再依赖有人记得跑 perf:budget 看打印。
-    // D343 之前它「测了但不钉住」：数字打印完就散，基线/门禁都没有。探针抛错或
-    // 基线键缺失 = 结构漂移 exit 2（人工重建基线须在批次里说明原因）。
-    { name: 'perf-budget', cmd: ['node', 'e2e/perf/request-budget.probe.mjs', '--check'] },
-    { name: 'perf-budget:selftest', cmd: ['node', 'e2e/perf/request-budget.probe.mjs', '--selftest'] },
+    // [D343 2026-11-30] perf 请求预算基线；[D378 2026-12-16] 扩为统一性能门禁：
+    // request-budget（确定性请求数，只许持平/下降）+ regex-body-cpu（10MB 正文
+    // 有界/无界一致 + 病态上限）+ exportStream（导出结构不变量）。收口清单仍 57 项
+    // （D347 零增长）——用 scripts/perf-gate.mjs 包装既有 perf-budget 项，不新增项。
+    { name: 'perf-budget', cmd: ['node', 'scripts/perf-gate.mjs', '--check'] },
+    { name: 'perf-budget:selftest', cmd: ['node', 'scripts/perf-gate.mjs', '--selftest'] },
     // [D234 2026-11-02] 已作废口径不得复述回当前文档：D130 只修了主 README，e2e 下两份
     // README 把「Benchmark 4/12、参考靶场不接门禁」写了 13 天；2026-10-22 的会话记录
     // 甚至已经记下这个矛盾却没落地 —— 光靠"记得改"不行，钉成判据。

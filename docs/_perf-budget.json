@@ -1,6 +1,6 @@
 {
-  "note": "perf 请求预算基线（[D343]）。离线 stub 探针数出的**请求数**（确定性数字）：stub 响应恒定 ⇒ 同引擎代码必得同请求数。判据（--check）：任一指标上涨 = 回归 exit 1；下降 = 改善放行（建议 --write 收紧）；键缺失 / 探针抛错 = 结构漂移 exit 2（需人工重建基线并在批次说明）。耗时/CPU 是波动量，不入基线。口径：安全点 + 最小配置 + blindMaxLen=16，不含 time/stacked/oob 慢通道（见探针头注释）。",
-  "generatedAt": "2026-11-29T23:11:01.472Z",
+  "note": "perf 请求预算基线（[D343]）。离线 stub 探针数出的**请求数**（确定性数字）：stub 响应恒定 ⇒ 同引擎代码必得同请求数。判据（--check）：任一指标上涨 = 回归 exit 1；下降 = 改善放行（建议 --write 收紧）；键缺失 / 探针抛错 = 结构漂移 exit 2（需人工重建基线并在批次说明）。耗时/CPU 是波动量，不入基线。口径：安全点 + 最小配置 + blindMaxLen=16；time/stacked/oob 慢通道计入投放请求（stub 不真 sleep，回连不计），见探针头注释。",
+  "generatedAt": "2026-12-16T08:14:10.522Z",
   "budget": {
     "detectors": {
       "union": {
@@ -27,6 +27,21 @@
         "total": 13,
         "unique": 13,
         "dupWithin": 0
+      },
+      "time": {
+        "total": 10,
+        "unique": 2,
+        "dupWithin": 8
+      },
+      "stacked": {
+        "total": 13,
+        "unique": 3,
+        "dupWithin": 10
+      },
+      "oob": {
+        "total": 2,
+        "unique": 2,
+        "dupWithin": 0
       }
     },
     "extract": {
@@ -52,11 +67,11 @@
       }
     },
     "totals": {
-      "detectRequests": 96,
-      "detectDupWithin": 2,
+      "detectRequests": 121,
+      "detectDupWithin": 20,
       "extractRequests": 35,
       "crossDupCount": 1,
-      "wastedUpper": 5
+      "wastedUpper": 13
     }
   }
 }

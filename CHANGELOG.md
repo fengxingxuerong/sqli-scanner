@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 44 个批次（D321–D377，2026-11-25 → 2026-12-05）**。正文按时间倒序排列；
+**本段覆盖 45 个批次（D321–D378，2026-11-25 → 2026-12-16）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D378 | 12-16 | D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁 |
 | D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
 | D368 | 12-05 | 外部裁判证据常态化 |
 | D367 | 12-05 | 证据分级与 OWASP 双编号 |
@@ -59,6 +60,19 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-16 批次 D378 · D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁
+
+- **大 body 正则 CPU 微基准（D358 任务 1）**：新增 `e2e/perf/regex-body-cpu.probe.mjs`，在 10MB 正文上测真实热路径——`matchBounded(…, SQL_ERROR_SIG)`（安全页 / 尾部报错 / 中部报错 / 近似对抗串）、`stripEchoedPayload`、`detectGenericBlock`、`chunkSimilarity`。判据是两条**结构判据**：① 有界与无界匹配的命中与否必须一致（防窗口边界漏匹配）；② 单次 CPU ≤ 各路径病态上限（2000/1000/500/2000ms，实测值的 6–12 倍，防灾难性回溯、不判微幅波动）。实测 CPU：有界匹配约 80–210ms、回显剔除 0–15ms、通用拦截识别 0–1ms、分块相似度约 45–65ms（随机器/GC 抖动）。指标落盘 `docs/_perf-regex-cpu.json`（`--write`），绝对值只作跨版本对照，不拿墙钟幅值做细粒度回归（D316/D358 已实测 Windows 漂移）。
+- **慢通道请求预算（D358 任务 3）**：`request-budget.probe.mjs` 纳入 `time` / `stacked` / `oob` 三个检测器（stub 立即返回，不真 sleep；OOB 只数投放请求，回连不计）。安全点最小配置下检测阶段 **96 → 121** 请求（time 10 / stacked 13 / oob 2），提取 35 不变，跨检测器重复 1 条；`docs/_perf-budget.json` 已用 `--write` 重建。新增「检测器/提取路径 0 请求 = 探针未驱动到」守卫，按结构漂移 exit 2，防基线被静默改便宜。
+- **导出探针接线（D358 任务 2 收尾）**：`exportStream.probe.mjs` 增加 `--check`（只读不写盘，避免门禁改脏工作树）；实测 10MB / 320 段 / p95 0.1ms / max 1.9ms / 字节完整且无 `Content-Length`。
+- **统一 perf 门禁（57 项零增长）**：新增 `scripts/perf-gate.mjs` 串跑三条判据（请求预算 → 大 body 正则 → 导出），失败早停并原样传播退出码（1 退化 / 2 结构漂移）。`scripts/lib/gate-list.mjs` 的 `perf-budget` 项命令换成包装器（项名保留历史锚点），`ci-local.mjs` 与 `ci.yml` 同步；`perf-gate --selftest` 验证三探针齐全、失败即停、退出码传播与 runner 抛错判 1。收口清单仍 **57 项**（D347 零增长）。
+- **顺带修复两处既有红**：① `npm run facts:refresh` 抓到 D370 的 `npmPackage.guard.test.js` 真红——断言只认 `process.env.SQLI_SCANNER_CWD` 字面量，而实现已抽成 `outputBase(env)` 间接读取；改为断言「`outputBase` 内有 `SQLI_SCANNER_CWD` 分支并 `resolve`」，3/3 通过。② 收口实测 `server-coverage` 红：D368 的 `aiHumanInLoop.guard.test.js` 用 `?d368-human-in-loop` 隔离实例却没进覆盖率排除名单；补进 `EXCLUDED`（9 个）并同步注释，文件仍在 `npm test` 全量执行，阈值与 include 未动。刷新后服务端 **4627 例（4621 pass / 0 fail / 6 skip）**、前端 620 例，README 徽章 5241。
+- **收口时修覆盖率插桩下的时序 flake（非产品回归）**：`server-coverage` 连续两次红在时间盲注用例——`extractor.timeDrift` 修复① 单字节腐蚀 `5.7\uFFFD40`（maxGap=103ms ≤ 150ms）、`extractor.timeCharset` 纯数字场景 gt 探针 **21 > 允许 16**、`fetchUsing` blockGt 三抽全错且请求数 `574/0/0`（0 请求是 `_extractCache` 命中了首抽错值）。三者都是 `--experimental-test-coverage` 插桩放大墙钟抖动，不是产品逻辑回归。修法不是放宽断言：`scripts/server-coverage-gate.mjs` 新增 `TIMING_SENSITIVE` 名单（3 个文件），门禁模式先以 `--test-concurrency=1` **无插桩**预跑（断言与标定原样），再从覆盖率测量中排除；`--report-only` 不预跑（facts 采集前已跑 `npm test` 全量）。`fetchUsing` 三抽改为每抽清 `_extractCache`（此前第 2/3 抽 0 请求复读同一错值）。预跑 **30/30（92s）**；`server-coverage-gate --selftest` 扩到 10 条（名单缺失 / 与 ?query 重叠 / 预跑不带插桩均判红），阈值 85/74/77 与 include 未动。
+- **验证**：`perf-gate --selftest`、三条探针各自 `--selftest`、`server-coverage-gate --selftest`（10 条）、计时敏感预跑 30/30、`gateListWiring.guard.test.js` 6/6、`gate-close --selftest`（57 项 / wiring 113）、`facts:check`、`quality-ledger --check` 全绿。
+- **边界**：CPU 上限是「灾难性退化」兜底，不是性能承诺；time/stacked 的真实 sleep 墙钟与 OOB 回连仍不在计数内；导出 writeMs 含背压等待、RSS 含进程基线。另记一个未在本批处理的正确性观察：`chunkedSimilar` 对 >64KB body 仅比对首尾各 256 字符，差异只出现在中段时会判相似——属检测语义变更，需靶场证据，另批处理（不混进本批）。
+
+---
 
 ### 2026-12-05 批次 D377 · 靶场端口避让与零弹窗进程树判据
 

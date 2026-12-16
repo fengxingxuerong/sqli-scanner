@@ -199,10 +199,11 @@ const GATES = [
     // [D232 2026-11-02] 正则 ReDoS 面：检测器正则跑在目标可控的响应体上
     ['ReDoS 审计判据自证（危险样本必须判出/安全样本不得误报）', 'node scripts/redos-audit.mjs --selftest'],
     ['ReDoS 审计（静态候选 + worker 限时动态探测）', 'node scripts/redos-audit.mjs'],
-    // [D343 2026-11-30] perf 请求预算基线（与 ci.yml 同步接线；gateListWiring 三向核对要求）：
-    // e2e/perf 探针的确定性请求数落盘 docs/_perf-budget.json，只许持平或下降。
-    ['perf 请求预算基线（请求只许持平或下降）', 'node e2e/perf/request-budget.probe.mjs --check'],
-    ['perf 请求预算判据自证（超基线必须红）', 'node e2e/perf/request-budget.probe.mjs --selftest'],
+    // [D343 2026-11-30] perf 门禁（与 ci.yml 同步接线；gateListWiring 三向核对要求）：
+    // [D378] 由 scripts/perf-gate.mjs 串跑三条判据——请求预算只许持平/下降、
+    // 10MB 正文正则语义一致 + 病态上限、报告导出结构不变量。收口项数仍 57。
+    ['perf 门禁（请求预算 / 大 body 正则 / 导出）', 'node scripts/perf-gate.mjs --check'],
+    ['perf 门禁判据自证（超基线/带病样本必须红）', 'node scripts/perf-gate.mjs --selftest'],
     // [D234 2026-11-02] 已作废口径不得复述回当前文档（D130 漏扫 e2e/ 的历史教训）
     ['作废口径复述检测自证（构造样本必须红）', 'node scripts/stale-claim-check.mjs --selftest'],
     ['作废口径复述检测（README 类当前文档）', 'node scripts/stale-claim-check.mjs'],
@@ -224,7 +225,8 @@ const GATES = [
   { id: 'test-frontend', name: '前端构建', cmd: 'npm run build' },
   { id: 'test-server', name: '服务端单测', cmd: 'cd server && npm test' },
   // [D260 2026-11-06] 与 ci.yml 同源：test:coverage 委托 scripts/server-coverage-gate.mjs，
-  // 排除 8 个含 ?query 隔离实例的测试文件（D275 新增 2 个 AI 链路 guard）以校准 Node 覆盖率多进程合并口径（阈值不变）。
+  // 排除 9 个含 ?query 隔离实例的测试文件（D275 新增 2 个 AI 链路 guard、D378 补 D368 的 aiHumanInLoop 1 个）以校准 Node 覆盖率多进程合并口径（阈值不变）。
+  // [D378] 另将 3 个计时敏感文件（timeDrift / timeCharset / fetchUsing）移出插桩测量，门禁模式先无插桩串行预跑；仍由 npm test 全量执行。
   { id: 'test-server', name: '服务端覆盖率门禁', cmd: 'cd server && npm run test:coverage', slow: true },
   // 变异门禁（断言敏感度）：与 ci.yml 同名步骤对应（守卫见 server/tests/mutationGate.wiring.test.js）。
   // 本地默认快档（--limit=8），全量 `npm run mutation` 留给 CI 慢车道/手动。

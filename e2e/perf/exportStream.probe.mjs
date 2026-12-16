@@ -15,7 +15,10 @@
 //     不拿墙钟或内存绝对数值硬判——D316/D358-A 已实测 Windows 上幅值随上下文漂移。
 //   · 指标落盘 docs/_perf-stream-metrics.json 供跨版本对照，不进 perf-budget 基线。
 //
-// 跑法：node e2e/perf/exportStream.probe.mjs [--check|--selftest]
+// 跑法：node e2e/perf/exportStream.probe.mjs [--check|--write|--selftest]
+//   · 默认 / --write：打印并落盘 docs/_perf-stream-metrics.json
+//   · --check：只跑判据，不写盘（门禁用，避免把工作树改脏）
+//   · --selftest：判据自证（真样本 + 3 反例）
 // ============================================================================
 import { writeFileSync } from 'node:fs';
 import http, { createServer } from 'node:http';
@@ -107,6 +110,10 @@ const bad = checkStreamMetrics(m);
 if (bad.length) {
   for (const s of bad) console.error('[export-probe] ✗ ' + s);
   process.exit(1);
+}
+if (args.has('--check')) {
+  console.log(`[export-probe] ✓ ${m.bytes} 字节 / ${m.chunks} 段 · p95 ${m.p95WriteMs}ms · max ${m.maxWriteMs}ms（--check 不写盘）`);
+  process.exit(0);
 }
 const doc = {
   note: '[D358] 报告导出指标（真实 streamText 写出路径）。p95/max 为单段写+背压等待的墙钟毫秒，'

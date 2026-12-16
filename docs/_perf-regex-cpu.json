@@ -1,0 +1,66 @@
+{
+  "note": "[D378 / D358] 10MB 正文正则 CPU 微基准（真实函数、process.cpuUsage 差值）。只供跨版本对照：判据是「有界/无界命中一致 + 单次 CPU ≤ ceiling」的结构/病态兜底，不拿墙钟幅值做细粒度性能门禁（D316/D358 已实测 Windows 幅值漂移）。",
+  "generatedAt": "2026-12-16T08:48:29.621Z",
+  "input": {
+    "bytes": 10485760,
+    "runs": 3
+  },
+  "cases": [
+    {
+      "id": "bounded-benign",
+      "label": "matchBounded(10MB 安全页, ERROR_SIG)",
+      "cpuMs": 172,
+      "wallMs": 179,
+      "ceilingMs": 2000,
+      "correctness": true
+    },
+    {
+      "id": "bounded-tail",
+      "label": "matchBounded(10MB 尾部报错, ERROR_SIG)",
+      "cpuMs": 188,
+      "wallMs": 183,
+      "ceilingMs": 2000,
+      "correctness": true
+    },
+    {
+      "id": "bounded-middle",
+      "label": "matchBounded(10MB 中部报错, ERROR_SIG)",
+      "cpuMs": 93,
+      "wallMs": 85,
+      "ceilingMs": 2000,
+      "correctness": true
+    },
+    {
+      "id": "bounded-adversarial",
+      "label": "matchBounded(10MB 近似对抗串, ERROR_SIG)",
+      "cpuMs": 203,
+      "wallMs": 208,
+      "ceilingMs": 2000,
+      "correctness": true
+    },
+    {
+      "id": "strip-echo",
+      "label": "stripEchoedPayload(10MB 无回显, payload)",
+      "cpuMs": 0,
+      "wallMs": 8,
+      "ceilingMs": 1000,
+      "correctness": true
+    },
+    {
+      "id": "generic-block",
+      "label": "detectGenericBlock(10MB 无特征 403)",
+      "cpuMs": 0,
+      "wallMs": 1,
+      "ceilingMs": 500,
+      "correctness": true
+    },
+    {
+      "id": "chunk-similarity",
+      "label": "chunkSimilarity(10MB vs 尾部 1 字节差异)",
+      "cpuMs": 63,
+      "wallMs": 60,
+      "ceilingMs": 2000,
+      "correctness": true
+    }
+  ]
+}

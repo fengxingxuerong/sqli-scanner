@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5238%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5241%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -391,7 +391,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（620 个用例）
 npm test
 
-# 服务端测试（4624 个用例）
+# 服务端测试（4627 个用例）
 cd server && npm test
 
 # 全部测试
@@ -403,8 +403,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 620/620 通过（覆盖率门禁 stmts 88.57 / branch 79.72 / func 85.00，阈值 88/77/67）
-- 服务端测试: 4624 用例（4618 pass / 0 fail / 6 skip，并发口径 2026-12-05 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.52 / branch 81.59 / func 90.17，阈值 85/74/77）
+- 前端测试: 620/620 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
+- 服务端测试: 4627 用例（4621 pass / 0 fail / 6 skip，并发口径 2026-12-16 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证
@@ -412,7 +412,7 @@ npm run test:all
 ## 验证与边界
 
 - 质量门禁、测试覆盖率与结论台账：[docs/质量台账.md](docs/质量台账.md)
-- 性能请求预算：`npm run perf:budget`（打印口径，不写死随配置漂移的数字）；基线门禁 `node e2e/perf/request-budget.probe.mjs --check`（确定性请求数落盘 [docs/_perf-budget.json](docs/_perf-budget.json)，**只许持平或下降**，[D343] 起进收口清单）
+- 性能门禁：`npm run perf:gate`（串跑三条判据——请求预算 [docs/_perf-budget.json](docs/_perf-budget.json) **只许持平或下降**、10MB 正文正则语义一致 + 病态上限、报告导出结构不变量；[D343] 起进收口清单，[D378] 扩为统一入口）；口径打印用 `npm run perf:budget`，绝对值只作跨版本对照
 - 架构、评测证据、历史推翻链与维护命令：[MAINTAINERS.md](MAINTAINERS.md)
 - 文档导航：[docs/INDEX.md](docs/INDEX.md)
 

@@ -187,23 +187,28 @@ npm run artifact:drift   # 入库的 e2e 基线产物必须等于当前代码跑
 
 ```bash
 npm run perf:budget    # 打印分检测器明细（含 CPU 时间）+ 提取阶段直连路径 + 跨检测器重复请求 + 未采样通道清单
+npm run perf:gate      # [D378] 统一性能门禁：请求预算 --check + 10MB 正则语义/病态上限 + 导出结构不变量
 node e2e/perf/request-budget.probe.mjs --write    # [D343] 请求数落盘 docs/_perf-budget.json 基线（耗时/CPU 是波动量不入基线）
 node e2e/perf/request-budget.probe.mjs --check    # 与基线比对：上涨=回归 exit 1；下降=改善放行（建议 --write 收紧）；键缺失/探针抛错=结构漂移 exit 2
 node e2e/perf/request-budget.probe.mjs --selftest # 比对判据自证（超/平/降/缺四态都有牙）
+node e2e/perf/regex-body-cpu.probe.mjs --write    # [D378] 10MB 正文正则 CPU 指标落盘（只做跨版本对照）
 ```
 
 > [D343] 起 `--check` 进收口清单与 CI/ci-local（perf-budget + 自证两项）：请求数是
 > 确定性数字（stub 响应恒定 ⇒ 同引擎代码必得同请求数），所以可以精确钉住——
 > 请求预算悄悄上涨（多探测、多重发、误加循环）在收口就红，不再依赖有人记得跑
 > perf:budget 看打印。有意改动请求预算的批次：复跑 `--write` 并在 CHANGELOG 说明原因。
+> [D378] 起该两项的命令由 `scripts/perf-gate.mjs` 串跑三条判据（请求预算 / 10MB 正则 /
+> 导出），项名与收口项数（57）不变。
 
 > ⚠️ 本节**刻意不写死数字**：探针结果随 `level/risk/technique` 与目标响应形态变化，
 > 写进文档就会漂移（本仓已多次踩「文档现状段过期」）。要数字就跑上面那条命令。
-> 参考量级：2026-10-03 最小配置 + 安全点实测约 **96 请求**，
+> 参考量级：2026-12-16 最小配置 + 安全点实测约 **121 请求**（含 time/stacked/oob 投放），
 > 其中「跨检测器字节级完全相同」的重复请求仅 1 种 × 5 份（约 5%，且是**上界** ——
 > 能否复用要先证各检测器要的 baseline 语义等价）。
 
-**未采样通道（别当成「无浪费」）**：`time` / `stacked` / `oob`（会真 sleep 或需真靶场）、
+**未采样通道（别当成「无浪费」）**：`time` / `stacked` 的真实 sleep 墙钟与 `oob` 回连
+（[D378] 起投放请求已计数，但 stub 不等待目标 sleep、回连由目标发起），
 提取阶段的完整拖库链 `extractScope.extractAll`（需伪造 ScanManager，[D237] 明示不硬凑）、
 WAF 自适应重跑路径（需真被拦截，实测 +40~60 请求/点）。
 **[D237] 已收口一段盲区**：提取阶段**直连 HTTP 的四个代表路径**（guessColumns /
