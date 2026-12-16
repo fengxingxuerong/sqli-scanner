@@ -506,6 +506,8 @@ function applyRangeArgs(a, args, next) {
   if (a === '--stop') { args.stopRow = Number(next()) || 0; return true; }
   if (a === '--safe-url') { args.safeUrl = next(); return true; }
   if (a === '--safe-freq') { args.safeFreq = Number(next()) || 0; return true; }
+  // [D379 对标 sqlmap --safe-post] 保活请求带表单体（POST）
+  if (a === '--safe-post') { args.safePost = next(); return true; }
   return false;
 }
 
@@ -516,6 +518,8 @@ function applyCsrfParamArgs(a, args, next) {
   if (a === '--csrf-token') { args.csrfTokenName = next(); return true; }
   if (a === '--csrf-method') { args.csrfMethod = String(next()).toUpperCase(); return true; }
   if (a === '--csrf-refresh') { args.csrfRefreshFreq = Number(next()) || 50; return true; }
+  // [D379 对标 sqlmap --csrf-data] 取 token 的 POST 附加表单体
+  if (a === '--csrf-data') { args.csrfData = next(); return true; }
   if (a === '--skip') { args.skipParams = String(next()).split(',').map((s) => s.trim()).filter(Boolean); return true; }
   // [D41 2026-10-11 对标 sqlmap -p] 只测指定参数（逗号分隔；config.js → config.testParameter）
   if (a === '-p' || a === '--test-param') { args.testParam = next(); return true; }

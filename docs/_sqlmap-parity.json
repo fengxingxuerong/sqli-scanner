@@ -1,18 +1,18 @@
 {
   "_comment": "sqlmap 对标底账（由 node scripts/sqlmap-parity.mjs --write 生成，手改即被 smapParity.guard 判红）",
   "_generatedBy": "node scripts/sqlmap-parity.mjs --write",
-  "sqlmapVersion": "1.10.7",
+  "sqlmapVersion": "1.10.12",
   "stats": {
-    "total": 222,
-    "ok": 128,
-    "alias": 31,
-    "part": 9,
+    "total": 242,
+    "ok": 131,
+    "alias": 32,
+    "part": 11,
     "auto": 3,
-    "gap": 22,
-    "out": 29,
+    "gap": 34,
+    "out": 31,
     "gapP1": 0,
     "gapP2": 0,
-    "gapP3": 22
+    "gapP3": 34
   },
   "groups": [
     {
@@ -25,6 +25,38 @@
           "priority": null,
           "reason": null,
           "note": null
+        },
+        {
+          "opt": "--dork",
+          "kind": "out",
+          "ours": null,
+          "priority": null,
+          "reason": "搜索引擎 dork 目标抓取属目标发现，越出「只扫用户明确给出的目标」红线",
+          "note": null
+        },
+        {
+          "opt": "--openapi",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "从 OpenAPI/Swagger 规格推导目标与参数未实现"
+        },
+        {
+          "opt": "--openapi-base",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi）"
+        },
+        {
+          "opt": "--openapi-tags",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi）"
         }
       ]
     },
@@ -345,11 +377,11 @@
         },
         {
           "opt": "--safe-post",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "保活请求只支持 GET；会改状态的会话用 POST 保活时无表达方式"
+          "note": null
         },
         {
           "opt": "--safe-req",
@@ -409,11 +441,11 @@
         },
         {
           "opt": "--csrf-data",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "取 CSRF token 时的附加表单字段未暴露（多步令牌页）"
+          "note": null
         },
         {
           "opt": "--csrf-retries",
@@ -460,14 +492,6 @@
     {
       "group": "Optimization（性能）",
       "options": [
-        {
-          "opt": "--predict-output",
-          "kind": "ok",
-          "ours": null,
-          "priority": null,
-          "reason": null,
-          "note": null
-        },
         {
           "opt": "--no-keep-alive",
           "kind": "ok",
@@ -544,6 +568,14 @@
           "priority": "P3",
           "reason": null,
           "note": "DBMS 侧凭据（UDF/注册表操作的 EXECUTE AS 等）无入口"
+        },
+        {
+          "opt": "--esperanto",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "与 DBMS 无关的通用枚举引擎未实现（本仓按方言模板枚举）"
         },
         {
           "opt": "--os",
@@ -679,6 +711,14 @@
           "note": null
         },
         {
+          "opt": "--lengths",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "仅按响应长度比较的判定模式未实现（现按文本/相似度比较）"
+        },
+        {
           "opt": "--smart",
           "kind": "ok",
           "ours": null,
@@ -730,6 +770,22 @@
           "priority": null,
           "reason": "本仓无「统计面板」概念（进度行 + 报告即输出面），无开关可关",
           "note": null
+        },
+        {
+          "opt": "--timeless",
+          "kind": "out",
+          "ours": null,
+          "priority": null,
+          "reason": "HTTP/2 timeless 时序攻击依赖特定传输层假设，本仓盲注走统计判定",
+          "note": null
+        },
+        {
+          "opt": "--multi-bit",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "按渲染行一次读多比特的盲注加速未实现"
         },
         {
           "opt": "--union-cols",
@@ -846,6 +902,14 @@
           "note": null
         },
         {
+          "opt": "--audit",
+          "kind": "ok",
+          "ours": null,
+          "priority": null,
+          "reason": null,
+          "note": null
+        },
+        {
           "opt": "--is-dba",
           "kind": "ok",
           "ours": null,
@@ -884,6 +948,14 @@
           "priority": null,
           "reason": null,
           "note": null
+        },
+        {
+          "opt": "--links",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "DBMS link 枚举未实现"
         },
         {
           "opt": "--dbs",
@@ -967,6 +1039,14 @@
         },
         {
           "opt": "--procs",
+          "kind": "ok",
+          "ours": null,
+          "priority": null,
+          "reason": null,
+          "note": null
+        },
+        {
+          "opt": "--exclude",
           "kind": "ok",
           "ours": null,
           "priority": null,
@@ -1412,6 +1492,14 @@
           "note": null
         },
         {
+          "opt": "--mine-params",
+          "kind": "alias",
+          "ours": "--param-mine",
+          "priority": null,
+          "reason": null,
+          "note": null
+        },
+        {
           "opt": "--fresh-queries",
           "kind": "ok",
           "ours": null,
@@ -1458,6 +1546,14 @@
           "priority": null,
           "reason": null,
           "note": null
+        },
+        {
+          "opt": "--auth-refresh",
+          "kind": "part",
+          "ours": "--refresh-url",
+          "priority": null,
+          "reason": null,
+          "note": "无外部脚本刷新钩子；用 --refresh-url 声明式续期，不接受自定义脚本"
         },
         {
           "opt": "--preprocess",
@@ -1615,6 +1711,70 @@
           "priority": null,
           "reason": null,
           "note": null
+        },
+        {
+          "opt": "--xslt",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "非 SQL 通道：XSLT 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）"
+        },
+        {
+          "opt": "--xxe",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "非 SQL 通道：XXE 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）"
+        },
+        {
+          "opt": "--hql",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "非 SQL 通道：HQL/JPQL（Hibernate）注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）"
+        },
+        {
+          "opt": "--sparql",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "非 SQL 通道：SPARQL 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）"
+        },
+        {
+          "opt": "--odata",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "非 SQL 通道：OData $filter 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）"
+        },
+        {
+          "opt": "--jwt",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "JWT 弱点审计未实现（非注入通道，属认证测试面）"
+        },
+        {
+          "opt": "--oob-server",
+          "kind": "part",
+          "ours": "--oob-interactsh",
+          "priority": null,
+          "reason": null,
+          "note": "用 --oob-interactsh 作为带外端点；无本地自托管 OOB 服务端"
+        },
+        {
+          "opt": "--oob-token",
+          "kind": "gap",
+          "ours": null,
+          "priority": "P3",
+          "reason": null,
+          "note": "自托管 OOB 服务端（--oob-server）的鉴权 token 未实现"
         }
       ]
     },
@@ -1884,10 +2044,22 @@
       "items": [
         "--abort-code",
         "--ignore-timeouts",
-        "--safe-post",
         "--safe-req",
-        "--csrf-data",
         "--csrf-retries",
+        "--openapi",
+        "--openapi-base",
+        "--openapi-tags",
+        "--esperanto",
+        "--lengths",
+        "--multi-bit",
+        "--links",
+        "--xslt",
+        "--xxe",
+        "--hql",
+        "--sparql",
+        "--odata",
+        "--jwt",
+        "--oob-token",
         "--union-values",
         "--abort-on-empty",
         "--table-prefix",

@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-12-16 批次 D379 · D374 前半：对标 1.10.12 刷新 + --csrf-data / --safe-post 收口
+
+承接 D374（对标底账刷新 + 5 个实用 P3 缺口）；本批先落地对标刷新与两个会话层缺口，其余 4 个 P3 留下批。
+
+- **对标底账 1.10.7 → 1.10.12**：真源为上游源码包实跑 `-hh`；分母 222 → 242，缺口 22 → 34（新增 21 项多为非 SQL 通道/OpenAPI 等长尾 P3；`--audit`/`--exclude`/`--mine-params` 本已实现记 ok，`--predict-output` 上游已移除）。`sqlmapParity.guard` 9/9、`--selftest`/`--check` 全绿。
+- **`--csrf-data <data>`**：取 token 的 POST 带 urlencoded 附加表单体（`csrfKeeper`）；**`--safe-post <data>`**：保活改发 POST + 表单体（`safeUrlKeeper`）。接线穿过 args → configFile → config → defaults → KNOWN_CFG_KEYS → scalarsCore clamp → scanClient；help/README 同步。
+- **验证**：会话层 14/14；配置白名单/可达性/对标守卫 53 例通过；前端配置契约 20/20。
+- **边界**：两缺口只有 mock 单测 + 接线守卫，未起真实靶场 e2e；`--abort-code` / `--unstable` / `--safe-req` / `--proxy-file` 仍 `gap:P3`。
+
+---
+
 ## 2026-12-16 批次 D378 · D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁（已完成，D358 可关闭）
 
 承接 D358 剩余两项（① 大 body 正则 CPU 微基准、③ 慢通道请求预算），并把此前「完成但没人跑」的导出探针接进收口。

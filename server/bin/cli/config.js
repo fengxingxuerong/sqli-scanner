@@ -637,12 +637,16 @@ function applyDumpRangeAndSessionUrls(config, args) {
   if (args.safeUrl && /^https?:\/\//i.test(args.safeUrl)) {
     config.safeUrl = args.safeUrl;
     config.safeFreq = args.safeFreq > 0 ? args.safeFreq : 1;
+    // [D379 对标 sqlmap --safe-post] 保活 POST 体（与 REST 同口径：上限 4096）
+    if (typeof args.safePost === 'string' && args.safePost.trim()) config.safePost = args.safePost.trim().slice(0, 4096);
   }
   if (args.csrfUrl && /^https?:\/\//i.test(args.csrfUrl)) {
     config.csrfUrl = args.csrfUrl;
     if (args.csrfTokenName) config.csrfTokenName = args.csrfTokenName;
     if (args.csrfMethod) config.csrfMethod = args.csrfMethod;
     if (args.csrfRefreshFreq > 0) config.csrfRefreshFreq = Math.min(args.csrfRefreshFreq, 10000);
+    // [D379 对标 sqlmap --csrf-data] 取 token POST 的附加表单体
+    if (typeof args.csrfData === 'string' && args.csrfData.trim()) config.csrfData = args.csrfData.trim().slice(0, 4096);
   }
 }
 

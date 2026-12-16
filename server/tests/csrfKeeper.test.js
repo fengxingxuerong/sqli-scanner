@@ -89,3 +89,32 @@ test('withCsrf：refreshFreq 到期重取 token', async () => {
   assert.ok(seen[1].url.includes('v2'), '刷新后 v2');
   assert.ok(seen[2].url.includes('v2'), '沿用 v2');
 });
+
+// [D379 对标 sqlmap --csrf-data] 取 token 的 POST 可带附加表单体（多步令牌页）
+test('withCsrf：csrfMethod=POST + csrfData 时取页请求带 urlencoded 体；GET 取页不带体', async () => {
+  const seen = [];
+  const client = {
+    request: async (o) => {
+      seen.push(o);
+      if (o.url.includes('csrfpage')) return { status: 200, data: HTML };
+      return { status: 200, data: 'ok' };
+    },
+  };
+  const postWrapped = withCsrf(client, {
+    csrfUrl: 'http://t/csrfpage', csrfTokenName: 'csrf_token', csrfMethod: 'POST', csrfData: 'step=1&next=transfer', refreshFreq: 100,
+  });
+  await postWrapped.request({ method: 'GET', url: 'http://t/target?id=1' });
+  assert.equal(seen[0].method, 'POST', '取页方法应为 POST');
+  assert.equal(seen[0].data, 'step=1&next=transfer', '取页应带 csrfData 原始表单体');
+  assert.equal(seen[0].headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.ok(seen[1].url.includes('csrf_token=abc123'), 'token 仍正常提取并挂到扫描请求');
+
+  const getSeen = [];
+  const getClient = { request: async (o) => { getSeen.push(o); return o.url.includes('csrfpage') ? { status: 200, data: HTML } : { status: 200, data: 'ok' }; } };
+  const getWrapped = withCsrf(getClient, {
+    csrfUrl: 'http://t/csrfpage', csrfTokenName: 'csrf_token', csrfMethod: 'GET', csrfData: 'step=1', refreshFreq: 100,
+  });
+  await getWrapped.request({ method: 'GET', url: 'http://t/target?id=1' });
+  assert.equal(getSeen[0].data, undefined, 'GET 取页不得带请求体');
+  assert.equal(getSeen[0].headers, undefined, 'GET 取页不得附加 Content-Type');
+});

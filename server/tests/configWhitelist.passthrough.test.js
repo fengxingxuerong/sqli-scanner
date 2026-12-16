@@ -54,11 +54,15 @@ const PROBE = {
   ssrfViaProxy: 'auto',
   safeUrl: 'http://ping.example.com/health',
   safeFreq: 5,
+  // [D379 对标 sqlmap --safe-post] 保活 POST 体（随 safeUrl 条件写入）
+  safePost: 'op=ping&from=scan',
   // [批次 5 补遗 2026-09-14] CSRF / skip 探针值（默认探针 1 过不了键自身校验）
   csrfUrl: 'http://auth.example.com/login',
   csrfTokenName: 'csrf_token',
   csrfMethod: 'GET',
   csrfRefreshFreq: 30,
+  // [D379 对标 sqlmap --csrf-data] 取 token 的附加表单体（随 csrfUrl 条件写入）
+  csrfData: 'step=1',
   skipParams: ['debug', 'logout'],
   // [D41 2026-10-11] 注入点筛选三件套探针值（默认探针 1 过不了键自身校验——数组/串形状）：
   // paramFilter 走 normalizeParamFilter（未知位置在闸口整体丢弃），这里给合法位置串。
@@ -128,8 +132,9 @@ const PROBE = {
 // 不参与本守卫的键（附理由）：
 // · 直连模式专用：走 sanitizeStart 的 isDirect 早退分支，HTTP 探针形态下不适用
 // · 仅在其它键成立时条件写入：safeFreq 依赖 safeUrl（已在 PROBE 里成对给出，故不豁免）
-const EXEMPT = new Set(['db', 'connectionString', 'sqlTemplate', 'mode', 'safeFreq',
-  'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq']);
+const EXEMPT = new Set(['db', 'connectionString', 'sqlTemplate', 'mode', 'safeFreq', 'safePost',
+  'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData']);
+// [D379] safePost 随 safeUrl、csrfData 随 csrfUrl 条件写入（成对守卫见下）
 // safeFreq 豁免理由：条件写入——仅当同时配置了合法 safeUrl 才透传（单独探测必抱不到）。
 // [批次 5 补遗 2026-09-14] csrfTokenName/csrfMethod/csrfRefreshFreq 同款豁免：条件写入——
 // 仅当同时配置了合法 csrfUrl 才透传（成对守卫见下方 CSRF 成对测试）。
@@ -158,10 +163,11 @@ test('守卫：KNOWN_CFG_KEYS 每个键都要在 sanitizeStart 有透传（防�
 test('守卫（条件键配对）：safeFreq 随 safeUrl 一起下发时必须透传', () => {
   const out = sanitizeStart({
     target: { url: 'http://shop.example.com/item?id=1' },
-    config: { safeUrl: PROBE.safeUrl, safeFreq: PROBE.safeFreq },
+    config: { safeUrl: PROBE.safeUrl, safeFreq: PROBE.safeFreq, safePost: PROBE.safePost },
   });
   assert.equal(out.config.safeUrl, PROBE.safeUrl);
   assert.equal(out.config.safeFreq, PROBE.safeFreq);
+  assert.equal(out.config.safePost, PROBE.safePost, 'safePost 随 safeUrl 必须透传（[D379]）');
 });
 
 // [批次 5 补遗 2026-09-14] CSRF 条件键成对守卫：csrfTokenName/csrfMethod/csrfRefreshFreq
@@ -171,13 +177,14 @@ test('守卫（条件键配对）：CSRF 三键随 csrfUrl 一起下发时必须
     target: { url: 'http://shop.example.com/item?id=1' },
     config: {
       csrfUrl: PROBE.csrfUrl, csrfTokenName: PROBE.csrfTokenName,
-      csrfMethod: PROBE.csrfMethod, csrfRefreshFreq: PROBE.csrfRefreshFreq,
+      csrfMethod: PROBE.csrfMethod, csrfRefreshFreq: PROBE.csrfRefreshFreq, csrfData: PROBE.csrfData,
     },
   });
   assert.equal(out.config.csrfUrl, PROBE.csrfUrl);
   assert.equal(out.config.csrfTokenName, PROBE.csrfTokenName);
   assert.equal(out.config.csrfMethod, PROBE.csrfMethod);
   assert.equal(out.config.csrfRefreshFreq, PROBE.csrfRefreshFreq);
+  assert.equal(out.config.csrfData, PROBE.csrfData, 'csrfData 随 csrfUrl 必须透传（[D379]）');
 });
 
 test('守卫（反向）：非白名单键不得进入 config（含嵌套对象内的多余键）', () => {

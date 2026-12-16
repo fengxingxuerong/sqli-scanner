@@ -95,7 +95,7 @@ test('④ 判据自身有牙（四个反例）：并把真实底账跑一遍', (
 
 test('⑤ 分母下限与哨兵项：INVENTORY 被删空/截断时必须红', () => {
   const total = judgeParity().stats.total;
-  assert.ok(total >= 200, `分母只剩 ${total} 项（sqlmap 1.10.7 实测 222）—— INVENTORY 可能被截断`);
+  assert.ok(total >= 200, `分母只剩 ${total} 项（sqlmap 1.10.12 实测 242）—— INVENTORY 可能被截断`);
   // 哨兵：横跨各分组的真实能力面，任一缺失都说明快照不是「完整选项面」
   const flat = new Set(INVENTORY.flatMap((g) => g.opts));
   for (const s of ['--url', '--tamper', '--dump-all', '--os-shell', '--reg-read', '--graphql', '--list-tampers', '-t']) {

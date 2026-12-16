@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ============================================================================
-// sqlmap-parity.mjs —— sqlmap 1.10.7 能力对标底账（[D197]，2026-10-30）
+// sqlmap-parity.mjs —— sqlmap 1.10.12 能力对标底账（[D197]，2026-10-30）
 //
 // 为什么要有它（不是「再写一份分析文档」）：
 //   本仓历史上做过 5 轮 sqlmap 对标（docs/vs-sqlmap-analysis/*、docs/竞品对标-*.md），
@@ -10,7 +10,7 @@
 //   「未实现」——两个方向的失真都会把「全方面补齐」变成不可核对的姿态。
 //
 // 底账的三条口径（缺一条它就退化成又一份散文）：
-//   ① **分母来自真源**：sqlmap 1.10.7 `-hh` 的全量选项面（209 个长选项 + 16 个短名专用面），
+//   ① **分母来自真源**：sqlmap 1.10.12 `-hh` 的全量选项面（229 个长选项 + 13 个短名专用面），
 //      逐个进 INVENTORY。分母不许手写「大概两百个」。
 //   ② **逐项状态可核对**：covered / part / gap / out 四态，各自的判据见 judgeParity()。
 //      其中 `gap` 与「本方旗标已存在」是**互斥**的 —— 谁实现了就得改状态，否则门禁红
@@ -30,12 +30,12 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const SQLMAP_VERSION = '1.10.7';
+export const SQLMAP_VERSION = '1.10.12';
 export const JSON_REL = 'docs/_sqlmap-parity.json';
 export const DOC_REL = 'docs/sqlmap-对标底账.md';
 
 /**
- * sqlmap 1.10.7 `-hh` 的能力面快照（只存选项名与分组 —— 选项名是事实，
+ * sqlmap 1.10.12 `-hh` 的能力面快照（只存选项名与分组 —— 选项名是事实，
  * 描述文字属上游文本，不复制进本仓）。**顺序即 sqlmap help 的呈现顺序**，
  * 便于人对着两边看；`--refresh` 会重跑本机 sqlmap 报漂移。
  *
@@ -46,21 +46,21 @@ export const DOC_REL = 'docs/sqlmap-对标底账.md';
  * @type {Array<{group:string, opts:string[]}>}
  */
 const INVENTORY_TEXT = `
-Target（目标输入）| --url
+Target（目标输入）| --url --dork --openapi --openapi-base --openapi-tags
 Request（请求构造）| --user-agent --header --method --data --param-del --cookie --cookie-del --live-cookies --load-cookies --drop-set-cookie --http1 --http2 --mobile --random-agent --host --referer --headers --auth-type --auth-cred --auth-file --abort-code --ignore-code --ignore-proxy --ignore-redirects --ignore-timeouts --proxy --proxy-cred --proxy-file --proxy-freq --tor --tor-port --tor-type --check-tor --delay --timeout --retries --retry-on --randomize --safe-url --safe-post --safe-req --safe-freq --skip-urlencode --skip-xmlencode --csrf-token --csrf-url --csrf-method --csrf-data --csrf-retries --force-ssl --chunked --hpp --eval
-Optimization（性能）| --predict-output --no-keep-alive --null-connection --threads
-Injection（注入构造）| --skip --skip-static --param-exclude --param-filter --dbms --dbms-cred --os --invalid-bignum --invalid-logical --invalid-string --no-cast --no-escape --prefix --suffix --tamper --proof
-Detection（判定口径）| --level --risk --string --not-string --regexp --code --smart --text-only --titles
-Techniques（技术面）| --technique --time-sec --disable-stats --union-cols --union-char --union-from --union-values --dns-domain --second-url --second-req
+Optimization（性能）| --no-keep-alive --null-connection --threads
+Injection（注入构造）| --skip --skip-static --param-exclude --param-filter --dbms --dbms-cred --esperanto --os --invalid-bignum --invalid-logical --invalid-string --no-cast --no-escape --prefix --suffix --tamper --proof
+Detection（判定口径）| --level --risk --string --not-string --regexp --code --lengths --smart --text-only --titles
+Techniques（技术面）| --technique --time-sec --disable-stats --timeless --multi-bit --union-cols --union-char --union-from --union-values --dns-domain --second-url --second-req
 Fingerprint（指纹）| --fingerprint
-Enumeration（枚举与拖库）| --all --banner --current-user --current-db --hostname --is-dba --users --passwords --privileges --roles --dbs --tables --columns --schema --count --dump --dump-all --search --comments --statements --procs --exclude-sysdbs --pivot-column --where --start --stop --first --last --sql-query --sql-shell --sql-file
+Enumeration（枚举与拖库）| --all --banner --current-user --current-db --hostname --audit --is-dba --users --passwords --privileges --roles --links --dbs --tables --columns --schema --count --dump --dump-all --search --comments --statements --procs --exclude --exclude-sysdbs --pivot-column --where --start --stop --first --last --sql-query --sql-shell --sql-file
 Brute force（字典爆破）| --common-tables --common-columns --common-files
 UDF（用户自定义函数）| --udf-inject --shared-lib
 File system（文件读写）| --file-read --file-write --file-dest
 OS access（系统层）| --os-cmd --os-shell --os-pwn --os-smbrelay --os-bof --priv-esc --msf-path --tmp-path
 Windows registry（注册表）| --reg-read --reg-add --reg-del --reg-key --reg-value --reg-data --reg-type
-General（通用）| --abort-on-empty --answers --base64 --base64-safe --batch --binary-fields --check-internet --cleanup --crawl --crawl-exclude --csv-del --charset --dump-file --dump-format --encoding --eta --flush-session --forms --fresh-queries --gpage --har --hex --output-dir --parse-errors --preprocess --postprocess --repair --report-json --save --scope --skip-heuristics --skip-waf --table-prefix --test-filter --test-skip --time-limit --unsafe-naming --web-root
-Non-SQL（非 SQL 注入通道）| --graphql --ldap --nosql --xpath --ssti
+General（通用）| --abort-on-empty --answers --base64 --base64-safe --batch --binary-fields --check-internet --cleanup --crawl --crawl-exclude --csv-del --charset --dump-file --dump-format --encoding --eta --flush-session --forms --mine-params --fresh-queries --gpage --har --hex --output-dir --parse-errors --auth-refresh --preprocess --postprocess --repair --report-json --save --scope --skip-heuristics --skip-waf --table-prefix --test-filter --test-skip --time-limit --unsafe-naming --web-root
+Non-SQL（非 SQL 注入通道）| --graphql --ldap --nosql --xpath --ssti --xslt --xxe --hql --sparql --odata --jwt --oob-server --oob-token
 Miscellaneous（杂项）| --alert --beep --dependencies --disable-coloring --disable-hashing --gui --list-tampers --no-logging --no-truncate --offline --purge --results-file --shell --tmp-dir --tui --unstable --update --wizard
 短名专用（help 里无长名，仍是独立能力面）| -d -l -m -r -g -c -o -p -s -t -v -z -hh
 `;
@@ -98,6 +98,11 @@ export const INVENTORY = parseInventory(INVENTORY_TEXT);
 export const STATUS = {
   // ── Request ────────────────────────────────────────────────────────────────
   '--url': 'ok',
+  // [D379 2026-12-16 对标刷新 1.10.12] 上游新增 Target 面（dork 属目标发现红线外；OpenAPI 推导未实现）
+  '--dork': 'out:搜索引擎 dork 目标抓取属目标发现，越出「只扫用户明确给出的目标」红线',
+  '--openapi': 'gap:P3',
+  '--openapi-base': 'gap:P3',
+  '--openapi-tags': 'gap:P3',
   '--user-agent': 'ok:--header',
   '--header': 'ok',
   '--method': 'ok',
@@ -143,7 +148,8 @@ export const STATUS = {
   '--retry-on': 'ok',
   '--randomize': 'ok',
   '--safe-url': 'ok',
-  '--safe-post': 'gap:P3',
+  // [D379] 保活改发 POST + 表单体（withSafeUrl keepAliveBody）
+  '--safe-post': 'ok',
   '--safe-req': 'gap:P3',
   '--safe-freq': 'ok',
   '--skip-urlencode': 'ok',
@@ -151,7 +157,8 @@ export const STATUS = {
   '--csrf-token': 'ok',
   '--csrf-url': 'ok',
   '--csrf-method': 'ok',
-  '--csrf-data': 'gap:P3',
+  // [D379] 取 token 的 POST 附加表单体（csrfKeeper fetchTokenFrom）
+  '--csrf-data': 'ok',
   '--csrf-retries': 'gap:P3',
   '--force-ssl': 'ok',
   '--chunked': 'ok',
@@ -159,7 +166,7 @@ export const STATUS = {
   '--eval': 'ok:--request-script',
 
   // ── Optimization ───────────────────────────────────────────────────────────
-  '--predict-output': 'ok',
+  // [D379] sqlmap 1.10.12 已移除 --predict-output（本仓自有开关保留为非对标旗标）
   '--no-keep-alive': 'ok',
   // [D201 2026-11-04 已接线] 快判相位：基线 2 次 HEAD 自洽门槛 + matchNullConnection 元数据
   // 判定（BooleanBlindDetector._nullConnDetect）；不可决自动落回 body 相位，不牺牲检出。
@@ -173,6 +180,7 @@ export const STATUS = {
   '--param-filter': 'ok',
   '--dbms': 'ok',
   '--dbms-cred': 'gap:P3',
+  '--esperanto': 'gap:P3',
   // [D202 2026-11-04 已接线] 强制目标 OS（UDF 平台 + 指纹标注；命令模板边界见 CHANGELOG）
   '--os': 'ok',
   '--invalid-bignum': 'ok',
@@ -192,6 +200,7 @@ export const STATUS = {
   '--not-string': 'ok',
   '--regexp': 'ok',
   '--code': 'ok',
+  '--lengths': 'gap:P3',
   '--smart': 'ok',
   '--text-only': 'ok',
   '--titles': 'ok',
@@ -200,6 +209,8 @@ export const STATUS = {
   '--technique': 'ok',
   '--time-sec': 'ok',
   '--disable-stats': 'out:本仓无「统计面板」概念（进度行 + 报告即输出面），无开关可关',
+  '--timeless': 'out:HTTP/2 timeless 时序攻击依赖特定传输层假设，本仓盲注走统计判定',
+  '--multi-bit': 'gap:P3',
   '--union-cols': 'ok',
   '--union-char': 'out:同上（占位已移除）；实现需改 marker.js 的 MARKER_RE 与 tamper 保护链（高危区），评估结论为风险 > 收益',
   '--union-from': 'ok',
@@ -218,11 +229,14 @@ export const STATUS = {
   '--current-user': 'ok',
   '--current-db': 'ok',
   '--hostname': 'ok',
+  // [D379] 本仓 --audit 只读安全配置审计（D181）与 sqlmap --audit 同义，1.10.12 起进入底账分母
+  '--audit': 'ok',
   '--is-dba': 'ok',
   '--users': 'ok',
   '--passwords': 'ok',
   '--privileges': 'ok',
   '--roles': 'ok',
+  '--links': 'gap:P3',
   '--dbs': 'ok',
   '--tables': 'ok',
   '--columns': 'ok',
@@ -234,6 +248,8 @@ export const STATUS = {
   '--comments': 'gap:P3',
   '--statements': 'ok',
   '--procs': 'ok',
+  // [D379] 本仓 --exclude（excludeDbs，逗号分隔数据库名）与 1.10.12 --exclude 同义（D46 已有）
+  '--exclude': 'ok',
   '--exclude-sysdbs': 'ok',
   '--pivot-column': 'gap:P3',
   '--where': 'ok',
@@ -305,12 +321,15 @@ export const STATUS = {
   '--eta': 'out:进度行已给目标/点位/耗时；独立 ETA 显示无新信息',
   '--flush-session': 'ok',
   '--forms': 'ok',
+  // [D379] 本仓 --param-mine（Arjun 式隐藏 GET 参数挖掘）与 --mine-params 同义
+  '--mine-params': 'ok:--param-mine',
   '--fresh-queries': 'ok',
   '--gpage': 'out:Google dork 属目标发现，AGENTS §0 红线（只扫用户明确给出的目标）',
   '--har': 'auto:-r/-m 按内容自动识别 HAR（Burp XML / HAR / Postman / OpenAPI 同一入口），无同名旗标',
   '--hex': 'ok',
   '--output-dir': 'ok:--out',
   '--parse-errors': 'ok',
+  '--auth-refresh': 'part:--refresh-url',
   '--preprocess': 'ok:--request-script',
   '--postprocess': 'ok',
   '--repair': 'out:REPAIR TABLE 改写目标库，与「授权只读扫描」定位冲突',
@@ -334,6 +353,15 @@ export const STATUS = {
   // 仅单元级模拟靶场验证，无 LDAP 目录服务 / XPath 真机 A/B，不得外推检出率。
   '--ldap': 'ok',
   '--xpath': 'ok',
+  // [D379] 1.10.12 新增非 SQL 通道与 OOB 服务端项
+  '--xslt': 'gap:P3',
+  '--xxe': 'gap:P3',
+  '--hql': 'gap:P3',
+  '--sparql': 'gap:P3',
+  '--odata': 'gap:P3',
+  '--jwt': 'gap:P3',
+  '--oob-server': 'part:--oob-interactsh',
+  '--oob-token': 'gap:P3',
 
   // ── Miscellaneous ──────────────────────────────────────────────────────────
   // [D199] 边界：仅单目标模式触发（批量 results 摘要形态未接）；命令只认 argv 字面量，
@@ -381,6 +409,23 @@ export const STATUS = {
  */
 export const NOTES = {
   '--cookie-del': '解析固定按 `;` 分隔；自定义 cookie 分隔符未暴露（低价值长尾）',
+  // [D379 2026-12-16] sqlmap 1.10.12 新增项的缺口说明
+  '--openapi': '从 OpenAPI/Swagger 规格推导目标与参数未实现',
+  '--openapi-base': 'OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi）',
+  '--openapi-tags': '按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi）',
+  '--esperanto': '与 DBMS 无关的通用枚举引擎未实现（本仓按方言模板枚举）',
+  '--lengths': '仅按响应长度比较的判定模式未实现（现按文本/相似度比较）',
+  '--multi-bit': '按渲染行一次读多比特的盲注加速未实现',
+  '--links': 'DBMS link 枚举未实现',
+  '--auth-refresh': '无外部脚本刷新钩子；用 --refresh-url 声明式续期，不接受自定义脚本',
+  '--xslt': '非 SQL 通道：XSLT 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）',
+  '--xxe': '非 SQL 通道：XXE 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）',
+  '--hql': '非 SQL 通道：HQL/JPQL（Hibernate）注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）',
+  '--sparql': '非 SQL 通道：SPARQL 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）',
+  '--odata': '非 SQL 通道：OData $filter 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）',
+  '--jwt': 'JWT 弱点审计未实现（非注入通道，属认证测试面）',
+  '--oob-server': '用 --oob-interactsh 作为带外端点；无本地自托管 OOB 服务端',
+  '--oob-token': '自托管 OOB 服务端（--oob-server）的鉴权 token 未实现',
   // [D205 收口 D198] --live-cookies / --load-cookies 已落地，gap 理由不再成立（已移出本表）
   // [D201 收口 2026-11-04] --http1/--http2/--null-connection 已落地，gap 理由不再成立（已移出本表）
   '--abort-code': '命中指定状态码即中止整场（风控/封禁早停）；当前只有 --ignore-code 的反向语义',
@@ -390,9 +435,7 @@ export const NOTES = {
   '--proxy-freq': '配合代理池的换出口频率未实现（与 --proxy-file 同批）',
   '--tor-port': 'Tor 端口固定 9050，无旗标覆盖（wafEvasion 可配但无 CLI 面）',
   '--tor-type': '仅 socks5；socks4/http 代理类型未暴露为独立开关',
-  '--safe-post': '保活请求只支持 GET；会改状态的会话用 POST 保活时无表达方式',
   '--safe-req': '保活请求无法整请求导入（带认证头的保活页）',
-  '--csrf-data': '取 CSRF token 时的附加表单字段未暴露（多步令牌页）',
   '--csrf-retries': '取 token 失败的重试次数未暴露',
   // [D199 2026-11-04] 上四条缺口说明随实现落地作废（retry-on / skip-urlencode /
   // skip-xmlencode / chunked）；保留空缺而不是留着「当前无」的过期描述。
@@ -435,7 +478,9 @@ export const PLAN = [
     batch: 'D204',
     title: '长尾 P3（按需；不与上面抢优先级，但都在底账里点名，不许「关起门来」）',
     items: [
-      '--abort-code', '--ignore-timeouts', '--safe-post', '--safe-req', '--csrf-data', '--csrf-retries',
+      '--abort-code', '--ignore-timeouts', '--safe-req', '--csrf-retries',
+      '--openapi', '--openapi-base', '--openapi-tags', '--esperanto', '--lengths', '--multi-bit',
+      '--links', '--xslt', '--xxe', '--hql', '--sparql', '--odata', '--jwt', '--oob-token',
       '--union-values', '--abort-on-empty', '--table-prefix',
       '--unsafe-naming', '--web-root', '--no-logging', '--comments', '--pivot-column',
       '--common-files', '--binary-fields', '--proxy-file', '--proxy-freq', '--tor-type', '-v',
@@ -761,7 +806,7 @@ function selftest() {
   }
   const real = judgeParity();
   if (real.fails.length) bad.push(`真实底账自身不干净：${real.fails.slice(0, 5).join(' / ')}`);
-  if (real.stats.total < 200) bad.push(`分母只剩 ${real.stats.total} 项 —— INVENTORY 可能被删空（sqlmap 1.10.7 实测 222）`);
+  if (real.stats.total < 200) bad.push(`分母只剩 ${real.stats.total} 项 —— INVENTORY 可能被删空（sqlmap 1.10.12 实测 242）`);
   // [D199 2026-11-04 口径作废] 旧判据写死 `gapP1 >= 1 && gapP2 >= 3`，隐含假设
   // 「永远至少有一个 P1 缺口」——但 D250 已把 P1 清零，收敛本身就是目标；该假设在
   // 缺口真的收敛时会把自证判红（2026-11-04 实测：P1=0 P2=5 假红）。

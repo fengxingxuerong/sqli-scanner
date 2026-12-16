@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 45 个批次（D321–D378，2026-11-25 → 2026-12-16）**。正文按时间倒序排列；
+**本段覆盖 46 个批次（D321–D379，2026-11-25 → 2026-12-16）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D379 | 12-16 | D374 前半：对标基准升 1.10.12 + 会话层 --csrf-data / --safe-post 收口 |
 | D378 | 12-16 | D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁 |
 | D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
 | D368 | 12-05 | 外部裁判证据常态化 |
@@ -60,6 +61,18 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-16 批次 D379 · D374 前半：对标基准升 1.10.12 + 会话层 --csrf-data / --safe-post 收口
+
+- **对标底账刷新到 sqlmap 1.10.12**：真源为上游 1.10.12 源码包实跑 `python sqlmap.py -hh` 的输出（非手抄）。分母 222 → **242**（229 长选项 + 13 短名专用）；上游移除 `--predict-output`（本仓自有开关保留为非对标旗标），新增 21 个长选项（`--dork` / `--openapi` / `--openapi-base` / `--openapi-tags` / `--esperanto` / `--lengths` / `--timeless` / `--multi-bit` / `--audit` / `--links` / `--exclude` / `--mine-params` / `--auth-refresh` / `--xslt` / `--xxe` / `--hql` / `--sparql` / `--odata` / `--jwt` / `--oob-server` / `--oob-token`）。新增项逐项定态：本仓早已同义实现的 `--audit` / `--exclude`（excludeDbs！不是 `--exclude-sysdbs`）/ `--mine-params`（`ok:--param-mine`）记 ok；`--auth-refresh` 记 `part:--refresh-url`、`--oob-server` 记 `part:--oob-interactsh`；`--dork` / `--timeless` 属明确不做；其余 gap:P3 并登记进 D204 计划。刷新后底账：同名同义 131 / 等价异构 32 / 部分覆盖 11 / 缺口 34（P1 0 / P2 0）/ 明确不做 31 / 默认覆盖 3。
+- **收口两个 P3 缺口（会话层，CLI/REST/config 三端同源）**：
+  - `--csrf-data <data>`：取 CSRF token 的 POST 可带 urlencoded 附加表单体（多步令牌页）；`csrfKeeper.fetchTokenFrom` 只在非 GET/HEAD 时附带 `Content-Type`，GET 取页仍不带体（零回归）。
+  - `--safe-post <data>`：给了表单体则保活请求从 GET 改 POST + urlencoded 体；同源仍继承 auth、跨源仍剥离凭据（与既有安全边界一致）。
+  - 接线：`args.js` → `configFile` 档案键 → `config.js` → `defaults.js` → `scanRoutes` KNOWN_CFG_KEYS → `scalarsCore` clamp（4096，随 safeUrl / csrfUrl 条件生效）→ `scanClient` 会话包装；help / README 同步；前端配置契约把两键登记进无 UI 入口债务清单。
+- **验证**：`sqlmap-parity --selftest` / `--write` / `--check`；`sqlmapParity.guard.test.js` 9/9；`csrfKeeper.test.js` + `safeUrlKeeper.credentials.test.js` 14/14；`configWhitelist.passthrough.test.js` / `configWhitelist.guard.test.js` / `configReachability.guard.test.js` / `d42.sqlmapParity.test.js` / `sqlmapParity.dumpRange.safeurl.test.js` 合计 53 例通过；`scanConfig.contract.test.ts` 20/20。
+- **边界**：`--csrf-data` / `--safe-post` 只有单测 + 接线守卫（mock client），**未起真实靶场 e2e**。`--abort-code` / `--unstable` / `--safe-req` / `--proxy-file` 仍为 `gap:P3`，留给 D380 继续。`--oob-server` 仅映射到现成 interactsh 通道，无自托管 OOB 服务端与 token 鉴权。
+
+---
 
 ### 2026-12-16 批次 D378 · D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁
 

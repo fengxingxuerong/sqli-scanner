@@ -43,9 +43,9 @@ export function buildKnownArgKeys(parseArgsFn) {
     'flushSession', 'freshQueries', 'parseErrors', 'confirmExtreme',
     // —— 爬虫/表单/会话 ——
     'forms', 'crawl', 'sessionFile', 'timeSec', 'delay', 'delaySec', 'maxRequests', 'reqRate',
-    'startRow', 'stopRow', 'safeUrl', 'safeFreq', 'proxyBypassLocal',
+    'startRow', 'stopRow', 'safeUrl', 'safeFreq', 'safePost', 'proxyBypassLocal',
     // —— CSRF/认证/网络 ——
-    'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'skipParams',
+    'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData', 'skipParams',
     'tor', 'mobile', 'retries', 'httpTimeoutMs', 'refreshUrl', 'refreshToken', 'refreshField',
     'requestScript', 'clientCert', 'xmlBody', 'xmlBodyFile',
     // —— [D52] 响应解密脚本（与 requestScript 对偶）——

@@ -1,6 +1,6 @@
 # sqlmap 对标底账（自动生成，勿手改）
 
-> 生成：`node scripts/sqlmap-parity.mjs --write` · 上游基准：sqlmap **1.10.7** `-hh` · 本方真源：`server/bin/cli/args.js` 解析分支
+> 生成：`node scripts/sqlmap-parity.mjs --write` · 上游基准：sqlmap **1.10.12** `-hh` · 本方真源：`server/bin/cli/args.js` 解析分支
 >
 > 这份底账只回答两个问题：**sqlmap 的能力面有多少个**、**本仓逐项处在哪一态**。
 > 它**不是**能力声明：`等价异构`/`部分覆盖` 只表示「这一项有落点」，够不够用必须回到逐项证据
@@ -14,15 +14,15 @@
 
 | 状态 | 项数 | 占分母 |
 |---|---|---|
-| 同名同义 | 128 | 58% |
-| 等价异构 | 31 | 14% |
+| 同名同义 | 131 | 54% |
+| 等价异构 | 32 | 13% |
 | 默认即覆盖 | 3 | 1% |
-| 部分覆盖 | 9 | 4% |
-| 缺口 | 22 | 10% |
-| 明确不做 | 29 | 13% |
-| **分母合计** | **222** | 100% |
+| 部分覆盖 | 11 | 5% |
+| 缺口 | 34 | 14% |
+| 明确不做 | 31 | 13% |
+| **分母合计** | **242** | 100% |
 
-缺口的优先级分布：P1 **0** · P2 **0** · P3 **22**。
+缺口的优先级分布：P1 **0** · P2 **0** · P3 **34**。
 
 > ⚠ 引用本表时不得只说「覆盖率 N%」：`明确不做` 是**有意识**的边界（武器化、目标发现、自更新等），
 > 把它算进「未覆盖」会误导，把它踢出分母又是自欺 —— 所以分布必须整张一起引用。
@@ -33,10 +33,22 @@
 
 - `--abort-code` — **缺口（P3）**：命中指定状态码即中止整场（风控/封禁早停）；当前只有 --ignore-code 的反向语义
 - `--ignore-timeouts` — **缺口（P3）**：超时不计入可信度判定；当前超时会被记为未验证面（更诚实，但缺用户显式覆盖口）
-- `--safe-post` — **缺口（P3）**：保活请求只支持 GET；会改状态的会话用 POST 保活时无表达方式
 - `--safe-req` — **缺口（P3）**：保活请求无法整请求导入（带认证头的保活页）
-- `--csrf-data` — **缺口（P3）**：取 CSRF token 时的附加表单字段未暴露（多步令牌页）
 - `--csrf-retries` — **缺口（P3）**：取 token 失败的重试次数未暴露
+- `--openapi` — **缺口（P3）**：从 OpenAPI/Swagger 规格推导目标与参数未实现
+- `--openapi-base` — **缺口（P3）**：OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi）
+- `--openapi-tags` — **缺口（P3）**：按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi）
+- `--esperanto` — **缺口（P3）**：与 DBMS 无关的通用枚举引擎未实现（本仓按方言模板枚举）
+- `--lengths` — **缺口（P3）**：仅按响应长度比较的判定模式未实现（现按文本/相似度比较）
+- `--multi-bit` — **缺口（P3）**：按渲染行一次读多比特的盲注加速未实现
+- `--links` — **缺口（P3）**：DBMS link 枚举未实现
+- `--xslt` — **缺口（P3）**：非 SQL 通道：XSLT 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）
+- `--xxe` — **缺口（P3）**：非 SQL 通道：XXE 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）
+- `--hql` — **缺口（P3）**：非 SQL 通道：HQL/JPQL（Hibernate）注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）
+- `--sparql` — **缺口（P3）**：非 SQL 通道：SPARQL 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）
+- `--odata` — **缺口（P3）**：非 SQL 通道：OData $filter 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti）
+- `--jwt` — **缺口（P3）**：JWT 弱点审计未实现（非注入通道，属认证测试面）
+- `--oob-token` — **缺口（P3）**：自托管 OOB 服务端（--oob-server）的鉴权 token 未实现
 - `--union-values` — **缺口（P3）**：UNION 判真的自定义测试值未暴露（非常规字符集目标）
 - `--abort-on-empty` — **缺口（P3）**：连续空结果即停（防无意义拖库）；当前只能靠 --max-requests 兜
 - `--table-prefix` — **缺口（P3）**：Oracle/DB2 表前缀枚举参数未暴露
@@ -61,6 +73,10 @@
 | sqlmap | 状态 | 本方对应 | 说明（还差什么 / 为什么不做） |
 |---|---|---|---|
 | `--url` | 同名同义 | `--url` |  |
+| `--dork` | 明确不做 | — | 搜索引擎 dork 目标抓取属目标发现，越出「只扫用户明确给出的目标」红线 |
+| `--openapi` | 缺口（P3） | — | 从 OpenAPI/Swagger 规格推导目标与参数未实现 |
+| `--openapi-base` | 缺口（P3） | — | OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi） |
+| `--openapi-tags` | 缺口（P3） | — | 按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi） |
 
 ### Request（请求构造）
 
@@ -105,7 +121,7 @@
 | `--retry-on` | 同名同义 | `--retry-on` |  |
 | `--randomize` | 同名同义 | `--randomize` |  |
 | `--safe-url` | 同名同义 | `--safe-url` |  |
-| `--safe-post` | 缺口（P3） | — | 保活请求只支持 GET；会改状态的会话用 POST 保活时无表达方式 |
+| `--safe-post` | 同名同义 | `--safe-post` |  |
 | `--safe-req` | 缺口（P3） | — | 保活请求无法整请求导入（带认证头的保活页） |
 | `--safe-freq` | 同名同义 | `--safe-freq` |  |
 | `--skip-urlencode` | 同名同义 | `--skip-urlencode` |  |
@@ -113,7 +129,7 @@
 | `--csrf-token` | 同名同义 | `--csrf-token` |  |
 | `--csrf-url` | 同名同义 | `--csrf-url` |  |
 | `--csrf-method` | 同名同义 | `--csrf-method` |  |
-| `--csrf-data` | 缺口（P3） | — | 取 CSRF token 时的附加表单字段未暴露（多步令牌页） |
+| `--csrf-data` | 同名同义 | `--csrf-data` |  |
 | `--csrf-retries` | 缺口（P3） | — | 取 token 失败的重试次数未暴露 |
 | `--force-ssl` | 同名同义 | `--force-ssl` |  |
 | `--chunked` | 同名同义 | `--chunked` |  |
@@ -124,7 +140,6 @@
 
 | sqlmap | 状态 | 本方对应 | 说明（还差什么 / 为什么不做） |
 |---|---|---|---|
-| `--predict-output` | 同名同义 | `--predict-output` |  |
 | `--no-keep-alive` | 同名同义 | `--no-keep-alive` |  |
 | `--null-connection` | 同名同义 | `--null-connection` |  |
 | `--threads` | 同名同义 | `--threads` |  |
@@ -139,6 +154,7 @@
 | `--param-filter` | 同名同义 | `--param-filter` |  |
 | `--dbms` | 同名同义 | `--dbms` |  |
 | `--dbms-cred` | 缺口（P3） | — | DBMS 侧凭据（UDF/注册表操作的 EXECUTE AS 等）无入口 |
+| `--esperanto` | 缺口（P3） | — | 与 DBMS 无关的通用枚举引擎未实现（本仓按方言模板枚举） |
 | `--os` | 同名同义 | `--os` |  |
 | `--invalid-bignum` | 同名同义 | `--invalid-bignum` |  |
 | `--invalid-logical` | 同名同义 | `--invalid-logical` |  |
@@ -160,6 +176,7 @@
 | `--not-string` | 同名同义 | `--not-string` |  |
 | `--regexp` | 同名同义 | `--regexp` |  |
 | `--code` | 同名同义 | `--code` |  |
+| `--lengths` | 缺口（P3） | — | 仅按响应长度比较的判定模式未实现（现按文本/相似度比较） |
 | `--smart` | 同名同义 | `--smart` |  |
 | `--text-only` | 同名同义 | `--text-only` |  |
 | `--titles` | 同名同义 | `--titles` |  |
@@ -171,6 +188,8 @@
 | `--technique` | 同名同义 | `--technique` |  |
 | `--time-sec` | 同名同义 | `--time-sec` |  |
 | `--disable-stats` | 明确不做 | — | 本仓无「统计面板」概念（进度行 + 报告即输出面），无开关可关 |
+| `--timeless` | 明确不做 | — | HTTP/2 timeless 时序攻击依赖特定传输层假设，本仓盲注走统计判定 |
+| `--multi-bit` | 缺口（P3） | — | 按渲染行一次读多比特的盲注加速未实现 |
 | `--union-cols` | 同名同义 | `--union-cols` |  |
 | `--union-char` | 明确不做 | — | 同上（占位已移除）；实现需改 marker.js 的 MARKER_RE 与 tamper 保护链（高危区），评估结论为风险 > 收益 |
 | `--union-from` | 同名同义 | `--union-from` |  |
@@ -194,11 +213,13 @@
 | `--current-user` | 同名同义 | `--current-user` |  |
 | `--current-db` | 同名同义 | `--current-db` |  |
 | `--hostname` | 同名同义 | `--hostname` |  |
+| `--audit` | 同名同义 | `--audit` |  |
 | `--is-dba` | 同名同义 | `--is-dba` |  |
 | `--users` | 同名同义 | `--users` |  |
 | `--passwords` | 同名同义 | `--passwords` |  |
 | `--privileges` | 同名同义 | `--privileges` |  |
 | `--roles` | 同名同义 | `--roles` |  |
+| `--links` | 缺口（P3） | — | DBMS link 枚举未实现 |
 | `--dbs` | 同名同义 | `--dbs` |  |
 | `--tables` | 同名同义 | `--tables` |  |
 | `--columns` | 同名同义 | `--columns` |  |
@@ -210,6 +231,7 @@
 | `--comments` | 缺口（P3） | — | 表/列注释枚举（MSSQL/MySQL 的 pg_description 类面）未实现 |
 | `--statements` | 同名同义 | `--statements` |  |
 | `--procs` | 同名同义 | `--procs` |  |
+| `--exclude` | 同名同义 | `--exclude` |  |
 | `--exclude-sysdbs` | 同名同义 | `--exclude-sysdbs` |  |
 | `--pivot-column` | 缺口（P3） | — | 关联表拖库时的主键列指定未实现 |
 | `--where` | 同名同义 | `--where` |  |
@@ -291,12 +313,14 @@
 | `--eta` | 明确不做 | — | 进度行已给目标/点位/耗时；独立 ETA 显示无新信息 |
 | `--flush-session` | 同名同义 | `--flush-session` |  |
 | `--forms` | 同名同义 | `--forms` |  |
+| `--mine-params` | 等价异构 | `--param-mine` |  |
 | `--fresh-queries` | 同名同义 | `--fresh-queries` |  |
 | `--gpage` | 明确不做 | — | Google dork 属目标发现，AGENTS §0 红线（只扫用户明确给出的目标） |
 | `--har` | 默认即覆盖 | — | -r/-m 按内容自动识别 HAR（Burp XML / HAR / Postman / OpenAPI 同一入口），无同名旗标 |
 | `--hex` | 同名同义 | `--hex` |  |
 | `--output-dir` | 等价异构 | `--out` |  |
 | `--parse-errors` | 同名同义 | `--parse-errors` |  |
+| `--auth-refresh` | 部分覆盖 | `--refresh-url` | 无外部脚本刷新钩子；用 --refresh-url 声明式续期，不接受自定义脚本 |
 | `--preprocess` | 等价异构 | `--request-script` |  |
 | `--postprocess` | 同名同义 | `--postprocess` |  |
 | `--repair` | 明确不做 | — | REPAIR TABLE 改写目标库，与「授权只读扫描」定位冲突 |
@@ -321,6 +345,14 @@
 | `--nosql` | 等价异构 | `--no-sql` |  |
 | `--xpath` | 同名同义 | `--xpath` |  |
 | `--ssti` | 等价异构 | `--no-sql` |  |
+| `--xslt` | 缺口（P3） | — | 非 SQL 通道：XSLT 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti） |
+| `--xxe` | 缺口（P3） | — | 非 SQL 通道：XXE 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti） |
+| `--hql` | 缺口（P3） | — | 非 SQL 通道：HQL/JPQL（Hibernate）注入未实现（现支持 graphql/ldap/nosql/xpath/ssti） |
+| `--sparql` | 缺口（P3） | — | 非 SQL 通道：SPARQL 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti） |
+| `--odata` | 缺口（P3） | — | 非 SQL 通道：OData $filter 注入未实现（现支持 graphql/ldap/nosql/xpath/ssti） |
+| `--jwt` | 缺口（P3） | — | JWT 弱点审计未实现（非注入通道，属认证测试面） |
+| `--oob-server` | 部分覆盖 | `--oob-interactsh` | 用 --oob-interactsh 作为带外端点；无本地自托管 OOB 服务端 |
+| `--oob-token` | 缺口（P3） | — | 自托管 OOB 服务端（--oob-server）的鉴权 token 未实现 |
 
 ### Miscellaneous（杂项）
 
@@ -379,5 +411,5 @@ cd server && node --test tests/sqlmapParity.guard.test.js
 2. **引用必须落地**：`同名同义`/`等价异构`/`部分覆盖` 引用的旗标必须真实存在于 args.js ⇒ 防「文档里有、代码里没有」；
 3. **产物即判据**：本页与 JSON 由脚本逐字重算，手改即红；`--refresh` 每次跑都报上游新增/删除的选项面。
 
-> 缺口总数 22（P1 0 / P2 0 / P3 22）；部分覆盖 9。
+> 缺口总数 34（P1 0 / P2 0 / P3 34）；部分覆盖 11。
 > 引用本页数字时，请连**分母与状态口径**一起引用（上表 §一）。

@@ -300,7 +300,7 @@ function wrapSessionLayers(view, scanId, cfg, target) {
   }
   // --safe-url/--safe-freq 保活（SSRF 校验在 client.request 内逐请求执行；失败静默不影响扫描）
   if (typeof cfg.safeUrl === 'string' && /^https?:\/\//i.test(cfg.safeUrl)) {
-    v = /** @type {any} */ (withSafeUrl(v, { safeUrl: cfg.safeUrl, safeFreq: cfg.safeFreq }));
+    v = /** @type {any} */ (withSafeUrl(v, { safeUrl: cfg.safeUrl, safeFreq: cfg.safeFreq, safePost: cfg.safePost }));
   }
   // --csrf-url/--csrf-token 会话层（取页提取 token，每请求携带 + 定期刷新）
   if (typeof cfg.csrfUrl === 'string' && /^https?:\/\//i.test(cfg.csrfUrl)) {
@@ -308,6 +308,7 @@ function wrapSessionLayers(view, scanId, cfg, target) {
       csrfUrl: cfg.csrfUrl,
       csrfTokenName: cfg.csrfTokenName,
       csrfMethod: cfg.csrfMethod,
+      csrfData: cfg.csrfData,
       refreshFreq: cfg.csrfRefreshFreq,
     }));
   }

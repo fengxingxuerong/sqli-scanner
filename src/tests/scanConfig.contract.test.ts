@@ -341,7 +341,7 @@ const TUNING_NO_UI_KEYS = [
 ];
 
 // D352 introduced this REST/MCP budget; the Web form does not expose a total duration yet.
-const KNOWN_MISSING_UI_KEYS = new Set([...CAPABILITY_GAP_KEYS, ...TUNING_NO_UI_KEYS, ...'chunked skipUrlencode skipXmlencode skipWaf retryOn crawlExclude os encoding charset fingerprint booleanXor totalTimeoutMs requestConcurrency'.split(' ')]); // [D199+D202] 协议形态/强制面 10 键 + [D308] booleanXor + [D354] requestConcurrency（字符串生成，避免与白名单列表产生 duplication 同构窗口）
+const KNOWN_MISSING_UI_KEYS = new Set([...CAPABILITY_GAP_KEYS, ...TUNING_NO_UI_KEYS, ...'chunked skipUrlencode skipXmlencode skipWaf retryOn crawlExclude os encoding charset fingerprint booleanXor totalTimeoutMs requestConcurrency csrfData safePost'.split(' ')]); // [D199+D202] 协议形态/强制面 10 键 + [D308] booleanXor + [D354] requestConcurrency（字符串生成，避免与白名单列表产生 duplication 同构窗口）
 
   it('④ 后端可达但前端无入口的键，必须登记在 KNOWN_MISSING_UI_KEYS（防新增键静默断链）', () => {
     const uncovered = BACKEND_KNOWN_CFG_KEYS.filter(

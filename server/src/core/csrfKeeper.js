@@ -62,14 +62,28 @@ const clampFreq = (v) => {
  * @param {{token:{name:string,value:string}|null, fetched:boolean}} state 会话态（取页计数/告警节流）
  * @param {object} [opts] 触发请求的 opts（继承 proxy/wafEvasion）
  */
+/**
+ * [D379 对标 sqlmap --csrf-data] 取 token 页的请求参数：非 GET/HEAD 且给了 csrfData 时
+ * 附带 urlencoded 表单体（多步令牌页）；GET/HEAD 不带体。拆出以控 fetchTokenFrom 复杂度。
+ * @param {{csrfUrl:string, csrfData?:string, csrfMethod?:string}} cfg
+ * @param {object} [opts] 触发请求的 opts（继承 proxy/wafEvasion）
+ */
+function tokenPageRequest(cfg, opts) {
+  const method = String(cfg.csrfMethod || 'GET').toUpperCase();
+  const body = typeof cfg.csrfData === 'string' && cfg.csrfData.trim() ? cfg.csrfData.trim() : '';
+  const withBody = body && method !== 'GET' && method !== 'HEAD';
+  return {
+    method,
+    url: cfg.csrfUrl,
+    ...(withBody ? { data: body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } } : {}),
+    proxy: opts?.proxy,
+    wafEvasion: opts?.wafEvasion,
+  };
+}
+
 async function fetchTokenFrom(client, cfg, state, opts) {
   try {
-    const res = await client.request({
-      method: String(cfg.csrfMethod || 'GET').toUpperCase(),
-      url: cfg.csrfUrl,
-      proxy: opts?.proxy,
-      wafEvasion: opts?.wafEvasion,
-    });
+    const res = await client.request(tokenPageRequest(cfg, opts));
     const hit = extractCsrfToken(res?.data ?? '', cfg.csrfTokenName);
     if (hit) {
       state.token = hit;
@@ -117,7 +131,7 @@ function makeCsrfHeadView(client, api) {
 /**
  * 包装扫描级 httpClient 视图：每请求自动携带/定期刷新 CSRF token。
  * @param {object} client 原始 httpClient 视图（request/headRequest）
- * @param {{csrfUrl:string, csrfTokenName?:string, csrfMethod?:string, refreshFreq?:number}} cfg
+ * @param {{csrfUrl:string, csrfTokenName?:string, csrfMethod?:string, csrfData?:string, refreshFreq?:number}} cfg
  */
 export function withCsrf(client, cfg) {
   // refreshFreq 是内部形参名：入口键是 csrfRefreshFreq（REST/CLI），scanClient 传入时改名。

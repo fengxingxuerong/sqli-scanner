@@ -69,9 +69,9 @@ const KNOWN_CFG_KEYS = new Set([
   'extractConcurrency', 'dumpMaxRows', 'timeBlindSamples', 'maxColumnsGuess', 'dumpRowLimit',
   'dumpConcurrency', 'dumpDatabaseConcurrency', 'crawlForms', 'crawlDepth', 'auth', 'proxy', 'techniques',
   // [sqlmap 对标] 行范围导出 + 保活探测（--start/--stop/--safe-url/--safe-freq）
-  'dumpStart', 'dumpStop', 'safeUrl', 'safeFreq',
+  'dumpStart', 'dumpStop', 'safeUrl', 'safeFreq', 'safePost',
   // [sqlmap 对标 2026-09-14] --csrf-url/--csrf-token/--csrf-method（CSRF 会话层）
-  'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq',
+  'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData',
   'skipParams',
   // [D41 2026-10-11 对标 sqlmap -p/--param-exclude/--param-filter] 注入点筛选三件套
   //（scalarsCore 归一化 → engine/paramSelection.js 在 TargetParser 收口，筛光即硬拒）

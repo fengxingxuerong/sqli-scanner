@@ -244,10 +244,12 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
    --stop <n>                拖库结束行号（对标 sqlmap --stop，绝对行号，0=不限）
    --safe-url <url>          保活 URL：扫描期间定期 GET 维持会话（对标 sqlmap --safe-url）
    --safe-freq <n>           每 n 个请求触发一次保活访问（默认 1，配合 --safe-url）
+   --safe-post <data>        保活请求体（urlencoded），给了即改发 POST（对标 sqlmap --safe-post）
    --csrf-url <url>         CSRF 取页 URL：扫描前 GET 提取 token，每请求自动携带（对标 sqlmap --csrf-url）
    --csrf-token <name>      anti-CSRF 字段名（缺省自动探测常见名：csrf_token/_csrf/token 等）
    --csrf-method <m>        取页方法（默认 GET）
    --csrf-refresh <n>       每 n 个请求刷新一次 token（默认 50）
+   --csrf-data <data>       取 CSRF token 的附加表单体（urlencoded，配合 --csrf-method POST）
    --skip <params>          排除指定参数不测（逗号分隔参数名，对标 sqlmap --skip）
   -D, --db <dbname>         数据库（枚举目标）
   -T, --table <tablename>   表（枚举目标）

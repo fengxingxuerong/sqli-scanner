@@ -28,8 +28,11 @@ const clampFreq = (v) => {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, 10000) : 1;
 };
 
-export function withSafeUrl(client, { safeUrl, safeFreq }) {
+export function withSafeUrl(client, { safeUrl, safeFreq, safePost }) {
   const freq = clampFreq(safeFreq);
+  // [D379 对标 sqlmap --safe-post] 保活请求默认 GET；给了表单体即改发 POST（会改状态的
+  // 会话用 POST 保活）。体形态与 loginFlow 一致：urlencoded 原始字符串。
+  const keepAliveBody = typeof safePost === 'string' && safePost.trim() ? safePost.trim() : '';
   let count = 0;
 
   // [D279] 保活触发逻辑抽单缝：request 与 headRequest 共用**同一个计数器** ——
@@ -49,8 +52,11 @@ export function withSafeUrl(client, { safeUrl, safeFreq }) {
         );
       }
       await client.request({
-        method: 'GET',
+        method: keepAliveBody ? 'POST' : 'GET',
         url: safeUrl,
+        ...(keepAliveBody
+          ? { data: keepAliveBody, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }
+          : {}),
         proxy,
         ...(inheritAuth ? { auth } : {}),
         wafEvasion,

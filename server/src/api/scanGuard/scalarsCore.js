@@ -137,6 +137,10 @@ function applySafeUrlGuard(config, cfg, scopeRules) {
       config.safeUrl = clampStr(cfg.safeUrl.trim(), '', 2000);
       const safeFreq = pickInt(cfg, 'safeFreq', defaults.safeFreq, 1, 10000);
       if (safeFreq !== undefined) config.safeFreq = safeFreq;
+      // [D379 对标 sqlmap --safe-post] 保活 POST 体（随 safeUrl 同批生效）
+      if (typeof cfg.safePost === 'string' && cfg.safePost.trim()) {
+        config.safePost = clampStr(cfg.safePost.trim(), '', 4096);
+      }
     }
   }
 }
@@ -169,6 +173,10 @@ function applyCsrfGuard(config, cfg, scopeRules) {
       }
       const csrfFreq = pickInt(cfg, 'csrfRefreshFreq', defaults.csrfRefreshFreq, 1, 10000);
       if (csrfFreq !== undefined) config.csrfRefreshFreq = csrfFreq;
+      // [D379 对标 sqlmap --csrf-data] 取 token POST 的附加表单体
+      if (typeof cfg.csrfData === 'string' && cfg.csrfData.trim()) {
+        config.csrfData = clampStr(cfg.csrfData.trim(), '', 4096);
+      }
     }
   }
 }

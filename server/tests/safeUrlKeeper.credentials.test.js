@@ -64,3 +64,34 @@ test('safeUrl 非法时不影响扫描请求本身', async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(calls.map((c) => c.url).filter(Boolean), ['http://app.test/item?id=1']);
 });
+
+// [D379 对标 sqlmap --safe-post] 给 safePost 即改发 POST + urlencoded 表单体
+test('safe-post：保活改发 POST 并带 urlencoded 体；同源仍继承 auth、跨源仍剥离', async () => {
+  const { calls, client } = mockClient();
+  const wrapped = withSafeUrl(client, {
+    safeUrl: 'http://app.test/keep', safeFreq: 1, safePost: 'op=heartbeat&sid=1',
+  });
+  await wrapped.request({ url: 'http://app.test/item?id=1', auth: AUTH });
+  assert.equal(calls[0].method, 'POST');
+  assert.equal(calls[0].data, 'op=heartbeat&sid=1');
+  assert.equal(calls[0].headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.deepEqual(calls[0].auth, AUTH, '同源保活仍继承 auth');
+
+  const cross = mockClient();
+  const crossWrapped = withSafeUrl(cross.client, {
+    safeUrl: 'http://gateway.test/keep', safeFreq: 1, safePost: 'x=1',
+  });
+  await crossWrapped.request({ url: 'http://app.test/item?id=1', auth: AUTH, proxy: 'http://127.0.0.1:8080' });
+  assert.equal(cross.calls[0].method, 'POST');
+  assert.equal(cross.calls[0].auth, undefined, '跨源保活仍不得外送凭据');
+  assert.equal(cross.calls[0].proxy, 'http://127.0.0.1:8080');
+});
+
+test('safe-post 缺席：保活维持 GET 且无请求体（零回归）', async () => {
+  const { calls, client } = mockClient();
+  const wrapped = withSafeUrl(client, { safeUrl: 'http://app.test/keep', safeFreq: 1 });
+  await wrapped.request({ url: 'http://app.test/item?id=1' });
+  assert.equal(calls[0].method, 'GET');
+  assert.equal(calls[0].data, undefined);
+  assert.equal(calls[0].headers, undefined);
+});

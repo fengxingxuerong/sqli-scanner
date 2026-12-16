@@ -279,9 +279,13 @@ export const defaults = {
   csrfTokenName: '',
   csrfMethod: 'GET',
   csrfRefreshFreq: 50,
+  // [D379 对标 sqlmap --csrf-data] 取 CSRF token 的 POST 附加表单体（空=不带体）
+  csrfData: '',
   // 维持目标应用会话/防空闲锁死。safeUrl 为空时关闭。SSRF 校验由 HttpClient.request 逐请求执行。
   safeUrl: '',
   safeFreq: 0,
+  // [D379 对标 sqlmap --safe-post] 保活请求体（非空 ⇒ 保活改发 POST + urlencoded 体）
+  safePost: '',
   extractConcurrency: 4, // 盲注二分提取并发度（多字符并行二分提速；受目标限速/WAF 敏感度约束）
   dumpConcurrency: 4, // 多表拖库并发度（同库内表级并发，受目标限速/WAF 敏感度约束）
   dumpDatabaseConcurrency: 2, // 跨库拖库并发度（库级并发；默认 2 较保守，受目标限速/WAF 敏感度约束）
