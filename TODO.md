@@ -5,6 +5,47 @@
 
 ---
 
+## 2026-12-17 批次 D388 · 本地靶场实测与 WebView2 未保存确认框修复
+
+- **靶场实测**：real-world-lab 全部通过（注入点召回 8/8、误报 0）；recall-e2e 16/16 通过（MySQL 场景按设计跳过，需 3307 实例）；DVWA+MariaDB 扫出 3 条注入（High、MariaDB、exit 2）；桌面端隐藏窗口+CDP 对 real-world-lab 12/12 通过（扫描/报告/历史/删除确认/诊断 11/11/未保存守卫）。
+- **实测修复**：Tauri WebView2 的 `window.confirm` 静默返回 true，改用应用内 `UnsavedGuardDialog`（`runGuardedLeave` 队列 + 全局弹窗），新增组件测试；重建 dist 与 exe。
+- **备注**：DVWA 首轮请求有超时告警，经自适应重试后结论可信度 ok；recall-e2e 的 MySQL 两场景未跑（无 3307 实例）。
+- **验证**：前端 707/707、gate:fast 25/25（详见 CHANGELOG D388）。
+
+---
+
+## 2026-12-17 批次 D387 · 历史检索与操作保护、缩放适配与桌面验收自动化
+
+- **历史记录**：搜索（URL / scanId）、风险/结果/来源筛选、筛选空态与清除、页码收敛；删除二次确认与反馈；续跑单飞防重复点击。
+- **操作保护与统一反馈**：导出/扫描启动单飞守卫；扫描表单未保存站内/关闭确认；`OperationFeedback` 统一 Snackbar+Alert。
+- **缩放适配**：`test:layout` 覆盖 125%/150%/200% 视口与诊断页，60/60 通过。
+- **验收自动化**：`scripts/desktop-acceptance.mjs`（launches/soak/inject/--selftest）+ npm 脚本；隐藏窗口模式不抢前台；50/50 连续启停通过，短时长稳冒烟通过，异常数据与引擎强杀注入通过。
+- **待人工/长时间项**：`npm run acceptance:soak` 完整 8 小时长稳需本机长时运行；125%/150%/200% 真机桌面缩放已用等效 CSS 视口自动化验证，建议实际 Windows 显示设置下人工抽查一次。
+- **验证**：详见 CHANGELOG D387。
+
+---
+
+## 2026-12-17 批次 D386 · 系统诊断中心、数据安全与桌面稳定性
+
+- **系统诊断中心**：新增 `/diagnostics` 页面（顶栏「诊断」入口）：应用版本（界面/壳/引擎一致性 + 构建时间 + 源码版本）、桌面窗口、后台进程、WebView2、数据目录、磁盘空间、本地配置、历史数据、台账完整性、MCP 工具接口、日志文件；支持重新检测 / 复制诊断信息 / 导出脱敏日志。
+- **版本统一**：构建期注入构建时间与源码版本（前端 `vite.config.ts` + 壳 `src-tauri/build.rs` 同口径）；顶栏版本角标与启动等待页展示版本信息。
+- **数据安全**：台账产物原子写（临时文件 + rename）、索引尾部半行自愈并备份、prune 前滚动备份 `index.jsonl.bak`、`/api/health` 暴露完整性计数；损坏 `meta.json` 不再抛错；前端诊断信息与日志导出统一脱敏。
+- **窗口聚焦**：启动器改为 `AttachThreadInput` 组合置前，失败时 `FlashWindowEx` 闪烁任务栏；进程存在但无可见窗口才报错。
+- **Rust 诊断命令**：`get_desktop_diagnostics` / `read_diagnostic_logs`（只返回状态与计数，不回传绝对路径与 token）。
+- **只读 MCP**：`D:/1/desktop-health-mcp` 扩为 7 个只读工具（版本 / 资源 / 数据完整性 / 脱敏日志摘要 / 运行环境 / 自检 + 原桌面状态）。
+- **验证**：前端 683/683、服务端 4651 用例（4645 pass / 0 fail / 6 skip）、`gate:fast` 22/22、Rust `cargo test --lib` 7/7 + clippy 通过；真机 `/diagnostics` 11/11 正常、重新检测/复制诊断（已脱敏）可用，二次启动 `focused=True` 单实例。详见 CHANGELOG D386；后续待办：8 小时长稳测试、50 次连续启停自动化、125%/150%/200% 缩放比例实测、网络异常与异常数据文件注入回归。
+
+---
+
+## 2026-12-17 批次 D385 · 桌面端功能回归补测：深链导出与跨源响应头
+
+- **现象 1**：深链 `/report/:id`（刷新/从历史页直接打开/外链进入）时，报告页能显示报告，但「导出报告 / AI 分析」按钮全部禁用。根因：`ReportExport` 只用 `store.scanId` 判禁用，而深链页面没有 SPA 扫描会话，`scanId` 为空。修复改为优先取当前展示报告的 `report.scanId`（抽纯函数，避免组件顶到复杂度/行数基线）。
+- **现象 2**：桌面 WebView 从 `http://tauri.localhost` 跨源 fetch `127.0.0.1:*` 导出报告时，服务端虽返回 `Content-Disposition`，但浏览器默认不向 JS 暴露该响应头；前端 `exportReport` 的「必须是文件」守卫读不到它，把成功的 HTML 正文当成错误提示「导出失败（HTTP 200）」。修复：`server/index.js` 的 CORS `exposedHeaders` 增加 `Content-Disposition` 与 `X-Error-Code`。
+- **验证**：新增 `src/tests/reportExport.test.tsx` 深链导出用例与 `server/tests/api.csrfGuard.test.js` 暴露头用例；重建 dist + sidecar + 生产模式 debug 壳；真机 CDP：深链报告导出按钮可用，HTML 导出经原生对话框成功落盘到 `%LOCALAPPDATA%` 下（13KB 报告正文），AI 无 key 时展示明确错误不崩溃；引擎强杀后自动重启并清除横幅（两轮：直接启动与启动器启动均通过）；利用台未勾选授权时执行被拦并提示。
+- **边界**：未配置 AI key，故只验证错误态；利用台只验证授权前置校验与跨页传参，未执行高危 SQL 利用。
+
+---
+
 ## 2026-12-17 批次 D384 · 桌面端全链路问题排查：启动/交互/路径/权限/健壮性
 
 - **启动运行**：`tauri.conf.json` 的 CSP `connect-src` 放行 `ipc: http://ipc.localhost`（此前每次 Tauri IPC 都被 CSP 拦后回退 postMessage，控制台持续报错）；Rust 壳 `spawn_engine` 改为异步回填 token（不再在 setup 阻塞等 5s），EngineStatus 带 generation + error，spawn 失败即时可见；`stop_engine` 清空实连信息；新增 `default_file_dir` 命令把导出/导入对话框默认落到用户可写的下载/文档目录（中文用户名路径正常）；壳经 `SQLI_PARENT_PID` 告知引擎自身 pid。

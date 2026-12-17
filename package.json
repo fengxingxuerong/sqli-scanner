@@ -10,6 +10,9 @@
   "scripts": {
     "acceptance": "node e2e/acceptance.mjs",
     "acceptance:sandbox": "python e2e/run-with-sandbox.py e2e/acceptance.mjs",
+    "acceptance:desktop": "node scripts/desktop-acceptance.mjs launches --count 50",
+    "acceptance:inject": "node scripts/desktop-acceptance.mjs inject",
+    "acceptance:soak": "node scripts/desktop-acceptance.mjs soak --hours 8",
     "agent:check": "node scripts/agent-manifest-check.mjs",
     "agent:check:selftest": "node scripts/agent-manifest-check.mjs --selftest",
     "mcp:compat": "node scripts/mcp-client-compat.mjs",

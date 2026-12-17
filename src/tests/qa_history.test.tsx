@@ -3,7 +3,7 @@
 // localStorage 容错（损坏 JSON 不崩）、useEvents(scan_completed) 自动落库、
 // 以及 HistoryPage UI 列出/回溯/删除。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
 import HistoryPage from '../pages/HistoryPage';
@@ -158,9 +158,14 @@ describe('F-17 HistoryPage UI', () => {
     // 新的 HistoryPage 使用 navigate 跳转，report 不直接写入 store
     // 测试通过不抛错来验证
 
-    // 删除 a（两条记录各有删除按钮，取第一条）
+    // 删除 a（两条记录各有删除按钮，取第一条）：[D387] 需二次确认，防止误删
     const delButtons = screen.getAllByLabelText('删除');
     fireEvent.click(delButtons[0]);
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('删除本地历史记录')).toBeTruthy();
+    expect(within(dialog).getByText(/http:\/\/a/)).toBeTruthy();
+    expect(useScanStore.getState().history.find((r) => r.scanId === 'a')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: '确认删除' }));
     const h = useScanStore.getState().history;
     expect(h.find((r) => r.scanId === 'a')).toBeUndefined();
     expect(h.find((r) => r.scanId === 'b')).toBeDefined();

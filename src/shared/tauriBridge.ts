@@ -1,5 +1,6 @@
 // Tauri 桥接：Web 版为 no-op；Tauri 版通过 @tauri-apps/api 与系统交互。
 // 业务组件不感知差异，统一经本模块调用引擎启停与文件保存。
+import type { DesktopDiagnostics, DiagnosticLogs } from './diagnostics';
 
 let tauriAvailable = false;
 try {
@@ -203,6 +204,42 @@ export const tauriBridge = {
     if (!tauriAvailable) return;
     const { invoke } = await import('@tauri-apps/api/core');
     await invoke('stop_engine').catch(() => undefined);
+  },
+
+  // [D386-FIX] 桌面端剪贴板：WebView2 的 navigator.clipboard 在无权限上下文会静默失败，
+  // 由 Rust 侧 Win32 API 直接写入（零新增依赖）。Web 版返回 false，交给浏览器通道。
+  async copyText(text: string): Promise<boolean> {
+    if (!tauriAvailable) return false;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      return await invoke<boolean>('copy_to_clipboard', { text });
+    } catch {
+      return false;
+    }
+  },
+
+  // [D386] 系统诊断：壳侧版本/源码版本/数据目录可写性/磁盘空间/引擎状态（非桌面版返回 null）
+  async getDesktopDiagnostics(): Promise<DesktopDiagnostics | null> {
+    if (!tauriAvailable) return null;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const raw = await invoke<DesktopDiagnostics>('get_desktop_diagnostics');
+      return raw && typeof raw.appVersion === 'string' ? raw : null;
+    } catch {
+      return null;
+    }
+  },
+
+  // [D386] 读取诊断日志尾部（launcher.log / engine.log 等；内容由调用方统一脱敏）
+  async readDiagnosticLogs(): Promise<DiagnosticLogs | null> {
+    if (!tauriAvailable) return null;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      const raw = await invoke<DiagnosticLogs>('read_diagnostic_logs');
+      return raw && Array.isArray(raw.files) ? raw : null;
+    } catch {
+      return null;
+    }
   },
 
   // 保存文件（导出报告）。Web 版用浏览器下载；Tauri 版用 dialog 选择路径落盘

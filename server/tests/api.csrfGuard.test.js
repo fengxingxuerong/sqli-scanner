@@ -27,6 +27,16 @@ async function withApp(fn) {
 const post = (base, path, opts = {}) =>
   fetch(`${base}${path}`, { method: 'POST', ...opts });
 
+test('CORS 暴露 Content-Disposition / X-Error-Code：桌面跨源导出能读到文件名头', async () => {
+  await withApp(async (base) => {
+    const res = await fetch(`${base}/api/tampers`, { headers: { Origin: 'http://tauri.localhost' } });
+    assert.equal(res.headers.get('access-control-allow-origin'), 'http://tauri.localhost');
+    const exposed = res.headers.get('access-control-expose-headers') || '';
+    assert.match(exposed, /content-disposition/i, '未暴露该头 ⇒ 前端导出守卫生效但把成功响应误判为错误');
+    assert.match(exposed, /x-error-code/i);
+  });
+});
+
 test('跨站 Origin 的变更请求：403，且不进入业务逻辑', async () => {
   await withApp(async (base) => {
     const res = await post(base, '/api/scan/start', {

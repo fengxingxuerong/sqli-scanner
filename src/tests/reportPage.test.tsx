@@ -9,6 +9,7 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ReportPage from '../pages/ReportPage';
 import { useScanStore } from '../store/scanStore';
 import type { ReportModel } from '../shared/types';
+import { DEFAULT_CONFIG } from '../shared/constants';
 
 const { getReportMock, startScanMock } = vi.hoisted(() => ({
   getReportMock: vi.fn(),
@@ -78,7 +79,7 @@ describe('ReportPage · 加载分支', () => {
   });
 
   it('SPA 导航到不存在的报告：不得展示 store 里上一份报告（按路由 id 校验）', async () => {
-    const stale = makeReport({ scanId: 'other', target: { baseUrl: 'http://stale-target', method: 'GET', bodyParams: {}, cookieParams: {}, headerParams: {} } });
+    const stale = makeReport({ scanId: 'other', target: { id: 'other', baseUrl: 'http://stale-target', method: 'GET', bodyParams: {}, cookieParams: {}, headerParams: {}, config: { ...DEFAULT_CONFIG } } });
     useScanStore.getState().setReport(stale);
     getReportMock.mockResolvedValueOnce(null);
     renderPage('missing');

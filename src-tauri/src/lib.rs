@@ -367,6 +367,293 @@ fn default_file_dir(app: tauri::AppHandle) -> Option<String> {
     None
 }
 
+/// [D386-FIX] 桌面端复制日志：WebView2 的 navigator.clipboard.writeText 在无权限上下文
+/// 会静默失败，document.execCommand('copy') 在本机也不落剪贴板。用 Win32 剪贴板 API
+/// 直接写入（零新增依赖），前端 tauriBridge.copyText 优先走这里；非 Windows 返回 false
+/// 让浏览器通道接管。
+#[cfg(windows)]
+fn copy_to_clipboard_win(text: &str) -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn OpenClipboard(h_wnd: *mut std::ffi::c_void) -> i32;
+        fn EmptyClipboard() -> i32;
+        fn SetClipboardData(u_format: u32, h_mem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        fn CloseClipboard() -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalAlloc(u_flags: u32, dw_bytes: usize) -> *mut std::ffi::c_void;
+        fn GlobalLock(h_mem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+        fn GlobalUnlock(h_mem: *mut std::ffi::c_void) -> i32;
+        fn GlobalFree(h_mem: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    }
+    const GMEM_MOVEABLE: u32 = 0x0002;
+    const CF_UNICODETEXT: u32 = 13;
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    units.push(0);
+    unsafe {
+        let handle = GlobalAlloc(GMEM_MOVEABLE, units.len() * std::mem::size_of::<u16>());
+        if handle.is_null() {
+            return false;
+        }
+        let ptr = GlobalLock(handle);
+        if ptr.is_null() {
+            GlobalFree(handle);
+            return false;
+        }
+        std::ptr::copy_nonoverlapping(units.as_ptr(), ptr as *mut u16, units.len());
+        GlobalUnlock(handle);
+        if OpenClipboard(std::ptr::null_mut()) == 0 {
+            GlobalFree(handle);
+            return false;
+        }
+        EmptyClipboard();
+        let ok = !SetClipboardData(CF_UNICODETEXT, handle).is_null();
+        CloseClipboard();
+        // 成功时句柄归系统所有，不能在此释放；失败时自行回收。
+        if !ok {
+            GlobalFree(handle);
+        }
+        ok
+    }
+}
+
+#[tauri::command]
+fn copy_to_clipboard(text: String) -> Result<bool, String> {
+    #[cfg(windows)]
+    {
+        Ok(copy_to_clipboard_win(&text))
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = text;
+        Ok(false)
+    }
+}
+
+// [D386] 系统诊断中心：壳侧只返回状态/计数与语义化目录类型，绝不返回绝对路径或 token
+// 原文（复制/导出的诊断信息还会在 frontend 再脱敏一次，双层保险）。
+
+/// 诊断用数据目录（与 sidecar 台账目录同优先级，但不回传绝对路径）。
+/// 返回 (目录, 语义类型：custom=SQLI_LEDGER_DIR / userData=LOCALAPPDATA / installDir=兜底)。
+fn diagnostics_data_dir() -> (std::path::PathBuf, &'static str) {
+    if let Some(v) = std::env::var("SQLI_LEDGER_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        return (std::path::PathBuf::from(v), "custom");
+    }
+    if let Some(base) = std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        return (std::path::Path::new(&base).join("sqli-scanner"), "userData");
+    }
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+    {
+        return (dir.join("data"), "installDir");
+    }
+    (std::path::PathBuf::from("data"), "installDir")
+}
+
+/// 目录可写探测：写一个临时探针文件后删除（不修改任何业务数据）。
+fn probe_writable(dir: &std::path::Path) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(format!(".diag-write-probe-{}", std::process::id()));
+    match std::fs::write(&probe, b"ok") {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// 找到最近的已存在祖先目录（数据目录尚未创建时用它查磁盘空间）。
+fn nearest_existing_dir(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let mut cur = dir;
+    loop {
+        if cur.exists() {
+            return Some(cur.to_path_buf());
+        }
+        match cur.parent() {
+            Some(parent) if parent != cur => cur = parent,
+            _ => return None,
+        }
+    }
+}
+
+/// 磁盘空间（Windows：GetDiskFreeSpaceExW，零新增依赖）；返回 (可用字节, 总字节)。
+#[cfg(windows)]
+fn disk_space(dir: &std::path::Path) -> Option<(u64, u64)> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(
+            lp_directory_name: *const u16,
+            lp_free_bytes_available_to_caller: *mut u64,
+            lp_total_number_of_bytes: *mut u64,
+            lp_total_number_of_free_bytes: *mut u64,
+        ) -> i32;
+    }
+    use std::os::windows::ffi::OsStrExt;
+    let wide: Vec<u16> = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let (mut available, mut total, mut free) = (0u64, 0u64, 0u64);
+    let ok = unsafe { GetDiskFreeSpaceExW(wide.as_ptr(), &mut available, &mut total, &mut free) };
+    if ok != 0 {
+        Some((available, total))
+    } else {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+fn disk_space(_dir: &std::path::Path) -> Option<(u64, u64)> {
+    None
+}
+
+fn unix_ms(time: std::time::SystemTime) -> Option<u64> {
+    time.duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_millis() as u64)
+}
+
+/// 系统诊断快照（只含版本/状态/计数，不含路径与凭据）。
+#[tauri::command]
+fn get_desktop_diagnostics(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let (dir, scope) = diagnostics_data_dir();
+    let writable = probe_writable(&dir);
+    let (free_bytes, total_bytes) = nearest_existing_dir(&dir)
+        .and_then(|existing| disk_space(&existing))
+        .map_or((None, None), |(free, total)| (Some(free), Some(total)));
+    let exe_build_ms = std::env::current_exe()
+        .ok()
+        .and_then(|p| std::fs::metadata(p).ok())
+        .and_then(|m| m.modified().ok())
+        .and_then(unix_ms);
+    let engine = app.try_state::<EngineInfo>().and_then(|state| {
+        state
+            .0
+            .lock()
+            .ok()
+            .map(|g| (g.port, !g.token.is_empty(), g.error.clone()))
+    });
+    let (port, token_ready, error) = match engine {
+        Some((port, token_ready, error)) => (Some(port), token_ready, error),
+        None => (None, false, Some("引擎状态不可用".to_string())),
+    };
+    Ok(serde_json::json!({
+        "appVersion": env!("CARGO_PKG_VERSION"),
+        "sourceRev": env!("SQLI_SOURCE_REV"),
+        "exeBuildMs": exe_build_ms,
+        "dataDir": {
+            "scope": scope,
+            "writable": writable,
+            "freeBytes": free_bytes,
+            "totalBytes": total_bytes,
+        },
+        "engine": {
+            "port": port,
+            "tokenReady": token_ready,
+            "error": error,
+        }
+    }))
+}
+
+/// 读取日志尾部（从尾部最多 48KB / 200 行；中途截断时丢弃不完整的首行）。
+fn read_log_tail(
+    path: &std::path::Path,
+    max_bytes: usize,
+    max_lines: usize,
+) -> Option<serde_json::Value> {
+    use std::io::{Read, Seek, SeekFrom};
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let size = meta.len();
+    let read_len = size.min(max_bytes as u64) as usize;
+    let mut file = std::fs::File::open(path).ok()?;
+    if size > read_len as u64 {
+        let _ = file.seek(SeekFrom::Start(size - read_len as u64));
+    }
+    let mut buf = vec![0u8; read_len];
+    let n = file.read(&mut buf).ok()?;
+    buf.truncate(n);
+    let raw = String::from_utf8_lossy(&buf).into_owned();
+    let text = if size > read_len as u64 {
+        raw.split_once('\n')
+            .map_or(String::new(), |(_, rest)| rest.to_string())
+    } else {
+        raw
+    };
+    let lines: Vec<&str> = text.lines().collect();
+    let tail = if lines.len() > max_lines {
+        lines[lines.len() - max_lines..].join("\n")
+    } else {
+        lines.join("\n")
+    };
+    Some(serde_json::json!({
+        "modifiedMs": meta.modified().ok().and_then(unix_ms),
+        "sizeBytes": size,
+        "tail": tail,
+    }))
+}
+
+/// 读取已知诊断日志文件的尾部（内容交由前端统一脱敏后再展示/导出）。
+#[tauri::command]
+fn read_diagnostic_logs() -> Result<serde_json::Value, String> {
+    let mut candidates: Vec<(String, std::path::PathBuf)> = Vec::new();
+    if let Some(local) = std::env::var("LOCALAPPDATA")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+    {
+        let base = std::path::Path::new(&local).join("sqli-scanner");
+        candidates.push(("launcher.log".to_string(), base.join("launcher.log")));
+        candidates.push((
+            "engine.log".to_string(),
+            base.join("logs").join("engine.log"),
+        ));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidates.push((
+            "engine-cwd.log".to_string(),
+            cwd.join("logs").join("engine.log"),
+        ));
+    }
+    candidates.push((
+        "engine-temp.log".to_string(),
+        std::env::temp_dir().join("sqli-scanner").join("engine.log"),
+    ));
+    let mut seen = std::collections::HashSet::new();
+    let mut files = Vec::new();
+    for (name, path) in candidates {
+        let key = path.to_string_lossy().to_lowercase();
+        if !seen.insert(key) {
+            continue;
+        }
+        if let Some(info) = read_log_tail(&path, 48 * 1024, 200) {
+            files.push(serde_json::json!({
+                "name": name,
+                "modifiedMs": info.get("modifiedMs").cloned().unwrap_or(serde_json::Value::Null),
+                "sizeBytes": info.get("sizeBytes").cloned().unwrap_or(serde_json::Value::Null),
+                "tail": info.get("tail").cloned().unwrap_or(serde_json::Value::Null),
+            }));
+        }
+    }
+    Ok(serde_json::json!({
+        "generatedMs": unix_ms(std::time::SystemTime::now()),
+        "files": files,
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -378,6 +665,31 @@ pub fn run() {
         )))
         .manage(EngineInfo(std::sync::Mutex::new(EngineStatus::default())))
         .setup(|app| {
+            // [D387] 窗口以隐藏态创建：验收自动化可设 SQLI_ACCEPTANCE_HIDDEN=1 让应用
+            // 全程后台运行（不显示窗口、不抢用户前台）；正常启动则在 setup 立即显示并聚焦。
+            let hidden = std::env::var("SQLI_ACCEPTANCE_HIDDEN")
+                .map(|v| v == "1")
+                .unwrap_or(false);
+            if let Some(window) = app.get_webview_window("main") {
+                if !hidden {
+                    let _ = window.show();
+                    let _ = window.set_focus();
+                }
+            }
+            // [D387] 验收模式自动退出（毫秒）：走 app.exit 正常退出路径，用于隐藏窗口的
+            // 连续启停压测——隐藏窗口无 MainWindowHandle，外部无法用 CloseMainWindow 关闭。
+            if hidden {
+                if let Some(ms) = std::env::var("SQLI_ACCEPTANCE_EXIT_AFTER_MS")
+                    .ok()
+                    .and_then(|v| v.parse::<u64>().ok())
+                {
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                        handle.exit(0);
+                    });
+                }
+            }
             // 应用启动时拉起本地检测引擎
             spawn_engine(app.handle());
             Ok(())
@@ -386,7 +698,10 @@ pub fn run() {
             start_engine,
             stop_engine,
             get_engine_info,
-            default_file_dir
+            default_file_dir,
+            copy_to_clipboard,
+            get_desktop_diagnostics,
+            read_diagnostic_logs
         ])
         .build(tauri::generate_context!())
         .expect("构建 Tauri 应用失败");

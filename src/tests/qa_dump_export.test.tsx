@@ -2,7 +2,7 @@
 //   ① dumpExport 纯函数：hasDumpData 判定、dumpToCsv（sqlmap --dump 形态：库/表/列/行）、dumpToJson
 //   ② ReportExport UI：存在拖库数据时按钮可用并触发下载，无数据时禁用
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { useScanStore } from '../store/scanStore';
 import ReportExport from '../components/ReportExport';
 import { hasDumpData, dumpToCsv, dumpToJson } from '../shared/dumpExport';
@@ -77,7 +77,7 @@ describe('P2-S7 dumpExport 纯函数', () => {
 
 // ===== ② ReportExport UI =====
 describe('P2-S7 ReportExport 拖库导出入口', () => {
-  it('存在拖库数据：按钮可用，点击触发 saveFile（CSV/JSON 各自内容与文件名）', () => {
+  it('存在拖库数据：按钮可用，点击触发 saveFile（CSV/JSON 各自内容与文件名）', async () => {
     useScanStore.setState({ scanId: 's1', report: { scanId: 's1', data: DATA } as any });
     render(<ReportExport />);
 
@@ -93,8 +93,10 @@ describe('P2-S7 ReportExport 拖库导出入口', () => {
     expect(String(csvContent)).toContain('## appdb.users');
     expect(csvMime).toBe('text/csv; charset=utf-8');
 
+    // [D387] 导出进行中按钮禁用（防重复点击/多保存框）；等本次完成后才能再次导出
+    await waitFor(() => expect(jsonBtn.disabled).toBe(false));
     fireEvent.click(jsonBtn);
-    expect(tauriBridge.saveFile).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(tauriBridge.saveFile).toHaveBeenCalledTimes(2));
     const [jsonName, jsonContent, jsonMime] = vi.mocked(tauriBridge.saveFile).mock.calls[1];
     expect(jsonName).toBe('dump_s1.dump.json');
     expect(JSON.parse(String(jsonContent)).databases).toEqual(['appdb']);

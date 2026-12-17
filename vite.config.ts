@@ -1,9 +1,27 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'node:child_process';
 import { fileURLToPath, URL } from 'node:url';
 import packageJson from './package.json' with { type: 'json' };
 
 const { version } = packageJson;
+const ROOT_DIR = fileURLToPath(new URL('.', import.meta.url));
+
+// [D386] 版本与构建元数据：除版本号外再注入构建时间与源码版本（git 短哈希，脏工作树加
+// -dirty 后缀）。诊断中心据此判断「界面/桌面壳/引擎是否同一份代码构建」，避免源码与
+// 运行版本不一致时无从察觉。非 git 环境或命令失败回退 unknown，不阻断构建。
+function resolveSourceRev(): string {
+  try {
+    const rev = execSync('git rev-parse --short HEAD', { cwd: ROOT_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    if (!rev) return 'unknown';
+    const status = execSync('git status --porcelain --untracked-files=no', { cwd: ROOT_DIR, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    return status ? `${rev}-dirty` : rev;
+  } catch {
+    return 'unknown';
+  }
+}
+const buildTime = new Date().toISOString();
+const sourceRev = resolveSourceRev();
 
 // Vite 配置：开发期将 /api 代理到本地检测引擎（端口 4567）
 export default defineConfig({
@@ -12,6 +30,8 @@ export default defineConfig({
   // 前端 TopBar 版本角标消费 __APP_VERSION__（类型声明见 src/vite-env.d.ts）。
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __APP_BUILD_TIME__: JSON.stringify(buildTime),
+    __APP_SOURCE_REV__: JSON.stringify(sourceRev),
   },
   resolve: {
     alias: {

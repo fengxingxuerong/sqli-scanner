@@ -1,4 +1,6 @@
-import { CssBaseline, ThemeProvider, createTheme, Snackbar, Alert, Button, Box, CircularProgress, Typography } from '@mui/material';
+import { displayDiagnostic } from './shared/displayDiagnostic';
+import WaitingStatus from './components/WaitingStatus';
+import { CssBaseline, ThemeProvider, createTheme, Snackbar, Alert, Button, Box, Typography } from '@mui/material';
 import {
   useState,
   useEffect,
@@ -13,6 +15,7 @@ import DisclaimerDialog from './components/DisclaimerDialog';
 import OnboardingTour from './components/OnboardingTour';
 import ErrorBoundary from './components/ErrorBoundary';
 import HistoryPersistenceBootstrap from './components/HistoryPersistenceBootstrap';
+import UnsavedGuardDialog from './components/UnsavedGuardDialog';
 import { tauriBridge } from './shared/tauriBridge';
 import { useEngineRecovery } from './hooks/useEngineRecovery';
 import { useEngineGate } from './hooks/useEngineGate';
@@ -39,13 +42,14 @@ function EngineGate({ ready, error, onRetry, children }: { ready: boolean; error
   const { t } = useTranslation();
   if (ready) return <>{children}</>;
   if (error !== null) {
+    const detail = displayDiagnostic(error, '');
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 2, p: 3 }}>
         <Alert severity="error" variant="outlined" sx={{ maxWidth: 560 }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{t('common.engineBootFailed')}</Typography>
-          {error && (
+          {detail && (
             <Typography variant="caption" sx={{ display: 'block', mt: 0.5, wordBreak: 'break-all', color: 'text.secondary' }}>
-              {error}
+              {detail}
             </Typography>
           )}
         </Alert>
@@ -53,14 +57,7 @@ function EngineGate({ ready, error, onRetry, children }: { ready: boolean; error
       </Box>
     );
   }
-  return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100vh', gap: 2 }}>
-      <CircularProgress size={28} />
-      <Typography variant="body2" sx={{ color: "text.secondary" }}>
-        {t('common.engineConnecting')}
-      </Typography>
-    </Box>
-  );
+  return <WaitingStatus startup />;
 }
 
 // 顶层主题 Provider：动态 createTheme，主题模式持久化到 localStorage
@@ -84,8 +81,12 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const update = () => setSystemDark(mq.matches);
     update();
-    mq.addEventListener('change', update);
-    return () => mq.removeEventListener('change', update);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', update);
+      return () => mq.removeEventListener?.('change', update);
+    }
+    mq.addListener?.(update);
+    return () => mq.removeListener?.(update);
   }, []);
 
   // 持久化主题模式
@@ -259,6 +260,7 @@ export default function App() {
           无任何可见反馈。上移一层后运行时错误至少渲染出错误文案（含 message），可诊断。 */}
       <ErrorBoundary>
         <HistoryPersistenceBootstrap />
+        <UnsavedGuardDialog />
         <DisclaimerDialog open={!disclaimerAccepted} onAccept={acceptDisclaimer} />
         {disclaimerAccepted && (
           // 外层兜底 Suspense：真实页面懒加载由 router.tsx 内层 Suspense（包裹 Outlet）

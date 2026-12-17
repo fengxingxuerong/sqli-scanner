@@ -5,133 +5,58 @@
 //        避免本组件随 SSE 事件（events 数组变化）无谓重渲染。
 //  [P0-FIX] 移除误导性 3×3 AI 模型选择器：后端 generateAiReport 始终使用固定 3 角色流水线
 //  (analyst→writer→reviewer)，忽略请求中的 keyIndex/modelIndex。改为简单按钮+流水线说明。
+//  [D387] 按钮组拆至 ReportExportButtons、动作逻辑拆至 useReportExportActions；
+//        导出进行中禁用全部导出按钮，防重复点击/多保存框。
 
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Box, Typography, Alert } from '@mui/material';
+import { Box, Typography, Alert } from '@mui/material';
 import { useScan } from '../hooks/useScan';
 import { useScanStore } from '../store/scanStore';
-import { tauriBridge } from '../shared/tauriBridge';
-import { hasDumpData, dumpToCsv, dumpToJson } from '../shared/dumpExport';
+import type { ReportModel } from '../shared/types';
+import { useReportExportActions } from '../hooks/useReportExportActions';
 import AiReportSection from './AiReportSection';
+import ReportExportButtons from './ReportExportButtons';
 
-// 报告导出：JSON / HTML / CSV / Markdown / SARIF（整份报告）
-// SARIF 2.1.0 对接 GitHub Security / DefectDojo / 甲方安全平台；后端早已支持（ReportGenerator.toSARIF），
-// 此处补齐前端入口，否则用户只能通过 CLI/API 拿到该格式。
+// 契约测试 reportFormat.parity 以字面量形式读取本行；修改成员需同步 useScan.mimeMap 与后端白名单。
 export type ExportFormat = 'json' | 'html' | 'csv' | 'markdown' | 'db-json' | 'sarif';
+
+// [D384-FIX] 深链 / 刷新 / 从历史页直接打开报告时，store.scanId 为空（本次 SPA 生命周期
+// 里没有「扫描会话」），但 ReportPage 已按路由 id 把报告加载进 store。旧实现只看 sessionScanId
+// ⇒ 这些入口下所有导出/AI 按钮静默失效。抽成纯函数以免主组件顶到复杂度/行数基线。
+function currentScanId(report: ReportModel | null, sessionScanId: string | null): string | null {
+  return report?.scanId || sessionScanId;
+}
 
 export default function ReportExport() {
   const { t } = useTranslation();
   const { exportReport } = useScan();
-  // P1-4：按需选择器订阅
-  const scanId = useScanStore((s) => s.scanId);
   const report = useScanStore((s) => s.report);
-  // P1-6：导出失败提示
-  const [exportError, setExportError] = useState('');
-  const handleExport = (format: ExportFormat) => {
-    if (!scanId) return;
-    setExportError('');
-    exportReport(scanId, format).catch((err) => {
-      const detail = err instanceof Error ? err.message : t('common.unknownError');
-      console.error(t('reportExport.exportReportFailed', { detail }), err);
-      // P1-6：失败给出用户可见提示（原来仅 console.error）
-      setExportError(t('reportExport.exportReportFailed', { detail }));
-    });
-  };
-
-  // P2-S7：拖库数据单独导出（CSV/JSON）。纯客户端生成，不依赖后端会话存活
-  // （历史回溯快照也可导出）。仅在存在拖库数据时可用。
-  const dumpData = report?.data ?? null;
-  const canExportDump = hasDumpData(dumpData);
-
-  const handleDumpExport = (format: 'csv' | 'json') => {
-    if (!dumpData || !canExportDump) return;
-    setExportError('');
-    const content = format === 'csv' ? dumpToCsv(dumpData) : dumpToJson(dumpData);
-    const mime =
-      format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8';
-    const ext = format === 'csv' ? 'dump.csv' : 'dump.json';
-    tauriBridge.saveFile(`dump_${report!.scanId}.${ext}`, content, mime).catch((err) => {
-      const detail = err instanceof Error ? err.message : t('common.unknownError');
-      console.error(t('reportExport.exportDumpFailed', { detail }), err);
-      // P1-6：失败给出用户可见提示（原来仅 console.error）
-      setExportError(t('reportExport.exportDumpFailed', { detail }));
-    });
-  };
+  const scanId = currentScanId(report, useScanStore((s) => s.scanId));
+  const { exportError, busy, canExportDump, handleExport, handleDumpExport } =
+    useReportExportActions(scanId, report, exportReport);
 
   return (
     <Box className="space-y-2">
       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
         {t('reportExport.title')}
       </Typography>
-      <Box className="flex gap-2 flex-wrap">
-        <Button variant="contained" size="small" disabled={!scanId} onClick={() => handleExport('json')}>
-          JSON
-        </Button>
-        <Button variant="outlined" size="small" disabled={!scanId} onClick={() => handleExport('html')}>
-          HTML
-        </Button>
-        <Button variant="outlined" size="small" disabled={!scanId} onClick={() => handleExport('csv')}>
-          CSV
-        </Button>
-        <Button variant="outlined" size="small" disabled={!scanId} onClick={() => handleExport('markdown')}>
-          Markdown
-        </Button>
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={!scanId}
-          title={t('reportExport.sarifHint')}
-          onClick={() => handleExport('sarif')}
-        >
-          SARIF
-        </Button>
-      </Box>
-
-      <Typography variant="subtitle2" sx={{ fontWeight: 600, mt: 1 }}>
-        {t('reportExport.dumpTitle')}
-      </Typography>
-      <Box className="flex gap-2 flex-wrap">
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={!canExportDump}
-          onClick={() => handleDumpExport('csv')}
-        >
-          {t('reportExport.dumpCsv')}
-        </Button>
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={!canExportDump}
-          onClick={() => handleDumpExport('json')}
-        >
-          {t('reportExport.dumpJson')}
-        </Button>
-        {/* 后端 db-json（完整拖库快照，含分页续拉数据；客户端版无需后端会话但结构近似） */}
-        <Button
-          variant="outlined"
-          size="small"
-          disabled={!scanId}
-          onClick={() => handleExport('db-json' as ExportFormat)}
-        >
-          {t('reportExport.dumpDbJson')}
-        </Button>
-      </Box>
+      <ReportExportButtons
+        scanId={scanId}
+        canExportDump={canExportDump}
+        busy={busy}
+        onExport={(format) => void handleExport(format)}
+        onDumpExport={(format) => void handleDumpExport(format)}
+      />
       {!canExportDump && (
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
           {t('reportExport.noDumpData')}
         </Typography>
       )}
-
-      {/* P1-6：导出失败提示（整份报告与拖库数据共用） */}
       {exportError && (
         <Alert severity="error" variant="outlined">
           {exportError}
         </Alert>
       )}
-
-      {/* AI 漏洞报告生成（[D275] 独立组件，见 AiReportSection） */}
       <AiReportSection scanId={scanId} />
     </Box>
   );

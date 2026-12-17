@@ -1,9 +1,10 @@
 // ErrorBoundary.tsx — 全局 React 错误边界
 // 组件渲染异常时显示降级 UI，防白屏。用户可点「刷新页面」恢复。
 
-import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ReactNode } from 'react';
 import { Box, Typography, Button, Alert } from '@mui/material';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import { displayDiagnostic } from '../shared/displayDiagnostic';
 import i18n from '../i18n';
 
 interface Props {
@@ -25,8 +26,8 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('[ErrorBoundary]', error, errorInfo);
+  componentDidCatch(error: Error) {
+    console.error('[ErrorBoundary]', displayDiagnostic(error?.message, 'Render failed'));
   }
 
   handleReload = () => {
@@ -40,9 +41,9 @@ export class ErrorBoundary extends Component<Props, State> {
         <Box
           sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', gap: 2, p: 3, }}
         >
-          <Alert severity="error" variant="outlined" sx={{ maxWidth: 600 }}>
-            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-              {this.state.error?.message || i18n.t('common.pageErrorTitle')}
+          <Alert severity="error" variant="outlined" sx={{ maxWidth: 'min(600px, 100%)', minWidth: 0 }}>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {displayDiagnostic(this.state.error?.message, i18n.t('common.pageErrorTitle'))}
             </Typography>
           </Alert>
           <Button

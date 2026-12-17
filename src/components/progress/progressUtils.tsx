@@ -1,5 +1,6 @@
 // progressUtils -- ProgressView extracted constants, types and helper functions
 
+import { tauriBridge } from '../../shared/tauriBridge';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -218,9 +219,22 @@ export function computeBadges(events: ScanEvent[]): BadgeItem[] {
 }
 
 export async function copyText(text: string): Promise<void> {
-  if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); return; }
+  // [D386-FIX] WebView2 下 Clipboard API 存在但可能被拒（无权限/非安全上下文）⇒ 旧实现
+  // 直接 await 抛错，ProgressView 静默吞掉：用户点「复制日志」完全没反应。
+  // 桌面端优先走 Rust/Win32 命令（实测可靠），再依次尝试 Clipboard API 与 execCommand。
+  if (typeof tauriBridge.copyText === 'function' && (await tauriBridge.copyText(text))) return;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    /* 权限/上下文拒绝：走下面的回退通道 */
+  }
   const ta = document.createElement('textarea');
   ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
   document.body.appendChild(ta); ta.select();
-  document.execCommand('copy'); document.body.removeChild(ta);
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  if (!ok) throw new Error('copy failed');
 }

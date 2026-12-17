@@ -195,10 +195,21 @@ describe('progressUtils.copyText', () => {
     expect(writeText).toHaveBeenCalledWith('hello');
   });
 
+  it('clipboard.writeText 被拒时回退 textarea + execCommand（桌面 WebView2）', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('clipboard denied'));
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const execSpy = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', { value: execSpy, configurable: true, writable: true });
+    await copyText('denied-then-fallback');
+    expect(writeText).toHaveBeenCalledWith('denied-then-fallback');
+    expect(execSpy).toHaveBeenCalledWith('copy');
+    expect(document.querySelector('textarea')).toBeNull();
+  });
+
   it('无 clipboard API 时回退 textarea + execCommand', async () => {
     vi.stubGlobal('navigator', {});
-    const execSpy = vi.fn();
-    (document as any).execCommand = execSpy;
+    const execSpy = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, 'execCommand', { value: execSpy, configurable: true, writable: true });
     const removeChildSpy = vi.spyOn(document.body, 'removeChild');
 
     await copyText('fallback');

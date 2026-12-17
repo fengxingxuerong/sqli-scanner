@@ -7,13 +7,17 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 50 个批次（D321–D384，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
+**本段覆盖 54 个批次（D321–D388，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D388 | 12-17 | 本地靶场实测与 WebView2 未保存确认框修复 |
+| D387 | 12-17 | 历史检索与操作保护、缩放适配与桌面验收自动化 |
+| D386 | 12-17 | 系统诊断中心、数据安全与桌面稳定性 |
+| D385 | 12-17 | 桌面端功能回归补测：深链导出与跨源响应头 |
 | D384 | 12-17 | 桌面端全链路问题排查：启动/交互/路径/权限/健壮性 |
 | D383 | 12-16 | 修复秒级扫描 SSE 初次订阅漏终态导致下一目标被锁死 |
 | D382 | 12-16 | 扫描过程可见性增强（实时活动卡 + point_stage 阶段事件） |
@@ -65,6 +69,52 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-17 批次 D388 · 本地靶场实测与 WebView2 未保存确认框修复
+
+- **本地靶场实测**：
+  - real-world-lab（Express + PGlite 真实 PostgreSQL）：`node e2e/real-world-lab/verify.mjs` 全部通过，注入点召回 **8/8**、误报 **0**、总请求 1735；
+  - recall-lab：`npm run recall-e2e` **16 场景 / 16 通过**（含真实 SQLite 3 场景 + PGlite 2 场景；MySQL 场景因 3307 未监听按设计跳过，请求 655、墙钟 15.7s）；
+  - DVWA + MariaDB：`labs --up=mariadb,dvwa` 后 `one-click-scan` 扫 `/vulnerabilities/sqli/?id=1&Submit=Submit`，检出 **3 条**（union/error/boolean）、DBMS=MariaDB、风险 High、结论可信度 ok、exit=2；
+  - 桌面端隐藏窗口 + CDP 对 real-world-lab 实测 **12/12**：应用启动、未保存离开弹应用内确认框（取消保留输入）、真实扫描发现 3 漏洞、报告页展示 PostgreSQL 证据、历史搜索过滤命中、删除二次确认取消/确认与反馈、诊断中心 11/11 正常（版本一致/引擎运行/数据目录可读写）。
+- **实测暴露并修复**：Tauri WebView2 中 `window.confirm()` 会静默返回 `true` 且不弹框，导致未保存导航守卫在桌面端形同虚设；改为模块级待确认队列 + 全局 `UnsavedGuardDialog` 应用内 MUI 确认框（TopNav / TopBar Logo / 扫描页历史按钮统一走 `runGuardedLeave`），补中英文文案 `common.unsavedTitle` / `common.leaveConfirm`；更新 `unsavedGuard` 单测并新增 `unsavedGuardDialog` 组件测试。
+- **验证**：前端 **707/707**（86 文件）、服务端 4651 用例（4645 pass / 0 fail / 6 skip）、`gate:fast` **25/25**；已重建 dist 与桌面壳（内嵌 `index-BVytGbWA.js`、`ScanPage-CnbAsdcu.js`、`HistoryPage-C4ic_Zz7.js`、`DiagnosticsPage-Di4RiIb3.js`）。
+
+---
+
+### 2026-12-17 批次 D387 · 历史检索与操作保护、缩放适配与桌面验收自动化
+
+- **历史记录完善**：新增 `shared/historyQuery.ts`（搜索目标 URL / scanId、风险等级、结果、来源筛选与分页收敛，inconclusive+0 命中按「未知」口径）与 `HistoryToolbar`；筛选后无匹配展示专用空态并可一键清除；筛选条件变化页码归 1；`HistoryPage` 动作逻辑抽至 `useHistoryActions`。
+- **操作保护**：删除本地历史改为二次确认（`HistoryDeleteDialog`）并给删除反馈；续跑单飞防重复点击（按钮 loading/禁用）；报告导出/拖库导出进行中禁用全部导出按钮（`ReportExportButtons` + `useReportExportActions`）；扫描启动单飞防重入（`useSingleFlight`）；扫描表单未保存守卫（`useScanFormGuard` + `unsavedGuard`：`beforeunload` 拦截 + 顶栏/Logo/历史按钮站内跳转确认）；诊断中心复制/导出增加单飞守卫。
+- **统一操作反馈**：新增 `useOperationFeedback` + `OperationFeedback`（Snackbar + Alert，成功短停留、失败长停留），诊断中心与历史页统一接入；诊断「重新检测」按钮加载态。
+- **Windows 缩放适配**：`scripts/ui-layout-check.mjs` 增加 125%/150%/200% 缩放对应 CSS 视口（960×640 / 800×533 / 600×400）、`/diagnostics` 路由、历史工具栏 + 长 URL/中文路径样例数据与 `/health` `/mcp/tools` mock；真浏览器 60 项布局检查全通过（`output/ui-layout/results.json`）。
+- **验收自动化**：新增 `scripts/desktop-acceptance.mjs` + `scripts/lib/desktopAcceptance.mjs`（`--selftest` 13 条判据）：`launches`（默认 50 次连续启动/退出 + 单实例 + 自动退出清理）、`soak`（内存/句柄/CPU/响应/health 采样与增长判据，默认 8h）、`inject`（异常数据文件注入自愈 + 引擎强杀后界面反馈与自动恢复）；新增 npm 脚本 `acceptance:desktop` / `acceptance:soak` / `acceptance:inject`。
+- **隐藏窗口验收模式**：`tauri.conf.json` 主窗口 `visible:false`，Rust `setup` 正常启动立即 `show()+set_focus()`；验收设 `SQLI_ACCEPTANCE_HIDDEN=1`（launcher 透传）则全程隐藏不抢用户前台，并支持 `SQLI_ACCEPTANCE_EXIT_AFTER_MS` 定时 `app.exit(0)` 走正常退出清理。
+- **验证**：前端 705/705（85 文件）、服务端 4651 用例（4645 pass / 0 fail / 6 skip）、`gate:fast` 25/25、`cargo clippy --all-targets -D warnings` 与 `cargo test --lib` 通过；布局检查 60/60；隐藏窗口 `launches --count 50` **50/50** 通过（约 8–10s/轮，全程不占前台）；`soak --minutes 2 --interval 10` 短时冒烟通过（12 次采样，app 46.5MB/452–454 句柄、engine 74–77MB/248–250 句柄、health 恒 up；8 小时长稳需在用户机器执行 `npm run acceptance:soak`）；`inject` 两项全通过（坏行/半行/损坏 meta 与 report 隔离自愈；引擎强杀后界面出现重连反馈并自动恢复）。
+
+---
+
+### 2026-12-17 批次 D386 · 系统诊断中心、数据安全与桌面稳定性
+
+- **系统诊断中心**：新增 `/diagnostics` 页面与顶栏「诊断」入口（`DiagnosticsPage` + `useDiagnosticsCenter` + `shared/diagnosticRows.ts` 纯逻辑），一屏动态检测：应用版本（界面/壳/引擎三方一致性，含构建时间与源码版本）、桌面窗口、后台进程、WebView2 版本（UA 解析）、数据目录可读写、磁盘空间、本地配置、历史数据格式、台账完整性（`/api/health` 新增 `ledger.integrity`）、MCP 工具接口与日志文件；支持重新检测、复制诊断信息、导出脱敏日志。
+- **版本统一**：`vite.config.ts` 构建期注入 `__APP_VERSION__` / `__APP_BUILD_TIME__` / `__APP_SOURCE_REV__`（git 短哈希，脏工作树带 `-dirty`）；`src-tauri/build.rs` 以同口径注入 `SQLI_SOURCE_REV`；`src/shared/appMeta.ts` 统一读取；顶栏版本角标显示构建信息提示，启动等待页显示版本号。
+- **敏感信息保护**：新增 `src/shared/diagnosticRedaction.ts`（URL 凭据、Authorization/Cookie、JSON/键值 token、查询参数、`ENGINE_TOKEN`、`SCAN_API_TOKEN`、用户目录用户名脱敏），复制/导出的诊断材料统一过该管道；`displayDiagnostic` / `ErrorBoundary` 原有约束保持不变。
+- **数据安全（台账）**：`scanLedger.js` 产物改为同目录临时文件 + rename 原子替换；`index.jsonl` 追加前自愈崩溃遗留尾部半行（残留片段备份为 `index.jsonl.corrupt-*.bak` 后截断）；`pruneLedger` 重写索引前滚动备份 `index.jsonl.bak`；`ledgerSummary` 暴露完整性计数（坏行/半行/重复/备份，不含路径）；损坏的 `meta.json` 按不可读返回 null，不再拖垮接口。
+- **窗口聚焦**：启动器（AppData `launch-sqli-scanner.pyw`）改用 `AttachThreadInput` + `SW_RESTORE/SW_SHOW` + `BringWindowToTop` 组合恢复前台，失败时调用 `FlashWindowEx` 闪烁任务栏提醒；仅当进程存在但完全找不到可见窗口时才报错，避免二次点击弹错误框。
+- **Rust 壳诊断命令**：新增 `get_desktop_diagnostics`（版本/源码版本/exe 构建时间/数据目录可写性/磁盘空间/引擎状态，只返回状态与计数，不含绝对路径与 token）与 `read_diagnostic_logs`（读取 launcher/engine 日志尾部，前端统一脱敏）。
+- **只读 MCP 扩展（D:/1/desktop-health-mcp）**：由 1 个工具扩为 7 个只读工具（`desktop_status` / `app_version` / `system_resources` / `data_integrity` / `error_log_summary` / `desktop_environment` / `self_health`），全部 `readOnlyHint:true`，输出仅状态与计数并对日志脱敏；`test.mjs` 覆盖 7 工具调用与非法输入拒绝。
+- **验证**：新增前端测试 27 例（`diagnostics.test.ts` 8 / `diagnosticRows.test.ts` 5 / `diagnosticRedaction.test.ts` 12 / `diagnosticsPage.test.tsx` 2）；服务端新增 `ledgerDurability.test.js` 6 例（台账/健康相关 42/42 通过）；`cargo fmt`、`cargo clippy --all-targets -D warnings`、`cargo test --lib` 7/7 通过；facts 刷新为前端 **683/683**（80 文件）、服务端 **4651 用例（4645 pass / 0 fail / 6 skip）**；`gate:fast` **22/22** 通过；只读 MCP 服务 `node test.mjs` 7 工具全通过（均 `readOnlyHint`、非法输入拒绝）；重建 dist + sidecar（SEA 冒烟含 SQLite 直扫通过）+ 生产模式 debug 壳（`tauri/custom-protocol`，新 `DiagnosticsPage`/`index` chunk 已内嵌）。真机 CDP：`/diagnostics` 11/11 项「正常」（界面/壳/引擎均 v1.4.2、源码 `e00eae1f-dirty`、WebView2 159.0.0.0、磁盘 50.4 GB 可用、历史 17 条、台账 13 条 0 坏行、MCP 10 工具、日志 4 个），重新检测后 11 项保持，复制诊断弹出「诊断信息已复制（已脱敏）」；重复启动启动器日志 `already running pid=… focused=True` 且仅 1 个实例。
+
+---
+
+### 2026-12-17 批次 D385 · 桌面端功能回归补测：深链导出与跨源响应头
+
+- **深链导出失效**：刷新/历史页直达 `/report/:id` 时 store 没有扫描会话 `scanId`，`ReportExport` 以此判 disabled ⇒ 报告显示正常但所有导出/AI 按钮不可用。改为优先取当前展示报告的 `report.scanId`（`currentScanId()` 纯函数，主组件行数/复杂度不涨）；补 `reportExport.test.tsx` 深链用例。
+- **跨源导出被误判失败**：桌面 WebView 的 `fetch` 跨源读取 `Content-Disposition` 需要服务端 `Access-Control-Expose-Headers`；此前未暴露，`exportReport` 的「文件守卫」读成 null，把 200 的 HTML 正文塞进错误提示。CORS 配置补 `exposedHeaders: ['Content-Disposition', 'X-Error-Code']`；补 `api.csrfGuard.test.js` 断言。
+- **回归验证**：重建 dist/sidecar/壳后真机 CDP：深链导出按钮可用、HTML 报告经原生另存为对话框成功落盘（13KB）；AI 无 key 给出明确错误；报告→利用台跨页传参正确且未授权执行被拦；引擎强杀后自动重启（直接启动与启动器启动各一轮）横幅消失。
+- **边界**：AI 无外部 key 只验证失败态；利用台未执行高危利用。
+
+---
 
 ### 2026-12-17 批次 D384 · 桌面端全链路问题排查：启动/交互/路径/权限/健壮性
 

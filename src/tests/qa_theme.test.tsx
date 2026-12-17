@@ -75,3 +75,16 @@ describe('F-18 暗色主题', () => {
     expect(getComputedStyle(document.body).backgroundColor).toBe('rgb(10, 14, 22)');
   });
 });
+
+it('supports legacy media listeners and releases them on unmount', () => {
+  localStorage.setItem('sqli_theme', 'system');
+  const mq = { matches: true, addListener: vi.fn(), removeListener: vi.fn() };
+  vi.stubGlobal('matchMedia', () => mq);
+  const view = render(<App />);
+  expect(document.documentElement.dataset.theme).toBe('dark');
+  mq.matches = false;
+  act(() => mq.addListener.mock.calls[0][0]());
+  expect(document.documentElement.dataset.theme).toBe('light');
+  view.unmount();
+  expect(mq.removeListener).toHaveBeenCalledWith(mq.addListener.mock.calls[0][0]);
+});

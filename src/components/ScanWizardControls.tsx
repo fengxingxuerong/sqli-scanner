@@ -12,6 +12,7 @@ import {
 } from '@mui/icons-material';
 import InfoHint from './InfoHint';
 import { SCAN_PRESETS, getScanPreset, type ScanPresetId } from '../shared/scanPresets';
+import { runGuardedLeave } from '../shared/unsavedGuard';
 
 export function ScanWizardHeader() {
   const { t } = useTranslation();
@@ -29,7 +30,8 @@ export function ScanWizardHeader() {
         </Box>
         <Typography variant="body2" sx={{ color: "text.secondary" }}>{t('scan.subtitle')}</Typography>
       </Box>
-      <IconButton title={t('history.title')} aria-label={t('history.title')} onClick={() => navigate('/history')}>
+      <IconButton title={t('history.title')} aria-label={t('history.title')}
+        onClick={() => runGuardedLeave(t('common.unsavedConfirm'), () => navigate('/history'))}>
         <History />
       </IconButton>
     </Stack>

@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Box, CircularProgress } from '@mui/material';
+import WaitingStatus from './components/WaitingStatus';
 import { createBrowserRouter, Outlet } from 'react-router-dom';
 import TopBar from './components/TopBar';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -16,19 +16,11 @@ const ScanPage = lazy(() => import('./pages/ScanPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const ExploitPage = lazy(() => import('./pages/ExploitPage'));
+const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage'));
 
 // 页面区加载占位：仅页面区域显示加载态，顶栏/导航保持可见不闪烁
 export function PageFallback() {
-  const { t } = useTranslation();
-  return (
-    <Box
-      sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', py: 10 }}
-      role="status"
-      aria-label={t('common.pageLoading')}
-    >
-      <CircularProgress size={28} />
-    </Box>
-  );
+  return <WaitingStatus />;
 }
 
 // 布局路由：顶栏（含导航与主题切换）与路由出口同处 Router 上下文。
@@ -68,6 +60,7 @@ export const router = createBrowserRouter([
       { path: '/report/:id', element: <ReportPage /> },
       { path: '/history', element: <HistoryPage /> },
       { path: '/exploit', element: <ExploitPage /> },
+      { path: '/diagnostics', element: <DiagnosticsPage /> },
     ],
   },
 ]);

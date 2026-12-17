@@ -21,12 +21,9 @@ import { tauriBridge } from '../shared/tauriBridge';
 import { ApiError } from '../shared/apiClient';
 import type { MethodType, ScanConfig, SqlmapConfig } from '../shared/types';
 import { ErrorCode } from '../shared/types';
-
-// ── 解析 JSON 文本 ──
-function parseJson(text: string): Record<string, string> {
-  if (!text.trim()) return {};
-  return JSON.parse(text);
-}
+import { useScanFormGuard } from '../hooks/useScanFormGuard';
+import { useSingleFlight } from '../hooks/useSingleFlight';
+import { parseScanFormInputs } from '../shared/scanFormParse';
 
 /** 启动失败归因：ENGINE_BUSY / RATE_LIMITED 给可操作提示，其余展示原始消息。 */
 function resolveStartError(e: unknown, t: (key: string) => string): string {
@@ -76,43 +73,43 @@ export default function ScanPage() {
   // progressTotal/processedCount 由 ProgressView 自行订阅（H2 聚合值），此处不再中转
   // [D80] pct/progressValue 已随进度条留在 ProgressView（单一真源），此处不再重复计算
   const sqlDestructive = engine === 'sqlmap' && (sqlmapConfig.dump || sqlmapConfig.osShell || !!sqlmapConfig.fileRead);
+  // [D387] 未保存内容守卫 + 防重复启动（确认弹窗/快速连点不会重入 doStart）
+  useScanFormGuard({ status, running, starting, url, bodyText, cookieText, headerText, activePreset, engine, config, sqlmapConfig });
+  const { run: runSingleFlight } = useSingleFlight();
 
   const doStart = async (
     bp: Record<string, string>, cp: Record<string, string>, hp: Record<string, string>
   ) => {
-    setStarting(true);
-    try {
-      // [D81] 不能只 invoke start_engine：它会 kill 旧引擎再拉新的（端口/token 都变），
-      // 必须用重启后重取的实连信息，否则后续请求全带旧 token（401 → Network Error）。
-      await tauriBridge.ensureEngineReady(t('common.engineUnavailable'));
-      await startScan({
-        engine, url: url.trim(), method,
-        bodyParams: bp, cookieParams: cp, headerParams: hp,
-        config: { ...config, techniques: config.techniques ?? DEFAULT_CONFIG.techniques },
-        sqlmapConfig,
-      });
-    } catch (e: unknown) {
-      setError(resolveStartError(e, t));
-      setStatus('error');
-    } finally {
-      setStarting(false);
-    }
+    await runSingleFlight(async () => {
+      setStarting(true);
+      try {
+        // [D81] 不能只 invoke start_engine：它会 kill 旧引擎再拉新的（端口/token 都变），
+        // 必须用重启后重取的实连信息，否则后续请求全带旧 token（401 → Network Error）。
+        await tauriBridge.ensureEngineReady(t('common.engineUnavailable'));
+        await startScan({
+          engine, url: url.trim(), method,
+          bodyParams: bp, cookieParams: cp, headerParams: hp,
+          config: { ...config, techniques: config.techniques ?? DEFAULT_CONFIG.techniques },
+          sqlmapConfig,
+        });
+      } catch (e: unknown) {
+        setError(resolveStartError(e, t));
+        setStatus('error');
+      } finally {
+        setStarting(false);
+      }
+    });
   };
 
-  const parseForm = (): { bodyParams: Record<string, string>; cookieParams: Record<string, string>; headerParams: Record<string, string> } | null => {
+  const parseForm = () => {
     setError('');
-    if (!url.trim()) { setError(t('scan.errors.emptyUrl')); return null; }
-    try {
-      return {
-        bodyParams: parseJson(bodyText),
-        cookieParams: parseJson(cookieText),
-        headerParams: parseJson(headerText),
-      };
-    } catch { setError(t('scan.errors.invalidJson')); return null; }
+    const parsed = parseScanFormInputs({ url, bodyText, cookieText, headerText });
+    if ('errorKey' in parsed) { setError(t(parsed.errorKey)); return null; }
+    return { bodyParams: parsed.bodyParams, cookieParams: parsed.cookieParams, headerParams: parsed.headerParams };
   };
 
   // H3：回调引用稳定化（配合 ScanWizard 的 React.memo，表单未变时跳过子树 diff）
-  const handleDoStart = useCallback(doStart, [engine, method, url, config, sqlmapConfig, startScan, setStatus, t]);
+  const handleDoStart = useCallback(doStart, [engine, method, url, config, sqlmapConfig, startScan, setStatus, t, runSingleFlight]);
   const handleParseForm = useCallback(parseForm, [url, bodyText, cookieText, headerText, t]);
   const handleStartStable = useCallback(async () => {
     const parsed = handleParseForm();

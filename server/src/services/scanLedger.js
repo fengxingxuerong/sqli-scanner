@@ -15,6 +15,8 @@ import {
   mkdirSync, writeFileSync, appendFileSync, existsSync, readFileSync, readdirSync, rmSync, renameSync,
   // [D231] 尾部块读：只取索引末尾几 KB~MB，不必把整个索引读进内存
   openSync, fstatSync, readSync, closeSync,
+  // [D386] 数据安全：原子替换 / 索引尾部损坏自愈 / 备份
+  copyFileSync, statSync, ftruncateSync, fsyncSync,
   // [D355] 异步落盘通道：writeFile/mkdir 走线程池，事件循环在等待期间可以继续跑
   promises as fsp,
 } from 'node:fs';
@@ -220,8 +222,128 @@ function buildArtifactEntries(safeReport, scanId, docs) {
   return { entries, files: meta.files, meta };
 }
 
+// ============================================================================
+// [D386] 数据安全：原子写、索引尾部损坏自愈与备份
+//
+// 旧实现直接 writeFileSync/appendFileSync 落盘：进程在写入中途被强杀/断电时
+// report.json/meta.json 可能只写了一半；index.jsonl 尾部可能留下半行 JSON，
+// 下一次追加会把新记录黏在半行后面，变成永久损坏行（历史列表丢记录）。
+// 现在：
+//   · 台账文件一律「同目录临时文件 + rename」原子替换；
+//   · 追加索引前检查尾字节：若上一条没有换行结尾（半行），先备份残留片段再截断；
+//   · 破坏性重写（prune）前滚动备份 index.jsonl.bak；
+//   · ledgerSummary 附带完整性计数供 /api/health 与诊断中心读取。
+// ============================================================================
+const INDEX_FILE = 'index.jsonl';
+const INDEX_BACKUP = 'index.jsonl.bak';
+
 /**
- * 同步写盘（CLI 路径）：与 D355 之前逐字等价 —— 目录建好、按序写、result 不变。
+ * 原子写单文件：先写同目录临时文件再 rename 覆盖目标。
+ * 中途崩溃只会留下 .tmp 临时文件，目标文件保持完整旧版本。
+ * @param {string} target
+ * @param {string} content
+ */
+function writeFileAtomicSync(target, content) {
+  const tmp = `${target}.tmp-${process.pid}`;
+  try {
+    writeFileSync(tmp, content, 'utf-8');
+    renameSync(tmp, target);
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* 清理失败不掩盖原始错误 */ }
+    throw e;
+  }
+}
+
+/**
+ * 原子写异步版（线程池 IO）。
+ * @param {string} target
+ * @param {string} content
+ */
+async function writeFileAtomicAsync(target, content) {
+  const tmp = `${target}.tmp-${process.pid}`;
+  try {
+    await fsp.writeFile(tmp, content, 'utf-8');
+    await fsp.rename(tmp, target);
+  } catch (e) {
+    try { await fsp.rm(tmp, { force: true }); } catch { /* 同上 */ }
+    throw e;
+  }
+}
+
+/**
+ * 备份并原子重写索引（prune 专用）：先滚动备份 index.jsonl.bak，再写临时文件后 rename。
+ * 任一步抛错由调用方捕获并保持原索引不动。
+ * @param {string} dir 台账根目录
+ * @param {string} content 新索引全文
+ */
+function rewriteIndexWithBackup(dir, content) {
+  backupIndex(dir);
+  const tmp = join(dir, 'index.jsonl.prune.tmp');
+  writeFileSync(tmp, content, 'utf-8');
+  renameSync(tmp, join(dir, INDEX_FILE));
+}
+
+/**
+ * 滚动备份索引到 index.jsonl.bak（原子替换）。备份失败只告警不抛——
+ * 备份是额外保险，不应阻断主流程（调用方还会保留原索引直到新索引写成功）。
+ * @param {string} dir 台账根目录
+ * @returns {string|null} 备份路径；无索引或失败返回 null
+ */
+function backupIndex(dir) {
+  const idx = join(dir, INDEX_FILE);
+  if (!existsSync(idx)) return null;
+  const bak = join(dir, INDEX_BACKUP);
+  const tmp = `${bak}.tmp-${process.pid}`;
+  try {
+    copyFileSync(idx, tmp);
+    renameSync(tmp, bak);
+    return bak;
+  } catch (e) {
+    try { rmSync(tmp, { force: true }); } catch { /* ignore */ }
+    consoleWarn(`台账索引备份失败（${e?.message ?? e}）`);
+    return null;
+  }
+}
+
+/**
+ * 修复索引尾部半行（append 中途崩溃遗留）：截断到最后一个完整换行，残留片段写入
+ * index.jsonl.corrupt-<时间>.bak 供取证。返回被截掉的字节数（0=索引完好）。
+ * @param {string} file index.jsonl 路径
+ * @returns {number}
+ */
+function healTornTailSync(file) {
+  let size;
+  try { size = statSync(file).size; } catch { return 0; }
+  if (size <= 0) return 0;
+  const fd = openSync(file, 'r+');
+  try {
+    const last = Buffer.allocUnsafe(1);
+    readSync(fd, last, 0, 1, size - 1);
+    if (last[0] === 0x0a) return 0;
+    const windowBytes = 64 * 1024;
+    const start = Math.max(0, size - windowBytes);
+    const tail = Buffer.allocUnsafe(size - start);
+    readSync(fd, tail, 0, tail.length, start);
+    const nl = tail.lastIndexOf(0x0a);
+    const cut = nl === -1 ? start : start + nl + 1;
+    const tornLen = size - cut;
+    if (tornLen > 0) {
+      try {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        appendFileSync(join(dirname(file), `index.jsonl.corrupt-${stamp}.bak`), tail.subarray(nl + 1), 'utf-8');
+      } catch { /* 留证失败不阻断修复 */ }
+    }
+    ftruncateSync(fd, cut);
+    try { fsyncSync(fd); } catch { /* 某些文件系统不支持 fsync，忽略 */ }
+    consoleWarn(`台账索引尾部半行已自愈：备份并截断 ${tornLen} 字节`);
+    return tornLen;
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * 同步写盘（CLI 路径）：目录建好、按序原子写、result 不变。
  * @param {string} scanId 已收敛的单层目录名
  * @param {Array<{name: string, content: string}>} entries
  * @returns {string} 台账目录
@@ -232,7 +354,7 @@ function writeArtifactsSync(scanId, entries) {
   for (const e of entries) {
     const p = join(dir, e.name);
     mkdirSync(dirname(p), { recursive: true });
-    writeFileSync(p, e.content, 'utf-8');
+    writeFileAtomicSync(p, e.content);
   }
   return dir;
 }
@@ -240,6 +362,7 @@ function writeArtifactsSync(scanId, entries) {
 /**
  * 异步写盘（服务端路径）：每个文件一次 `await`，等待期间事件循环可以继续跑。
  * 注意这里**不合并**成大文件写 —— 分文件 await 才能把长条切成多段短阻塞。
+ * 每个文件仍是临时文件 + rename 原子替换，避免半截报告。
  * @param {string} scanId 已收敛的单层目录名
  * @param {Array<{name: string, content: string}>} entries
  * @returns {Promise<string>} 台账目录
@@ -250,14 +373,17 @@ async function writeArtifactsAsync(scanId, entries) {
   for (const e of entries) {
     const p = join(dir, e.name);
     await fsp.mkdir(dirname(p), { recursive: true });
-    await fsp.writeFile(p, e.content, 'utf-8');
+    await writeFileAtomicAsync(p, e.content);
   }
   return dir;
 }
 
-/** 追加全局索引一行（同步：单行 append 已是原子小写，改成异步反而会丢顺序）。 */
+/** 追加全局索引一行；追加前自愈尾部半行，避免新记录与损坏尾巴粘连。 */
 function appendIndexRow(meta) {
-  appendFileSync(join(ledgerDir(), 'index.jsonl'), JSON.stringify(meta) + '\n', 'utf-8');
+  const dir = ledgerDir();
+  const idx = join(dir, INDEX_FILE);
+  try { healTornTailSync(idx); } catch (e) { consoleWarn(`台账索引尾部检查失败（继续追加）：${e?.message ?? e}`); }
+  appendFileSync(idx, JSON.stringify(meta) + '\n', 'utf-8');
 }
 
 /**
@@ -446,7 +572,15 @@ export function getScan(scanId) {
   const dir = join(ledgerDir(), id);
   const metaPath = join(dir, 'meta.json');
   if (!existsSync(metaPath)) return null;
-  const meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
+  let meta;
+  try {
+    meta = JSON.parse(readFileSync(metaPath, 'utf-8'));
+  } catch (e) {
+    // [D386] 损坏的 meta.json 按「不可读」处理，不让单个坏目录把列表/详情接口打成 500
+    consoleWarn(`台账 meta.json 解析失败（${id}）：${e?.message ?? e}`);
+    return null;
+  }
+  if (!meta || typeof meta !== 'object') return null;
   const files = [];
   (function walk(d) {
     for (const ent of readdirSync(d, { withFileTypes: true })) {
@@ -661,11 +795,9 @@ export function pruneLedger(opts = {}) {
     return res;
   }
 
-  // ③ 先原子替换索引（rename 失败 ⇒ 索引保持原样，一个目录都不删）
-  const tmp = join(dir, 'index.jsonl.prune.tmp');
-  writeFileSync(tmp, [...others, ...keepLines].map((l) => `${l}\n`).join(''), 'utf-8');
+  // ③ 先备份再原子替换索引（rename 失败 ⇒ 索引保持原样，一个目录都不删）
   try {
-    renameSync(tmp, idxPath);
+    rewriteIndexWithBackup(dir, [...others, ...keepLines].map((l) => `${l}\n`).join(''));
   } catch (e) {
     res.skipped = true;
     res.reason = `rewrite-index-failed: ${e?.message ?? e}`;
@@ -722,21 +854,36 @@ export function ledgerRoot() {
  */
 export function ledgerSummary() {
   const policy = retentionPolicy();
-  /** @type {{entries: number|null, retention: {max: number|null, maxDays: number|null}}} */
-  const out = { entries: null, retention: { max: policy.max ?? null, maxDays: policy.maxDays ?? null } };
+  /**
+   * @type {{entries: number|null, retention: {max: number|null, maxDays: number|null},
+   *   integrity: {badLines: number, tornTail: boolean, duplicateLines: number, backupPresent: boolean}}}
+   */
+  const out = {
+    entries: null,
+    retention: { max: policy.max ?? null, maxDays: policy.maxDays ?? null },
+    integrity: { badLines: 0, tornTail: false, duplicateLines: 0, backupPresent: false },
+  };
   try {
-    const idxPath = join(ledgerDir(), 'index.jsonl');
+    const dir = ledgerDir();
+    const idxPath = join(dir, INDEX_FILE);
+    out.integrity.backupPresent = existsSync(join(dir, INDEX_BACKUP));
     if (!existsSync(idxPath)) return out;
+    const raw = readFileSync(idxPath, 'utf-8');
+    out.integrity.tornTail = raw.length > 0 && !raw.endsWith('\n');
     const seen = new Set();
-    for (const line of readFileSync(idxPath, 'utf-8').split('\n')) {
+    let validLines = 0;
+    let badLines = 0;
+    for (const line of raw.split('\n')) {
       if (!line.trim()) continue;
       try {
         const row = JSON.parse(line);
         const id = String(row?.scanId ?? '');
-        if (id) seen.add(id);
-      } catch { /* 坏行不计入，与 prune 同口径 */ }
+        if (id) { seen.add(id); validLines += 1; } else { badLines += 1; }
+      } catch { badLines += 1; /* 坏行不计入，与 prune 同口径 */ }
     }
     out.entries = seen.size;
+    out.integrity.badLines = badLines;
+    out.integrity.duplicateLines = Math.max(0, validLines - seen.size);
   } catch { /* 读不了就如实回 null，不抛 */ }
   return out;
 }

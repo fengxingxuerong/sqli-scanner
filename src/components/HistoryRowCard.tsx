@@ -64,10 +64,14 @@ interface HistoryRowCardProps {
   onResume: (row: MergedHistoryRow) => void;
   onDelete: (e: MouseEvent, scanId: string) => void;
   onGoto: (scanId: string) => void;
+  /** 本条正在续跑：按钮转加载态 */
+  resuming?: boolean;
+  /** 任一条续跑进行中：禁用其它续跑按钮，防重复提交 */
+  resumeDisabled?: boolean;
 }
 
 export default function HistoryRowCard({
-  row, canResume, onResume, onDelete, onGoto,
+  row, canResume, onResume, onDelete, onGoto, resuming = false, resumeDisabled = false,
 }: HistoryRowCardProps) {
   const { t } = useTranslation();
   const risk: RiskLevel | null = rowRisk(row);
@@ -134,6 +138,8 @@ export default function HistoryRowCard({
                   variant="outlined"
                   startIcon={<ReplayIcon />}
                   aria-label={t('history.resume')}
+                  loading={resuming}
+                  disabled={resumeDisabled}
                   onClick={(e) => { e.stopPropagation(); onResume(row); }}
                 >
                   {t('history.resume')}

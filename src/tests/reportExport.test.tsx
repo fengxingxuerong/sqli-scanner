@@ -9,6 +9,7 @@ import ReportExport from '../components/ReportExport';
 import { useScanStore } from '../store/scanStore';
 import { tauriBridge } from '../shared/tauriBridge';
 import { apiClient } from '../shared/apiClient';
+import type { ReportModel } from '../shared/types';
 
 const { exportReportMock } = vi.hoisted(() => ({ exportReportMock: vi.fn() }));
 
@@ -94,6 +95,18 @@ describe('ReportExport · 有 scanId', () => {
       expect.stringContaining('db1'),
       'text/csv; charset=utf-8'
     );
+  });
+});
+
+describe('ReportExport · 深链报告（store.scanId 为空）', () => {
+  it('按当前展示报告的 scanId 启用导出，并把该 id 传给 exportReport', () => {
+    useScanStore.setState({ scanId: null, report: { scanId: 'deep-link-id' } as ReportModel });
+    exportReportMock.mockResolvedValueOnce(undefined);
+    render(<ReportExport />);
+    const btn = screen.getByRole('button', { name: 'JSON' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    expect(exportReportMock).toHaveBeenCalledWith('deep-link-id', 'json');
   });
 });
 

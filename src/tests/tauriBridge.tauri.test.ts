@@ -86,6 +86,12 @@ describe('tauriBridge 桌面分支（__TAURI_INTERNALS__）', () => {
     expect(() => tauriBridge.onEngineExit(vi.fn())).not.toThrow();
   });
 
+  it('copyText：桌面端走 Rust/Win32 copy_to_clipboard 命令', async () => {
+    h.invoke.mockResolvedValue(true);
+    await expect(tauriBridge.copyText('hello clipboard')).resolves.toBe(true);
+    expect(h.invoke).toHaveBeenCalledWith('copy_to_clipboard', { text: 'hello clipboard' });
+  });
+
   it('saveFile 走 dialog.save + fs.writeTextFile；用户取消（null）不写文件', async () => {
     dialogSave.mockResolvedValue('C:\\out\\report.json');
     await tauriBridge.saveFile('report.json', '{"a":1}', 'application/json');

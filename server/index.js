@@ -145,6 +145,11 @@ export function createApp() {
         return cb(null, false);
       },
       credentials: true,
+      // [D384-FIX] 桌面 WebView 从 http://tauri.localhost 跨源 fetch 127.0.0.1:* 导出报告时，
+      // 前端 exportReport 用 content-disposition 判断「拿到的确实是文件而不是错误信封」。
+      // 该响应头默认对 JS 不可见 ⇒ 真实导出一直报「导出失败（HTTP 200）」并把 HTML 正文塞进错误提示。
+      // X-Error-Code 一并暴露，供跨源客户端读取业务错误码。
+      exposedHeaders: ['Content-Disposition', 'X-Error-Code'],
     })
   );
 

@@ -41,15 +41,35 @@ async function selftest(browser) {
   } finally { await page.close(); }
 }
 
+const SCAN_ROWS = [
+  {
+    scanId: 'layout-fixture-row-1', target: 'https://example.test/a/very/long/path/for/layout/overflow/check?query=value',
+    method: 'GET', startedAt: null, finishedAt: '2026-12-17T00:00:00Z', points: 2, vulns: 1,
+    riskLevel: 'High', dbms: 'MySQL', verdict: 'vulnerability_detected', source: 'ledger',
+  },
+  {
+    scanId: 'layout-fixture-row-2', target: 'https://example.test/中文路径/页面',
+    method: 'POST', startedAt: null, finishedAt: '2026-12-16T00:00:00Z', points: 0, vulns: 0,
+    riskLevel: 'Low', dbms: null, verdict: 'no_vulnerability_detected', source: 'local',
+  },
+];
+
 async function mockApi(page) {
   await page.route('**/api/**', async (route) => {
     assert.equal(route.request().method(), 'GET', 'Layout checks must never start scans or perform actions');
     const url = new URL(route.request().url());
     let data = {};
     if (url.pathname.endsWith('/report')) data = report;
-    if (url.pathname.endsWith('/scans')) data = { scans: [], total: 0 };
+    if (url.pathname.endsWith('/scans')) data = { scans: SCAN_ROWS, total: SCAN_ROWS.length, ledgerRoot: '' };
     if (url.pathname.endsWith('/capabilities')) data = { enabled: false };
     if (url.pathname.endsWith('/tampers')) data = [];
+    if (url.pathname.endsWith('/health')) {
+      data = {
+        status: 'up', version: '1.4.2', versionSource: 'layout-fixture',
+        ledger: { entries: 2, queue: { failed: 0, dropped: 0 }, integrity: { badLines: 0, tornTail: false, duplicateLines: 0, backupPresent: false } },
+      };
+    }
+    if (url.pathname.endsWith('/mcp/tools')) data = { schemaVersion: '2026-12-02', tools: [] };
     await route.fulfill({ json: { code: 0, message: 'ok', data } });
   });
 }
@@ -92,8 +112,11 @@ async function checkNavigation(page) {
   await drawer.waitFor({ state: 'hidden' });
 }
 
+// [D387] Windows 缩放比例对应的 CSS 视口（默认 1200×800 窗口）：125%→960×640、150%→800×533、200%→600×400
+const VIEWPORT_HEIGHT = { 390: 844, 600: 400, 768: 900, 800: 533, 960: 640, 1440: 900 };
+
 async function capture(browser, base, theme, width, routePath) {
-  const page = await browser.newPage({ viewport: { width, height: width === 390 ? 844 : 900 }, reducedMotion: 'reduce' });
+  const page = await browser.newPage({ viewport: { width, height: VIEWPORT_HEIGHT[width] ?? 900 }, reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
@@ -129,16 +152,23 @@ async function main() {
     server = await preview({ root, preview: { host: '127.0.0.1', port: 0, strictPort: false }, clearScreen: false });
     const base = server.resolvedUrls.local[0].replace(/\/$/, '');
     const results = [];
+    // 标准视口覆盖全部路由；125%/150%/200% 缩放视口覆盖核心页面与诊断中心。
+    const matrix = [
+      { widths: [390, 768, 1440], routes: ['/', '/scan', '/history', '/report/layout-fixture', '/exploit', '/diagnostics'] },
+      { widths: [600, 800, 960], routes: ['/', '/scan', '/history', '/diagnostics'] },
+    ];
     for (const theme of ['dark', 'light']) {
-      for (const width of [390, 768, 1440]) {
-        for (const routePath of ['/', '/scan', '/history', '/report/layout-fixture', '/exploit']) {
-          try {
-            const result = await capture(browser, base, theme, width, routePath);
-            results.push({ ...result, passed: true });
-            console.log(`PASS ${theme} ${width} ${routePath}: ${result.width}px`);
-          } catch (error) {
-            results.push({ theme, width, route: routePath, passed: false, error: error.message });
-            console.error(`FAIL ${theme} ${width} ${routePath}: ${error.message}`);
+      for (const { widths, routes } of matrix) {
+        for (const width of widths) {
+          for (const routePath of routes) {
+            try {
+              const result = await capture(browser, base, theme, width, routePath);
+              results.push({ ...result, passed: true });
+              console.log(`PASS ${theme} ${width} ${routePath}: ${result.width}px`);
+            } catch (error) {
+              results.push({ theme, width, route: routePath, passed: false, error: error.message });
+              console.error(`FAIL ${theme} ${width} ${routePath}: ${error.message}`);
+            }
           }
         }
       }

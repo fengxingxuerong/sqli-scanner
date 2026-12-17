@@ -6,14 +6,16 @@
 // 只是一组中文词，鼠标悬停即告知该页用途；运行指示改共用 CyberLed（状态语义单一真源）。
 
 import { Box, Button, Tooltip, Typography } from '@mui/material';
-import { Link as RouterLink, useLocation } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import HomeIcon from '@mui/icons-material/Home';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import HistoryIcon from '@mui/icons-material/History';
 import TerminalIcon from '@mui/icons-material/Terminal';
+import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import { useTranslation } from 'react-i18next';
 import { useScanStore } from '../store/scanStore';
 import CyberLed from './cyber/CyberLed';
+import { runGuardedLeave } from '../shared/unsavedGuard';
 
 const ACTIVE_SX = {
   borderColor: 'rgba(0,212,255,0.4)',
@@ -24,6 +26,7 @@ const ACTIVE_SX = {
 export default function TopNav({ vertical = false, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
   // 扫描进行中：呼吸灯常驻顶栏——用户滚到任何页面都知道"还在扫"（D80）
   const scanning = useScanStore((s) => s.status) === 'running';
 
@@ -32,6 +35,7 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
     { to: '/scan', key: 'nav.scan', icon: <TravelExploreIcon fontSize="small" /> },
     { to: '/history', key: 'nav.history', icon: <HistoryIcon fontSize="small" /> },
     { to: '/exploit', key: 'nav.exploit', icon: <TerminalIcon fontSize="small" /> },
+    { to: '/diagnostics', key: 'nav.diagnostics', icon: <MonitorHeartIcon fontSize="small" /> },
   ];
 
   return (
@@ -47,7 +51,15 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
             <Button
               component={RouterLink}
               to={it.to}
-              onClick={onNavigate}
+              onClick={(e) => {
+                // [D387] 表单页有未保存内容时先走应用内确认弹窗，避免点导航直接丢失输入
+                if (active) { onNavigate?.(); return; }
+                e.preventDefault();
+                runGuardedLeave(t('common.unsavedConfirm'), () => {
+                  onNavigate?.();
+                  navigate(it.to);
+                });
+              }}
               aria-current={active ? 'page' : undefined}
               color="inherit"
               variant={active ? 'outlined' : 'text'}
