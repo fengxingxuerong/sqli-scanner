@@ -34,6 +34,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ensureEnvTest } from '../server/scripts/ensure-env-test.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SERVER = join(ROOT, 'server');
@@ -261,6 +262,12 @@ if (args.dryRun) {
   console.log(`[server-coverage] dry-run：计时预跑 args = ${buildTimingArgs(timingFiles).join(' ')}`);
   console.log(`[server-coverage] dry-run：覆盖率 child args = ${buildChildArgs({ ...args, files }).slice(0, 9).join(' ')} …（共 ${files.length} 个文件）`);
   process.exit(0);
+}
+// 全新 clone 没有 server/.env.test（gitignore），子进程的 --env-file 会在
+// 加载测试前 exit 9。npm 入口有 pre 钩子兜底，直跑本脚本时在这里自举，
+// 与 server/package.json 共用同一份 ensureEnvTest，不写第二份复制逻辑。
+if (ensureEnvTest(SERVER) === 'created') {
+  console.error('[server-coverage] 已从 .env.test.example 生成 server/.env.test（gitignore，不入库）。');
 }
 // [D378] 门禁模式先无插桩预跑计时敏感用例：插桩会放大墙钟抖动，让时间盲注断言随机翻面。
 // 断言与标定原样；`--report-only` 不预跑（facts 采集前已跑 npm test 全量）。

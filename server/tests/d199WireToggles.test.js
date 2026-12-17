@@ -250,3 +250,67 @@ test('D199 安全边界守卫（剔注释）：alert 既不在档案键表也不
   const cfg = code('server/bin/cli/config.js');
   assert.ok(!/\bconfig\.alert\s*=/.test(cfg), 'config 构建不得落地 alert');
 });
+
+// ── ⑤ 用户正则白名单（CodeQL js/regex-injection）────────────────────────────
+
+test('safeUserRegex：合法子集与原生 RegExp 语义等价（规范化重构不改判据）', async () => {
+  const { compileSafeUserRegex } = await import('../src/core/safeUserRegex.js');
+  const pats = [
+    '408|429|50[23]', 'logout|admin', '^5\\d\\d$', '(abc)+', '[a-z]+\\.php',
+    'a{2,3}?', '(?:foo|bar)', '[]a]', '[^]', '[^x-z]', '\\x41\\u0042', 'a\\.b',
+    '.*', '\\badmin\\b', 'a|', '\\d{3}-\\d{4}', '[\\]\\-]', 'x{0,2}y', '[\\d.]', 'a{2,}', '[a\\-z]', '[\\\\-]', '[-a]',
+  ];
+  const strs = ['503', '200', '/logout', 'abcabc', 'index.php', 'aaa', 'foo', ']',
+    'w', 'AB', 'a.b', 'axb', '', 'admin', '123-4567', '-', 'xy', '5'];
+  for (const p of pats) {
+    const native = new RegExp(p);
+    const safe = compileSafeUserRegex(p);
+    for (const s of strs) {
+      assert.equal(safe.test(s), native.test(s), `${p} 对 ${JSON.stringify(s)} 判据漂移`);
+    }
+  }
+});
+
+test('safeUserRegex：灾难性回溯/注入形态硬拒（嵌套量词、歧义交替、环视、回溯引用）', async () => {
+  const { assertSafeUserRegex } = await import('../src/core/safeUserRegex.js');
+  const bad = [
+    '(a+)+$', '(a|aa)+$', '(.*)*', '([a-zA-Z]+)*$', '(a|b)+', 'a**',
+    '(?=x)a', '(?<n>a)', '(a)\\1', '\\p{L}+', '[z-a]', '[', '(', 'a)',
+    '^*', 'a{2,1}', 'a{1001}', '\\k<n>', '(?i)a', '[\\B]', 'a\\',
+  ];
+  for (const p of bad) assert.throws(() => assertSafeUserRegex(p), Error, `${p} 应被拒`);
+  assert.throws(() => assertSafeUserRegex('x'.repeat(201), { maxLen: 200 }), /过长/);
+  assert.throws(() => assertSafeUserRegex(''), /非空/);
+  // 错误形态契约：AppError + INVALID_PARAM(1003)，非裸 Error。
+  assert.throws(() => assertSafeUserRegex('(a+)+'), (e) => e.name === 'AppError' && e.code === 1003);
+});
+
+test('safeUserRegex 接线：CLI/REST 入口硬拒危险正则，消费点降级不构造', () => {
+  assert.throws(
+    () => buildConfig(parseArgs(['-u', URL0, '--retry-on', '(a+)+$'])),
+    /--retry-on 正则无效.*灾难性回溯/
+  );
+  assert.throws(
+    () => buildConfig(parseArgs(['-u', URL0, '--crawl-exclude', '(a|aa)+$'])),
+    /--crawl-exclude 正则无效.*灾难性回溯/
+  );
+  assert.throws(
+    () => buildConfig(parseArgs(['-u', URL0, '--retry-on', '5'.repeat(201)])),
+    /--retry-on 正则无效.*过长/,
+    '超长不得静默截断（截断改语义）'
+  );
+  const base = { target: { url: 'http://shop.example.com/item?id=1' } };
+  assert.throws(
+    () => sanitizeStart({ ...base, config: { crawlExclude: '(.*)*' } }),
+    /正则无效.*灾难性回溯/
+  );
+  // 绕过入口的 config 到消费点也构造不出危险正则：retry 判据退化为不启用。
+  assert.equal(compileRetryOn('(a+)+$'), null);
+  // 源码守卫：两入口与两消费点不得再直构用户串。
+  for (const rel of [
+    'server/bin/cli/config.js', 'server/src/api/scanGuard/scalarsEgress.js',
+    'server/src/core/http/retryOn.js', 'server/src/engine/crawler.js',
+  ]) {
+    assert.ok(!/new RegExp\((re|v|String\(raw\))\)/.test(code(rel)), `${rel} 仍直构用户正则`);
+  }
+});

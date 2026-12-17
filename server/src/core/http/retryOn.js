@@ -5,16 +5,19 @@
 // 用 mock 全链路自证「重试了几次」容易把环境噪声读成判据；判据本身应可零网络验证。
 // 接线由 server/tests/d199WireToggles.test.js 的源码守卫钉住（剔注释后结构性紧邻）。
 // ============================================================================
+import { compileSafeUserRegex } from '../safeUserRegex.js';
 
 /**
- * 编译状态码正则。非法表达式退化为 null（= 不启用），正常路径已在 CLI/REST 入口预编译校验。
+ * 编译状态码正则。非法/危险表达式退化为 null（= 不启用），正常路径已在 CLI/REST
+ * 入口经白名单校验；此处再走同一校验+规范化重构，不直构用户串
+ * （CodeQL js/regex-injection，纵深防御：绕过入口的 config 也构造不出危险正则）。
  * @param {unknown} raw 正则串
  * @returns {RegExp|null}
  */
 export function compileRetryOn(raw) {
   if (!raw) return null;
   try {
-    return new RegExp(String(raw));
+    return compileSafeUserRegex(String(raw), { maxLen: 200 });
   } catch {
     return null;
   }

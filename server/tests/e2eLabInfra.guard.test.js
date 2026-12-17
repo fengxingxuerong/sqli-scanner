@@ -174,6 +174,13 @@ test('端口占用避让：默认端口被占时靶场改绑空闲端口，且�
   assert.match(oob, /httpPort:\s*OOB_HTTP_PORT/, '监听端口没有跟随避让后的端口');
   assert.match(csrf, /pickLabPort\(/, 'csrf-lab 没走端口避让');
   assert.match(csrf, /const BASE = `http:\/\/127\.0\.0\.1:\$\{PORT\}`/, 'csrfUrl 与靶站不同端口');
+    // [D378] fileRead/fileWrite 同口径：CI master 两轮 acceptance 里 fileWrite 派到的
+    // 127.0.0.1:8205 已被占用，宿主实例 EADDRINUSE 崩掉被记成能力 FAIL（外部裁判全满分）。
+    for (const rel of ['e2e/fileops/exploit-file-read.e2e.mjs', 'e2e/fileops/exploit-file-write.e2e.mjs']) {
+      const src = codeOnly(read(rel));
+      assert.match(src, /const PORT = await pickLabPort\(/, `${rel} 没走端口避让`);
+    assert.match(src, /const BASE = `http:\/\/127\.0\.0\.1:\$\{PORT\}`/, `${rel} BASE 与监听不同端口`);
+      }
 
   // 动态自证：先占一个内核分配的端口，pickLabPort 必须换一个；释放后必须回到原端口。
   const holder = createServer();

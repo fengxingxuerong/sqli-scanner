@@ -34,6 +34,32 @@ export { httpAgent, httpsAgent };
 // 原共享实例（零行为变化），undici 侧另有 per-client 不安全 Agent（见 HttpClient.undiciAgentInsecure）。
 const _tlsAgentCache = new Map();
 
+// ── [FIX 2026-12-12] disableKeepAlive 必须给显式 Agent，不能给 httpAgent:false ──
+// NODE_USE_ENV_PROXY=1（Node ≥22.21/24.5 原生环境代理）下，axios 收到
+// proxy:false + httpAgent:false 时会把 false 归一到 http.globalAgent，再为它
+// 缓存一个「直连版」Agent 复用——globalAgent 默认 keepAlive，于是本应每请求
+// 新建连接的 disableKeepAlive 退化成长连接复用：DNS 钉死的 lookup 不再被调用，
+// 出口 IP 拉黑切换（noteEgressIpFailure）静默失效，后续请求继续打死 IP。
+// 显式 keepAlive:false 的 Agent 实例则原样透传（axios 至多复制出同为
+// keepAlive:false 的直连版），每请求新建连接、lookup 每请求生效。
+// 缓存复用同一对实例即可：keepAlive:false 的 socket 用完即关，不存在串池复用。
+let _noKeepAliveAgents = null;
+
+/**
+ * 取（或惰性建立）disableKeepAlive 用的显式 Agent 对（keepAlive:false）。
+ * @returns {{httpAgent:object, httpsAgent:object}}
+ */
+export function agentsNoKeepAlive() {
+  if (!_noKeepAliveAgents) {
+    const base = { keepAlive: false, maxSockets: AGENT_MAX_SOCKETS };
+    _noKeepAliveAgents = {
+      httpAgent: new http.Agent(base),
+      httpsAgent: new https.Agent(base),
+    };
+  }
+  return _noKeepAliveAgents;
+}
+
 /**
  * 取（或惰性建立）指定 TLS/keepAlive/mTLS 组合的 axios Agent 对。
  * @param {boolean} insecureTls true=关闭证书校验（自签/内网 CA 目标）
@@ -48,7 +74,7 @@ export function agentsForTls(insecureTls, keepAlive = true, mtls = null) {
   const hit = _tlsAgentCache.get(key);
   if (hit) return hit;
   /** @type {any} */ let conf;
-  if (!insecureTls && !mtls) conf = keepAlive ? { httpAgent, httpsAgent } : {};
+  if (!insecureTls && !mtls) conf = keepAlive ? { httpAgent, httpsAgent } : agentsNoKeepAlive();
   else {
     const base = keepAlive ? { ...KEEPALIVE_AGENT_OPTS } : { keepAlive: false, maxSockets: AGENT_MAX_SOCKETS };
     conf = {

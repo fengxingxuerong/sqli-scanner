@@ -52,7 +52,7 @@ function inspectSidecarJob(seg) {
   if (seg.length < 800 || chunks.length < 8) v.push('step-denominator');
 
   const build = chunks.find((c) => /npm run build:sidecar/.test(c));
-  const upload = chunks.find((c) => /upload-artifact@v4/.test(c) && /sidecar-build-diag/.test(c));
+  const upload = chunks.find((c) => /upload-artifact@v\d+/.test(c) && /sidecar-build-diag/.test(c));
   const verdict = chunks.find((c) => /复核构建结论/.test(c));
 
   if (!build) v.push('build-step-missing');

@@ -78,7 +78,7 @@ test('T1 disableKeepAlive=true 时不挂自定义 keep-alive Agent', () => {
   assert.equal(c.instance.defaults.httpsAgent, undefined);
 });
 
-test('T1 request 直连关闭 keep-alive 时显式传 httpAgent:false 覆盖实例默认', async () => {
+test('T1 request 直连关闭 keep-alive 时显式传 keepAlive:false Agent 覆盖实例默认', async () => {
   const c = new HttpClient();
   let captured = null;
   c.instance.request = async (cfg) => {
@@ -86,8 +86,13 @@ test('T1 request 直连关闭 keep-alive 时显式传 httpAgent:false 覆盖实�
     return { data: '', status: 200 };
   };
   await c.request({ url: 'http://127.0.0.1/', headers: {}, disableKeepAlive: true });
-  assert.equal(captured.httpAgent, false);
-  assert.equal(captured.httpsAgent, false);
+  // 不能传 httpAgent:false：NODE_USE_ENV_PROXY=1 下 axios 会把 false 归一到
+  // globalAgent 并缓存其直连版复用 socket，disableKeepAlive 退化成长连接、
+  // DNS 钉死 lookup 不再逐请求生效（出口 IP 拉黑切换失效）。
+  assert.ok(captured.httpAgent instanceof http.Agent, 'httpAgent 应为显式 http.Agent');
+  assert.ok(captured.httpsAgent instanceof https.Agent, 'httpsAgent 应为显式 https.Agent');
+  assert.equal(captured.httpAgent.options.keepAlive, false);
+  assert.equal(captured.httpsAgent.options.keepAlive, false);
 });
 
 test('T1 request 默认（未关闭）不额外传 agent，沿用实例默认 keep-alive', async () => {

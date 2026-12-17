@@ -1,0 +1,98 @@
+name: Facts Refresh
+
+# [D378] facts 刷新在 CI runner 上跑：本地环境可能禁 UDP（oobDnsReceiver 用例
+# send EPERM），facts:refresh 在本地会挂死或把环境失败计数写进对外口径；
+# CI runner 可发 UDP，数字与 CI 真相一致。本 workflow 只做三步一体刷新
+# （采集 → 回写 README → 重生成质量台账）并把生成物 commit 回目标分支，
+# 不改任何源码、不改门禁阈值。
+#
+# 触发口径（防重活滥跑 + 防循环）：
+#   · push（非 main/master 分支）：仅当 head commit message 含
+#     `[facts-refresh]` 时才跑（facts:refresh 全量含覆盖率，约 15~30 分钟，
+#     不能每次 push 都跑）。不用 pull_request 触发：其 payload 不带 head
+#     commit message，标记判据无从写起；push 事件自带，且 workflow 文件
+#     只要在被推分支上就能跑，不必先进默认分支。
+#   · workflow_dispatch：workflow 文件合入默认分支后可手动调度任意分支；
+#     在此之前 GitHub 不允许调度未进默认分支的 workflow，本次 PR 靠
+#     push 触发（加本文件的 commit message 带 [facts-refresh] 即可）。
+#   · bot 用 GITHUB_TOKEN 推送的 commit 不再触发任何 workflow（GitHub 规则），
+#     天然防无限循环；代价是 bot commit 之后 CI 不会自动复跑，需 close/reopen
+#     PR 或再推一个普通 commit 才能拿到新 head 的 CI 结果。本 workflow 在
+#     commit 前自跑 facts:check + quality-ledger --check 自证刷新结果。
+
+on:
+  push:
+    branches-ignore: [main, master]
+  workflow_dispatch:
+
+# [D151] 顶层最小权限；写权限只给下面这一个 job。
+permissions:
+  contents: read
+
+concurrency:
+  group: facts-refresh-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  facts-refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(github.event.head_commit.message, '[facts-refresh]')
+    steps:
+      # checkout 被推分支本体，bot commit 才能推回同一分支（PR head）。
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Cache frontend node_modules
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-frontend-${{ hashFiles('package-lock.json') }}
+      - name: Cache server node_modules
+        uses: actions/cache@v6
+        with:
+          path: server/node_modules
+          key: ${{ runner.os }}-server-${{ hashFiles('server/package-lock.json') }}
+      - run: npm ci
+      - run: cd server && npm ci
+      # 与 ci.yml test-server 同口径：.env.test 不入库，CI 按真实内容重建；
+      # facts 采集会实跑服务端全量测试，缺它采集直接失败。
+      - name: Recreate server/.env.test（不入库文件的 CI 重建）
+        run: printf 'SSRF_ALLOW_PRIVATE=1\nEXPLOIT_ENABLED=1\n' > server/.env.test
+      # 完整刷新（--coverage），不用 facts:refresh:fast：README 覆盖率栏
+      # 需要覆盖率数字，fast 版采不到会让 --fix 拒绝或口径漂移。
+      - name: facts:refresh（采集 → 回写 README → 重生成质量台账）
+        run: npm run facts:refresh
+      # 自证：刷新结果必须能通过与 CI lint 相同的校验，否则不 commit。
+      - name: 自证 facts:check + quality-ledger --check
+        run: |
+          node scripts/facts-sync.mjs --check
+          node scripts/quality-ledger.mjs --check
+      - name: 有变更才 commit 回目标分支
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # 只提交刷新生成物，运行产物（coverage/证据/临时文件）一律不入库。
+          git add docs/_facts.json docs/_facts.sources.json README.md "docs/质量台账.md"
+          if git diff --cached --quiet; then
+            echo "facts 已是最新，无变更，退出。"
+            exit 0
+          fi
+          git diff --cached --stat
+          # 不带 [skip ci]：之后 close/reopen PR 复跑 CI 时不能被它误杀。
+          git commit -m "chore(facts): CI 刷新 facts 指纹与数字口径"
+          # 分支在刷新期间被推进时 rebase 后重试一次；仍失败则红，不强推。
+          git push origin "HEAD:${TARGET_BRANCH}" || {
+            git fetch origin "${TARGET_BRANCH}"
+            git rebase "origin/${TARGET_BRANCH}"
+            git push origin "HEAD:${TARGET_BRANCH}"
+          }

@@ -7,7 +7,7 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 54 个批次（D321–D388，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
+**本段覆盖 55 个批次（D321–D388，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
@@ -24,6 +24,7 @@
 | D380 | 12-16 | D374 后半之一：--abort-code 与 --unstable 收口 |
 | D379 | 12-16 | D374 前半：对标基准升 1.10.12 + 会话层 --csrf-data / --safe-post 收口 |
 | D378 | 12-16 | D358 收口：大 body 正则基准、慢通道预算与统一 perf 门禁 |
+| D378 | 12-09 | fileRead/fileWrite 端口避让（acceptance master 红修复） |
 | D377 | 12-05 | 靶场端口避让与零弹窗进程树判据 |
 | D368 | 12-05 | 外部裁判证据常态化 |
 | D367 | 12-05 | 证据分级与 OWASP 双编号 |
@@ -182,6 +183,16 @@
 - **收口时修覆盖率插桩下的时序 flake（非产品回归）**：`server-coverage` 连续两次红在时间盲注用例——`extractor.timeDrift` 修复① 单字节腐蚀 `5.7\uFFFD40`（maxGap=103ms ≤ 150ms）、`extractor.timeCharset` 纯数字场景 gt 探针 **21 > 允许 16**、`fetchUsing` blockGt 三抽全错且请求数 `574/0/0`（0 请求是 `_extractCache` 命中了首抽错值）。三者都是 `--experimental-test-coverage` 插桩放大墙钟抖动，不是产品逻辑回归。修法不是放宽断言：`scripts/server-coverage-gate.mjs` 新增 `TIMING_SENSITIVE` 名单（3 个文件），门禁模式先以 `--test-concurrency=1` **无插桩**预跑（断言与标定原样），再从覆盖率测量中排除；`--report-only` 不预跑（facts 采集前已跑 `npm test` 全量）。`fetchUsing` 三抽改为每抽清 `_extractCache`（此前第 2/3 抽 0 请求复读同一错值）。预跑 **30/30（92s）**；`server-coverage-gate --selftest` 扩到 10 条（名单缺失 / 与 ?query 重叠 / 预跑不带插桩均判红），阈值 85/74/77 与 include 未动。
 - **验证**：`perf-gate --selftest`、三条探针各自 `--selftest`、`server-coverage-gate --selftest`（10 条）、计时敏感预跑 30/30、`gateListWiring.guard.test.js` 6/6、`gate-close --selftest`（57 项 / wiring 113）、`facts:check`、`quality-ledger --check` 全绿。
 - **边界**：CPU 上限是「灾难性退化」兜底，不是性能承诺；time/stacked 的真实 sleep 墙钟与 OOB 回连仍不在计数内；导出 writeMs 含背压等待、RSS 含进程基线。另记一个未在本批处理的正确性观察：`chunkedSimilar` 对 >64KB body 仅比对首尾各 256 字符，差异只出现在中段时会判相似——属检测语义变更，需靶场证据，另批处理（不混进本批）。
+
+---
+
+### 2026-12-09 批次 D378 · fileRead/fileWrite 端口避让（acceptance master 红修复）
+
+- **现场**：#46 合并后 master 两轮 CI（push run 47984023391、schedule run 48077269958）acceptance 均红，外部裁判全满分（Juice 2/2、VAmPI 2/2、DVWA 5/5、Benchmark 43/43、VulnLab 2/2、DVGA 1/1、真 MySQL 11/11），唯一 FAIL 是 fileWrite 真闭环：宿主实例启动时 `listen EADDRINUSE 127.0.0.1:8205` 崩掉，文件未落盘被记成能力 FAIL。PR 检查同树全绿，「合并后 master 全绿」的旧记录不成立。
+- **修复**：`e2e/fileops/exploit-file-read.e2e.mjs` 与 `exploit-file-write.e2e.mjs` 接 D377 的 `pickLabPort`——acceptance 派的首选端口空闲则沿用，被占退内核空闲端口，`BASE` 与监听同源。断言、expect 口径、门禁项数均未改。
+- **验证**：`e2eLabInfra.guard.test.js` 13/13（新增两文件端口避让形态断言）；本机占住首选端口后跑 fileWrite，不再 EADDRINUSE，正常走到 MySQL 连接自检（无实例时 exit 2 并给搭建指引）。
+- **边界**：8205 当时被谁占用未点名（日志只证明占用事实）；避让使占用者是谁不再影响结论。远端 acceptance 是否转绿以本批 PR 的 CI 为准，不预先宣称。
+- **同批附带**：`server/tests/oobDnsReceiver.test.js` 四个 socket 用例改 try/finally 关 client socket——此前发送/断言失败时 socket 泄漏，测试进程永不退出（facts 收集曾因此无限挂死）；断言口径不变。另因 Dependabot 合入的 nanoid 6 要求 Node ^22，根与 server 的 `engines.node` 升至 `>=22`，`docs/deploy.md` 同步。
 
 ---
 

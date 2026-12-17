@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "main": "index.js",
   "bin": {
@@ -20,25 +20,30 @@
     "start": "node index.js",
     "dev": "node --watch index.js",
     "cli": "node bin/cli.js",
+    "pretest": "node scripts/ensure-env-test.mjs",
     "test": "node --env-file=.env.test --import=./tests/_setup.mjs --test --test-concurrency=3",
+    "pretest:fast": "node scripts/ensure-env-test.mjs",
     "test:fast": "node --env-file=.env.test --import=./tests/_setup.mjs --test --test-concurrency=8",
+    "pretest:coverage": "node scripts/ensure-env-test.mjs",
     "test:coverage": "node ../scripts/server-coverage-gate.mjs --test-coverage-lines=85 --test-coverage-branches=74 --test-coverage-functions=77",
+    "pretest:coverage:core": "node scripts/ensure-env-test.mjs",
     "test:coverage:core": "node --env-file=.env.test --import=./tests/_setup.mjs --experimental-test-coverage --test --test-coverage-include=src/core/httpClient.js --test-coverage-include=src/core/http/*.js --test-coverage-include=src/engine/Detector.js --test-coverage-include=src/engine/detectorSupport/*.js --test-coverage-include=src/engine/ScanManager.js --test-coverage-include=src/engine/scan/*.js --test-coverage-lines=84 --test-coverage-branches=68 --test-coverage-functions=75 --test-concurrency=3",
+    "pretest:coverage:report": "node scripts/ensure-env-test.mjs",
     "test:coverage:report": "node ../scripts/server-coverage-gate.mjs --report-only"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.5.16",
-    "axios": "^1.21.1",
+    "@electric-sql/pglite": "^0.6.1",
+    "axios": "^1.22.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^5.3.0",
-    "mssql": "^12.7.14",
-    "mysql2": "^3.24.6",
-    "nanoid": "^5.0.7",
+    "mssql": "^12.8.4",
+    "mysql2": "^3.26.1",
+    "nanoid": "^6.0.2",
     "oracledb": "^7.0.1",
     "pg": "^8.23.1",
-    "socks-proxy-agent": "^8.0.2",
-    "sql.js": "^1.16.0",
+    "socks-proxy-agent": "^10.1.0",
+    "sql.js": "^1.17.0",
     "undici": "^7.29.0",
     "winston": "^3.13.0"
   },

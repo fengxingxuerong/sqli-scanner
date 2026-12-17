@@ -97,6 +97,11 @@ export class ScanWorkerManager {
       throw new AppError(ErrorCode.SCAN_ID_INVALID, `scanId 已存在：${opts.scanId}`);
     }
     const rec = this._spawn();
+    // 镜像要等 started 回来才知道 scanId（不传外部 id 时由 Worker 生成），而 Worker
+    // 紧跟 started 就发 scan_started + status —— 两条消息谁先被处理不保证。启动窗口内
+    // 先缓冲、镜像建好后按序回放，否则 scan_started 会被 _onEvent 当「无镜像」永久丢弃
+    //（SSE 回放也补不回来，事件压根没进 eventBus）。
+    rec.starting = true;
     try {
       await rec.ready;
       const res = await this._request(rec, 'start', { input, scanId: opts.scanId }, START_TIMEOUT_MS);
@@ -105,10 +110,13 @@ export class ScanWorkerManager {
       this._workers.set(scanId, rec);
       this.scans.set(scanId, this._newMirror(scanId, input));
       this._evictIfOverLimit();
+      this._replayEarly(rec);
       // 极端竞态：子进程在 started 之后、镜像建好之前就退出 —— 补一次崩溃收尾，别留 running。
       if (rec.exitInfo) this._onExit(rec, rec.exitInfo.code, rec.exitInfo.signal);
       return scanId;
     } catch (e) {
+      rec.starting = false;
+      rec.early = [];
       this._kill(rec);
       throw e instanceof AppError ? e : new AppError(ErrorCode.UNKNOWN, `扫描 Worker 启动失败：${e?.message || e}`);
     }
@@ -227,7 +235,7 @@ export class ScanWorkerManager {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: childEnv(),
     });
-    const rec = { child, pid: null, scanId: null, seq: 0, pending: new Map(), terminal: false, closed: false };
+    const rec = { child, pid: null, scanId: null, seq: 0, pending: new Map(), terminal: false, closed: false, starting: false, early: [] };
     rec.ready = new Promise((resolve, reject) => {
       rec.readyResolve = resolve;
       rec.readyReject = reject;
@@ -286,7 +294,12 @@ export class ScanWorkerManager {
   _onEvent(rec, msg) {
     const { scanId, type, payload } = msg;
     const s = this.scans.get(scanId);
-    if (!s) return;
+    if (!s) {
+      // 启动窗口内镜像还没建：缓冲待回放（见 start）。窗口外无镜像 = 已回收，照旧丢弃，
+      // 不让迟到事件在 rec 上无限堆积。
+      if (rec.starting) rec.early.push({ t: 'event', msg });
+      return;
+    }
     const mapped = TERMINAL_TYPES[type];
     if (mapped) {
       s.status = mapped;
@@ -296,6 +309,21 @@ export class ScanWorkerManager {
     }
     eventBus.create(scanId);
     eventBus.emit(scanId, type, payload);
+  }
+
+  /**
+   * 镜像建好后回放启动窗口内缓冲的事件/status（原序），并关闭缓冲窗口。
+   * @param {any} rec
+   * @returns {void}
+   */
+  _replayEarly(rec) {
+    const early = rec.early;
+    rec.early = [];
+    rec.starting = false;
+    for (const item of early) {
+      if (item.t === 'event') this._onEvent(rec, item.msg);
+      else this._applyStatus(rec, item.scanId, item.st);
+    }
   }
 
   /**
@@ -368,8 +396,13 @@ export class ScanWorkerManager {
    * @returns {void}
    */
   _applyStatus(rec, scanId, st) {
+    if (!st) return;
     const s = this.scans.get(scanId);
-    if (!s || !st) return;
+    if (!s) {
+      // 与 _onEvent 同口径：启动窗口内缓冲、回放时与事件保持原有先后。
+      if (rec.starting) rec.early.push({ t: 'status', scanId, st });
+      return;
+    }
     s.paused = Boolean(st.paused);
     if (!['completed', 'error', 'stopped'].includes(s.status)) s.status = st.status || s.status;
     s.statusData = st;

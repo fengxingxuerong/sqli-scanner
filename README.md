@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5357%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5368%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -70,9 +70,11 @@ npm run dev
 http://localhost:5173
 ```
 
-> 运行服务端测试前需准备 `server/.env.test`（已被 gitignore）：首次可执行
-> `cp server/.env.test.example server/.env.test`，PowerShell 用 `Copy-Item server/.env.example server/.env.test`。
-> 缺少该文件时 Node 会在加载测试前以 exit 9 退出；模板只放行本机测试所需的回环/私网与利用面开关。
+> 服务端测试需要 `server/.env.test`（已被 gitignore，不入库）：全新 clone 首次跑
+> `cd server && npm test`（含 `test:fast` / `test:coverage*`）时，pre 钩子会自动从模板
+> `server/.env.test.example` 生成它，已存在则不覆盖本地改动；也可手动执行
+> `cp server/.env.test.example server/.env.test`（PowerShell：`Copy-Item server/.env.test.example server/.env.test`）。
+> 绕过 npm 直接用 `node --env-file=.env.test ...` 时文件必须先存在，否则 Node 会在加载测试前以 exit 9 退出；模板只放行本机测试所需的回环/私网与利用面开关，无密钥。
 
 ### Docker 一键部署
 
@@ -396,7 +398,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（712 个用例）
 npm test
 
-# 服务端测试（4651 个用例）
+# 服务端测试（4662 个用例）
 cd server && npm test
 
 # 全部测试
@@ -409,7 +411,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 712/712 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
-- 服务端测试: 4651 用例（4645 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
+- 服务端测试: 4662 用例（4656 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

@@ -10,6 +10,8 @@ import { pickBool } from '../scanConfigUtils.js';
 import { applyTuningKnobs } from '../scanConfigTuning.js';
 // [D202] 强制面四键的 REST 入口（实现在独立模块，理由见该文件头）
 import { applyForcedSurfacesGuarded } from './forcedSurfacesGuard.js';
+// [CodeQL js/regex-injection] 用户正则白名单校验（与 CLI 同源，见 core/safeUserRegex.js）
+import { assertSafeUserRegex } from '../../core/safeUserRegex.js';
 
 /**
  * [D201 2026-11-04] HTTP 传输形态三键（http2 / nullConnection / disableKeepAlive）：
@@ -59,7 +61,7 @@ function applyWireTogglesGuarded(config, cfg) {
       throw new AppError(ErrorCode.INVALID_PARAM, `${key} 仅支持 ≤${maxLen} 字符的正则串`);
     }
     try {
-      new RegExp(v);
+      assertSafeUserRegex(v, { maxLen });
     } catch (e) {
       throw new AppError(ErrorCode.INVALID_PARAM, `${key} 正则无效：${e.message}`);
     }

@@ -53,24 +53,28 @@ test('DNS OOB 收到查询并提取 token：解析子域名中的 token', async 
   const query = buildDnsQuery(`${token}.test.local`);
   const socket = dgram.createSocket('udp4');
 
-  await new Promise((resolve, reject) => {
-    // 先注册等待 token
-    const waitPromise = oobReceiver.waitForToken(token, 3000);
-    // 发送 DNS 查询
-    socket.send(query, 0, query.length, 18899, '127.0.0.1', (err) => {
-      if (err) reject(err);
-    });
-    // 等待 token 被接收
-    waitPromise.then((hit) => {
-      try {
-        assert.ok(hit, 'DNS OOB token 应被接收');
-        socket.close();
-        resolve();
-      } catch (e) {
-        reject(e);
-      }
-    });
-  });
+  try {
+      await new Promise((resolve, reject) => {
+        // 先注册等待 token
+        const waitPromise = oobReceiver.waitForToken(token, 3000);
+        // 发送 DNS 查询
+        socket.send(query, 0, query.length, 18899, '127.0.0.1', (err) => {
+          if (err) reject(err);
+        });
+        // 等待 token 被接收
+        waitPromise.then((hit) => {
+          try {
+            assert.ok(hit, 'DNS OOB token 应被接收');
+            resolve();
+          } catch (e) {
+            reject(e);
+          }
+        });
+      });
+      // [D378] 发送/断言失败也必须关 socket，否则泄漏的 UDP socket 让测试进程永不退出（facts 收集曾因此无限挂死）；断言口径不变。
+    } finally {
+      socket.close();
+    }
 });
 
 test('DNS OOB 返回 NXDOMAIN 响应', async () => {
@@ -78,20 +82,28 @@ test('DNS OOB 返回 NXDOMAIN 响应', async () => {
   const query = buildDnsQuery(`${token}.test.local`, 45678);
   const socket = dgram.createSocket('udp4');
 
-  const response = await new Promise((resolve, reject) => {
-    socket.once('message', (msg) => {
-      resolve(msg);
-    });
-    socket.send(query, 0, query.length, 18899, '127.0.0.1', (err) => {
-      if (err) reject(err);
-    });
-    // 超时机制
-    setTimeout(() => resolve(null), 2000);
-  });
+  try {
+      const response = await new Promise((resolve, reject) => {
+        socket.once('message', (msg) => {
+          clearTimeout(timer);
+          resolve(msg);
+        });
+        socket.send(query, 0, query.length, 18899, '127.0.0.1', (err) => {
+          if (err) {
+            clearTimeout(timer);
+            reject(err);
+          }
+        });
+        // 超时机制
+        const timer = setTimeout(() => resolve(null), 2000);
+      });
 
-  assert.ok(response, '应收到 DNS 响应');
-  assert.ok(isNxdomain(response), '响应应为 NXDOMAIN');
-  socket.close();
+      assert.ok(response, '应收到 DNS 响应');
+      assert.ok(isNxdomain(response), '响应应为 NXDOMAIN');
+      // [D378] 发送失败/断言失败也关 socket，避免进程挂死（见上一用例注）。
+    } finally {
+      socket.close();
+    }
 });
 
 test('DNS OOB 忽略系统查询（_ 前缀）', async () => {
@@ -99,16 +111,24 @@ test('DNS OOB 忽略系统查询（_ 前缀）', async () => {
   const query = buildDnsQuery(`${token}.test.local`);
   const socket = dgram.createSocket('udp4');
 
-  await new Promise((resolve) => {
-    const waitPromise = oobReceiver.waitForToken(token, 1500);
-    socket.send(query, 0, query.length, 18899, '127.0.0.1', () => {
-      waitPromise.then((hit) => {
-        assert.ok(!hit, '系统查询不应被接收为 token');
-        socket.close();
-        resolve();
+  try {
+      await new Promise((resolve, reject) => {
+        const waitPromise = oobReceiver.waitForToken(token, 1500);
+        socket.send(query, 0, query.length, 18899, '127.0.0.1', () => {
+          waitPromise.then((hit) => {
+            try {
+              assert.ok(!hit, '系统查询不应被接收为 token');
+              resolve();
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
       });
-    });
-  });
+      // [D378] 断言失败也关 socket，避免进程挂死（见首个 socket 用例注）。
+    } finally {
+      socket.close();
+    }
 });
 
 test('DNS OOB 不处理非 A/AAAA 查询', async () => {
@@ -121,16 +141,24 @@ test('DNS OOB 不处理非 A/AAAA 查询', async () => {
   ]);
   const socket = dgram.createSocket('udp4');
 
-  await new Promise((resolve) => {
-    const waitPromise = oobReceiver.waitForToken(token, 1500);
-    socket.send(mxQuery, 0, mxQuery.length, 18899, '127.0.0.1', () => {
-      waitPromise.then((hit) => {
-        assert.ok(!hit, 'MX 查询不应被接收');
-        socket.close();
-        resolve();
+  try {
+      await new Promise((resolve, reject) => {
+        const waitPromise = oobReceiver.waitForToken(token, 1500);
+        socket.send(mxQuery, 0, mxQuery.length, 18899, '127.0.0.1', () => {
+          waitPromise.then((hit) => {
+            try {
+              assert.ok(!hit, 'MX 查询不应被接收');
+              resolve();
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
       });
-    });
-  });
+      // [D378] 断言失败也关 socket，避免进程挂死（见首个 socket 用例注）。
+    } finally {
+      socket.close();
+    }
 });
 
 after(async () => {

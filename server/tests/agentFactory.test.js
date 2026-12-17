@@ -39,6 +39,12 @@ test('agentsForTls: 缓存按 {insecure, keepAlive} 双维 key，同组合同实
   assert.equal(b.httpsAgent.options.keepAlive, false);
   // secure 组合与 insecure 组合也必须不同对象
   assert.notEqual(agentsForTls(false, false), agentsForTls(true, false));
+  // secure + no-keep-alive 必须给显式 keepAlive:false Agent（不能是 {} / false：
+  // NODE_USE_ENV_PROXY 下 axios 会把缺省/false 归一到 globalAgent 并复用 socket）
+  const noka = agentsForTls(false, false);
+  assert.equal(noka.httpAgent.options.keepAlive, false);
+  assert.equal(noka.httpsAgent.options.keepAlive, false);
+  assert.notEqual(noka.httpAgent, httpAgent);
 });
 
 test('buildProxyAgent: 空代理 → { proxy: false }（直连语义）', () => {
