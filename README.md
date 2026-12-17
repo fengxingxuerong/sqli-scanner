@@ -192,8 +192,13 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **1968 条 payload 模板** | 主库 1817 + 子句 137 + OOB 14（含跨库/技术重复）+ 686 条声明式注册表 |
 | **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
 | **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
-| **原生 MCP** | `node server/bin/cli.js mcp`，10 个工具；默认严格 SSRF，授权内网目标需显式放行 |
+| **原生 MCP** | `node server/bin/cli.js mcp`，10 个工具；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
+
+> **接入即出漏洞报告（硬性口径）**：无论经 MCP 还是 REST API 接入，扫描进入终态后调用方
+> **必须直接产出并交付一份漏洞报告**（MCP 调 `get_report`，REST 调 `/api/scan/:id/report/export`），
+> 不能只回「扫完了 / 发现 N 条」或 findings 列表。报告最低内容、格式选择与口径纪律见
+> [AGENTS.md](AGENTS.md) §4.3 与 [skills/sqli-scan/SKILL.md](skills/sqli-scan/SKILL.md)。
 
 ### 数据库支持验证等级
 

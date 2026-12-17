@@ -64,6 +64,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"   # 一条命令出
 3. `GET /api/scan/:id/status`（[D354] **轮询用这条**：只回运行态与计数，KB 级、不读报告正文；
    `GET /api/scan/:id` 是完整报告快照，10MB 报告每次轮询都要付整份序列化成本）
 4. `GET /api/scan/:id/report` / `GET /api/scan/:id/report/export?format=json|html|markdown|sarif|csv`
+   —— 扫描进入终态后**必须直接产出一份漏洞报告并交付**（见 §4.3），不能只回状态或 findings 数量
 5. 异常路径：`POST /api/scan/:id/stop | pause | resume`；单点复测 `POST /api/scan/:id/point/:pointId/retest`
 
 **并发旋钮是两个**（[D354]）：`concurrency` 是**点级**并发，`requestConcurrency` 是**请求级**
@@ -257,3 +258,25 @@ MCP 参数口径：`requestTimeoutMs` 是单请求超时，`totalTimeoutMs` 是�
 **边界**：客户端形态仿真，**不是** Claude Code / Cursor 真机插件装载；宿主 GUI 的插件发现、
 信任弹窗、配置解析不在覆盖内（真机装载缺口仍登记在 `docs/agent-装载.md` §五）。
 JSON-RPC batch 只保证「不挂住」，不承诺按 batch 语义处理。
+
+### 4.3 接入智能体 / API 后必须直接产出漏洞报告（2026-12-17 立规）
+
+**硬口径**：无论通过 MCP（智能体宿主）还是 REST API 接入，扫描进入终态后**必须直接产出一份
+可交付的漏洞报告**；不能只回复「扫完了 / 发现 N 条」或只贴 findings 列表，报告是默认交付物。
+有工作区/文件系统时落盘为 Markdown 或 HTML 文件（并附原始报告/证据路径）；无文件系统时在回复
+正文给出完整 Markdown 报告。
+
+- **MCP 链路**：`preflight` → `run_scan` → `wait_for_scan` 到终态 → `get_findings` →
+  必须调用 `get_report` 取原生报告并交付。人类阅读默认 `markdown`（或 `html`），机器/CI 消费用
+  `json` 或 `sarif`；完整 JSON 超过 20 万字符窗口时用 `format=json + section` 与 `nextOffset`
+  分节读全后再汇总，不得只读第一窗就下结论。`get_report` 失败时在报告中写明失败原因与未完成状态。
+- **REST API 链路**：`POST /api/scan/start` → 轮询 `GET /api/scan/:id/status` 到终态 →
+  必须调用 `GET /api/scan/:id/report/export?format=markdown|html|json`（或 `/api/scan/:id/report`）
+  取得报告并原样交付，不能停在状态快照或 findings 摘要。
+- **报告最低内容**：目标与授权范围、扫描配置、`verdict` / `validity`（含 `verdictNote`）、
+  `unverifiedSurfaces` 与 `uncoveredSurfaces`、漏洞清单（技术 / CWE / CVSS / 风险 / 受影响参数与位置）、
+  每条发现的 PoC 与 Payload 示例、修复建议、限制与残余风险、原始报告与证据位置（报告文件/scanId）。
+- **口径纪律**：`verdict=inconclusive` / `session_expired` **不等于**「未检出」；不得隐去未验证面，
+  不得手改或编造报告数字，不得把目标不可达或扫描未完成包装成「0 漏洞通过」。
+- 实现参考：`skills/sqli-scan/SKILL.md` 的「交付要求」与 `docs/agent-装载.md` §四；本文件与技能说明
+  由 `npm run agent:check` 守住装载面一致性。

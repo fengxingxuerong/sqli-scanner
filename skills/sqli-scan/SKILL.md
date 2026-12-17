@@ -1,6 +1,6 @@
 ---
 name: sqli-scan
-description: 在已获授权的目标上做 SQL 注入检测与交付型报告（JSON/HTML/Markdown/SARIF），并可复测既有发现。当用户给出具体目标、声明已获授权、要求在授权范围内测 SQL 注入或为 CI 出报告时使用；不用于目标发现、批量探测或未授权扫描。
+description: 在已获授权的目标上做 SQL 注入检测并直接产出交付型漏洞报告（Markdown/HTML/JSON/SARIF），并可复测既有发现。当用户给出具体目标、声明已获授权、要求在授权范围内测 SQL 注入或为 CI 出报告时使用；不用于目标发现、批量探测或未授权扫描。
 ---
 
 # SQL 注入检测（仅授权范围）
@@ -30,7 +30,9 @@ description: 在已获授权的目标上做 SQL 注入检测与交付型报告�
 3. **`wait_for_scan`** —— 等扫描到终态或超时；需要看快照时再用 `get_scan_status`。长扫描不要
    在客户端里自己写忙轮询。
 4. **`get_findings`** —— 取结论：CWE/CVSS、受影响参数、PoC curl，以及 `verdictNote` 与 `nextSteps`。
-5. **`get_report`** —— 需要交付物时取 `json | markdown | html | csv | sarif | db-json`。
+5. **`get_report`** —— **扫描到终态后必须调用并直接产出漏洞报告**（见下方「交付要求」）；
+   格式支持 `json | markdown | html | csv | sarif | db-json`，人类阅读默认 `markdown` 或 `html`，
+   机器/CI 消费用 `json` 或 `sarif`。
 6. 需要收尾/让路：**`stop_scan`** / **`pause_scan`** / **`resume_scan`**；要列历史：**`list_scans`**。
 
 ## 10 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
@@ -57,6 +59,25 @@ description: 在已获授权的目标上做 SQL 注入检测与交付型报告�
    `confirmDestructive: true`；利用面（SQL shell / 文件读写 / OS 命令）还需要服务端
    `EXPLOIT_ENABLED=1` 且请求带 `authorized: true`。**不要为了「跑通」自己补这两个开关。**
 
+## 交付要求：接入后直接产出漏洞报告（硬性）
+
+无论通过 MCP 接入智能体宿主，还是通过 REST API 接入，扫描进入终态后**必须直接产出一份
+可交付的漏洞报告**；不能只回复「扫完了 / 发现 N 条」或把 findings 列表当报告。有工作区或
+文件系统时把报告落盘为 Markdown / HTML 文件（并保留原始报告与证据路径）；无文件系统时在
+回复正文给出完整 Markdown 报告。
+
+- **MCP 链路**：`preflight` → `run_scan` → `wait_for_scan` 到终态 → `get_findings` →
+  **必须调用 `get_report`** 取原生报告并交付。完整 JSON 超 20 万字符窗口时用
+  `format=json + section` 与 `nextOffset` 分节读全后再汇总，不得只读第一窗就下结论。
+- **REST API 链路**：`POST /api/scan/start` → 轮询 `GET /api/scan/:id/status` 到终态 →
+  **必须调用 `GET /api/scan/:id/report/export?format=markdown|html|json`**（或
+  `GET /api/scan/:id/report`）取得报告并原样交付，不能停在状态快照或 findings 摘要。
+- **报告必须包含**：目标与授权范围、扫描配置、`verdict` / `validity`（含 `verdictNote`）、
+  `unverifiedSurfaces` 与 `uncoveredSurfaces`、漏洞清单（技术 / CWE / CVSS / 风险 / 受影响参数与位置）、
+  每条发现的 PoC 与 Payload 示例、修复建议、限制与残余风险、原始报告与证据位置（报告文件或 scanId）。
+- **失败也要如实交付**：目标不可达、扫描未完成或 `get_report` 失败时，报告须写明失败原因与
+  未完成状态，不得输出空报告冒充「0 漏洞通过」；`inconclusive` ≠ 未检出，不得手改或编造数字。
+
 ## 交代结论的模板
 
 > 在 `<目标>`（授权范围：`<scope>`）上跑了 `<技术集合>`：`<N>` 条发现（`<等级分布>`），
@@ -74,4 +95,4 @@ description: 在已获授权的目标上做 SQL 注入检测与交付型报告�
 
 - 本技能不做目标发现、不做扫描器之间的编排、不替用户判断授权是否成立；
 - MCP 入口默认拒绝内网/回环目标，属特性；需要时由用户自己在宿主进程设 `SSRF_ALLOW_PRIVATE=1` 或 CIDR，代理不得代解锁；CLI 默认允许本机靶场，`SSRF_STRICT=1` 可收紧；
-- 检测结论的完整边界见仓库 `AGENTS.md` §0 与 `docs/user-guide.md`。
+- 检测结论的完整边界见仓库 `AGENTS.md` §0、§4.3 与 `docs/user-guide.md`。

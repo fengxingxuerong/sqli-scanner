@@ -106,6 +106,23 @@ curl -s http://127.0.0.1:4567/api/openapi.json
 
 复核命令：在 `server/` 下运行 `node --env-file=.env.test --import ./tests/_setup.mjs --test tests/mcp.contract.d352.test.js`，本机 7/7、0 skip；测试使用临时台账与回环 HTTP 夹具。这不是 §五 的真实宿主 GUI 装载记录。
 
+### 交付要求：接入即出漏洞报告（2026-12-17 立规）
+
+- **硬性要求**：无论通过 MCP 接入智能体宿主，还是通过 REST API 接入，扫描进入终态后**必须直接
+  产出一份可交付的漏洞报告**（有文件系统时落盘 Markdown / HTML 并保留原始报告与证据路径；
+  无文件系统时在回复正文给出完整 Markdown），不能只回状态或 findings 列表。
+- **MCP**：`wait_for_scan` 到终态 → `get_findings` → **必须调用 `get_report`**（人类默认
+  `markdown` / `html`，机器/CI 用 `json` / `sarif`；JSON 超 20 万字符窗口用 `section` +
+  `nextOffset` 分节读全）。
+- **REST API**：`GET /api/scan/:id/status` 到终态 → **必须调用**
+  `GET /api/scan/:id/report/export?format=markdown|html|json`（或 `/api/scan/:id/report`）交付报告。
+- **报告最低内容**：目标与授权范围、扫描配置、`verdict` / `validity`（含 `verdictNote`）、
+  `unverifiedSurfaces` 与 `uncoveredSurfaces`、漏洞清单（技术 / CWE / CVSS / 风险 / 受影响参数与位置）、
+  每条发现的 PoC 与 Payload 示例、修复建议、限制与残余风险、原始报告与证据位置（文件或 scanId）。
+- **失败口径**：目标不可达或扫描未完成时在报告中如实写明失败原因与未完成状态；`inconclusive`
+  ≠ 未检出，不得手改或编造数字。完整契约见 [AGENTS.md](../AGENTS.md) §4.3 与
+  [skills/sqli-scan/SKILL.md](../skills/sqli-scan/SKILL.md)「交付要求」。
+
 ### 授权与结论边界
 
 - 只扫**用户明确给出**的目标；技能里不提供目标发现/批量清单来源，也不接受搜索引擎结果当目标；
