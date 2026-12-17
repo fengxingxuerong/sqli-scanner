@@ -51,7 +51,11 @@ export default defineConfig({
     // scanConfigSections 多条 3.2–3.5s）。本机同一文件 8 条合计仅 9.4s。
     // ⇒ 这是**渲染开销**不是断言失败：放宽的是天花板，不影响快用例，超时仍会红。
     // 只放宽超时而不动用例写法，是因为慢的是 renderPage() 的组件树本身，不是等待策略。
-    testTimeout: 15000,
+    // [FLAKY-FIX 2026-12-17] 15s → 30s：本地 `gate:close` 的覆盖率段（--no-file-parallelism +
+    // v8 插桩）整轮 606s（同日干净一轮 395s）时，`scanPage.test.tsx:177` 撞 15s 超时红；
+    // 同用例无覆盖单跑 3.5s、整轮覆盖跑 6.3s（最慢单用例 6.9s）。机器负载抖动下 15s 余量不足 2x，
+    // 放宽天花板不降断言强度，30s 仍会拦住真正挂死的用例。
+    testTimeout: 30000,
     coverage: {
       provider: 'v8',
       // 只统计前端业务源码，排除测试/配置/类型声明（v8 provider 默认已忽略 node_modules）

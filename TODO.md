@@ -10,7 +10,7 @@
 - **靶场实测**：real-world-lab 全部通过（注入点召回 8/8、误报 0）；recall-e2e 16/16 通过（MySQL 场景按设计跳过，需 3307 实例）；DVWA+MariaDB 扫出 3 条注入（High、MariaDB、exit 2）；桌面端隐藏窗口+CDP 对 real-world-lab 12/12 通过（扫描/报告/历史/删除确认/诊断 11/11/未保存守卫）。
 - **实测修复**：Tauri WebView2 的 `window.confirm` 静默返回 true，改用应用内 `UnsavedGuardDialog`（`runGuardedLeave` 队列 + 全局弹窗），新增组件测试；重建 dist 与 exe。
 - **备注**：DVWA 首轮请求有超时告警，经自适应重试后结论可信度 ok；recall-e2e 的 MySQL 两场景未跑（无 3307 实例）。
-- **验证**：前端 707/707、gate:fast 25/25（详见 CHANGELOG D388）。
+- **验证**：前端 712/712（87 文件）、gate:fast 25/25、gate:close 57/57（详见 CHANGELOG D388）。
 
 ---
 

@@ -78,7 +78,7 @@
   - DVWA + MariaDB：`labs --up=mariadb,dvwa` 后 `one-click-scan` 扫 `/vulnerabilities/sqli/?id=1&Submit=Submit`，检出 **3 条**（union/error/boolean）、DBMS=MariaDB、风险 High、结论可信度 ok、exit=2；
   - 桌面端隐藏窗口 + CDP 对 real-world-lab 实测 **12/12**：应用启动、未保存离开弹应用内确认框（取消保留输入）、真实扫描发现 3 漏洞、报告页展示 PostgreSQL 证据、历史搜索过滤命中、删除二次确认取消/确认与反馈、诊断中心 11/11 正常（版本一致/引擎运行/数据目录可读写）。
 - **实测暴露并修复**：Tauri WebView2 中 `window.confirm()` 会静默返回 `true` 且不弹框，导致未保存导航守卫在桌面端形同虚设；改为模块级待确认队列 + 全局 `UnsavedGuardDialog` 应用内 MUI 确认框（TopNav / TopBar Logo / 扫描页历史按钮统一走 `runGuardedLeave`），补中英文文案 `common.unsavedTitle` / `common.leaveConfirm`；更新 `unsavedGuard` 单测并新增 `unsavedGuardDialog` 组件测试。
-- **验证**：前端 **707/707**（86 文件）、服务端 4651 用例（4645 pass / 0 fail / 6 skip）、`gate:fast` **25/25**；已重建 dist 与桌面壳（内嵌 `index-BVytGbWA.js`、`ScanPage-CnbAsdcu.js`、`HistoryPage-C4ic_Zz7.js`、`DiagnosticsPage-Di4RiIb3.js`）。
+- **验证**：前端 **712/712**（87 文件）、服务端 4651 用例（4645 pass / 0 fail / 6 skip）、`gate:fast` **25/25**、`gate:close` **57/57**；补齐 `diagnosticsCenter` 单测覆盖 `useDiagnosticsCenter`（98.7% stmts / 100% lines），修复 tests 类型检查；已重建 dist 与桌面壳（内嵌 `index-BVytGbWA.js`、`ScanPage-CnbAsdcu.js`、`HistoryPage-C4ic_Zz7.js`、`DiagnosticsPage-Di4RiIb3.js`）。
 
 ---
 

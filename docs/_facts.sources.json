@@ -2,9 +2,9 @@
   "_comment": "采集源指纹：决定「跑哪些测试、多少条」的文件集合。由 scripts/facts-sync.mjs --refresh 生成，勿手改。",
   "_why": "README 与 _facts.json 互相一致不等于数字是新的 —— 两边可能双双停在旧值上。本文件是「数字采集于哪一版测试代码」的凭证，--check 时重算比对。",
   "_scope": "测试文件 + 驱动采集的配置（含覆盖率阈值来源）。不含依赖版本 / .env.test / 被测源码。",
-  "at": "2026-12-17T10:33:52+00:00",
-  "count": 647,
-  "sha256": "7592fb7e207a6929",
+  "at": "2026-12-17T12:48:09+00:00",
+  "count": 648,
+  "sha256": "990cdfd9b1a40996",
   "files": {
     "server/package.json": "25ad03b06c0b",
     "server/tests/_setup.mjs": "9e711fc4203b",
@@ -583,10 +583,11 @@
     "src/tests/diagnosticRedaction.test.ts": "747f09bd351a",
     "src/tests/diagnosticRows.test.ts": "d843af5c18a9",
     "src/tests/diagnostics.test.ts": "2334a2ef142f",
+    "src/tests/diagnosticsCenter.test.ts": "aff0d96f6ec8",
     "src/tests/diagnosticsPage.test.tsx": "6f550b933d56",
     "src/tests/displayDiagnostic.test.ts": "48ada7cba0c9",
     "src/tests/dumpExport.behavior.test.ts": "5502bd22010f",
-    "src/tests/errorBoundary.test.tsx": "cddfbc335efe",
+    "src/tests/errorBoundary.test.tsx": "14ea66876ed1",
     "src/tests/exploitPage.test.tsx": "fee62b03eb8e",
     "src/tests/helpOnboarding.test.tsx": "6138edb347a6",
     "src/tests/historyDatabase.test.ts": "195b60628b99",
@@ -627,7 +628,7 @@
     "src/tests/scanConfigPanel.bindings.test.tsx": "b1af8238a378",
     "src/tests/scanConfigSections.bindings.test.tsx": "0672fdd326c2",
     "src/tests/scanDefaults.test.ts": "9f5666c304e3",
-    "src/tests/scanFormParse.test.ts": "8729e5976c4b",
+    "src/tests/scanFormParse.test.ts": "f95a85e9438d",
     "src/tests/scanPage.startFailure.test.tsx": "0f4fe44fe3b6",
     "src/tests/scanPage.test.tsx": "a4d2ed6f4c74",
     "src/tests/scanPresets.test.ts": "216fd69a5360",
@@ -652,6 +653,6 @@
     "src/tests/vulnDetail.poc.test.tsx": "824a78fa2b48",
     "src/tests/vulnDetail.request.test.tsx": "7e2f7e7b6fbd",
     "src/tests/waitingStatus.test.tsx": "c2469950a13a",
-    "vitest.config.ts": "251f00defe07"
+    "vitest.config.ts": "5dd538fa57fd"
   }
 }

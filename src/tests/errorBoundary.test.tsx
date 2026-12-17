@@ -96,7 +96,7 @@ it('hides sensitive exceptions from the fallback and its own logger', () => {
   errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<ErrorBoundary><Bomb message="Authorization: Bearer demo-secret" /></ErrorBoundary>);
   expect(screen.getByRole('alert')).not.toHaveTextContent('demo-secret');
-  const ownLogs = errSpy.mock.calls.filter(args => args[0] === '[ErrorBoundary]');
+  const ownLogs = errSpy.mock.calls.filter((args: unknown[]) => args[0] === '[ErrorBoundary]');
   expect(ownLogs.length).toBeGreaterThan(0);
   expect(ownLogs.flat().map(String).join(' ')).not.toContain('demo-secret');
 });
