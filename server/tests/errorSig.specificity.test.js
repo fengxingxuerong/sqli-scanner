@@ -18,6 +18,7 @@ const REAL_ERRORS = [
   `ERROR: syntax error at or near "extractvalue" at character 29`, // PostgreSQL
   `sqlite3.OperationalError: near "x": syntax error`, // SQLite（Python 驱动）
   `near "1"": syntax error`, // SQLite 原生形态
+  `{"error": "near \\"' AND (SELECT 1)='": syntax error"}`, // SQLite 原生报错被 JSON 转义（\\" 形态）
   `XPATH syntax error: '~8.0.33'`, // MySQL extractvalue 回显
   `Microsoft SQL Server: Unclosed quotation mark after the character string`, // MSSQL
   `Incorrect syntax near '\''.`, // MSSQL 裸形态（无厂商名）
@@ -114,6 +115,12 @@ test('单源并集锚点：历史分叉形态两侧均命中（PG:: / unrecogniz
 
 test('dbmsFromError：PDO SQLSTATE 形态仍能定库', () => {
   assert.equal(dbmsFromError('SQLSTATE[42000]: [Microsoft][ODBC] SQL Server'), 'SQL Server');
+});
+
+test('[D389] SQLite 的 near "x": syntax error（含 JSON 转义）可定库与过报错签名', () => {
+  assert.equal(dbmsFromError('near "x": syntax error'), 'SQLite');
+  assert.equal(dbmsFromError('{"error":"near \\"\' AND 1=1-- -\\": syntax error"}'), 'SQLite');
+  assert.ok(ERROR_SIG.test('{"error":"near \\"\' AND 1=1-- -\\": syntax error"}'));
 });
 
 // ===== [D157 2026-10-25] 三 Java 引擎的「报错定库」：原文里没有库名 =====

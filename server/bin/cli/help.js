@@ -18,8 +18,9 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
 子命令:
   mcp                        MCP server 模式（[D43] 对标 dalfox mcp / semgrep mcp）：stdio NDJSON，
                              供 AI 代理宿主（Cursor / Claude Code / VS Code 等）直连。工具集：
-                             run_scan / get_scan_status / get_findings / get_report / list_scans /
-                             stop_scan / pause_scan / resume_scan / preflight（零 payload 侦察）。
+                             run_scan / get_scan_status / wait_for_scan / get_findings / get_report /
+                             save_report / list_scans / stop_scan / pause_scan / resume_scan /
+                             preflight（零 payload 侦察）。
                              与 REST 同一配置白名单与 SSRF/scope 护栏——MCP 不是旁路。
                              宿主配置示例（claude_desktop_config.json / .mcp.json）：
                              {"command":"node","args":["<repo>/server/bin/cli.js","mcp"]}

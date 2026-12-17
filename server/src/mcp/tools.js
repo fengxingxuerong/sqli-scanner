@@ -2,8 +2,8 @@
 // tools.js —— MCP 工具层：把 ScanManager / 台账 / TargetParser 暴露为 MCP tools
 //
 // [D43 2026-10-11] 工具集对标 dalfox mcp 的形态（run + 进度 + 结果 + **preflight**）：
-//   run_scan / get_scan_status / wait_for_scan / get_findings / get_report / list_scans /
-//   stop_scan / pause_scan / resume_scan / preflight
+//   run_scan / get_scan_status / wait_for_scan / get_findings / get_report / save_report /
+//   list_scans / stop_scan / pause_scan / resume_scan / preflight
 //
 // 护栏继承（红线：MCP 不是旁路）：
 //   · run_scan 走 **sanitizeStart 同一条闸**（KNOWN_CFG_KEYS 白名单 + clamp），与 REST 同源；
@@ -15,6 +15,8 @@
 // 数据源口径与 REST 相同：内存里活着的扫描读 ScanManager，上下文回收后读台账
 //（scanLedger.readReport），不存在「REST 有、MCP 没有」的取数面漂移。
 // ============================================================================
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { sanitizeStart } from '../api/scanRoutes.js';
 import { createTarget } from '../engine/models.js';
 import { TargetParser } from '../engine/TargetParser.js';
@@ -30,6 +32,44 @@ import { mcpError, findingsPage, reportPayload } from './mcpResults.js';
 const AUTH_NOTE =
   '仅限授权测试：只扫描你被明确授权的目标；verdict=inconclusive（会话失效/签名被拒等）不等于「未检出」。' +
   'MCP 默认拒绝回环/私网；授权内网目标需用户在宿主进程显式放行。';
+
+/** [D389] run_scan 拖库/定库参数（走 sanitizeStart 既有白名单；抽常量守住 buildTools 行数基线）。 */
+const MCP_DUMP_SCHEMA_PROPERTIES = {
+  dump: { type: 'boolean', description: '检测到注入后提取数据（拖库，显式 opt-in；可配合 dbms/unionCols/hex/knownPoint/extractScope 提升稳定性）' },
+  blindDump: { type: 'boolean', description: '[D300] 盲注 opt-in 拖库标量（逐字节提，默认关；须用户明确同意，代理不得代答）' },
+  dbms: { type: 'string', description: '强制目标 DBMS（如 SQLite/MySQL/MariaDB/PostgreSQL），跳过指纹并影响拖库；不传自动识别' },
+  unionCols: { type: 'integer', minimum: 1, maximum: 200, description: 'UNION 列数（可选；已知列数时跳过自动二分，拖库更稳）' },
+  hex: { type: 'boolean', description: '拖库时字符常量十六进制化（绕过引号/过滤，Extractor 严格读 === true）' },
+  knownPoint: {
+    type: 'object',
+    required: ['param'],
+    description: '已知注入点（对标 CLI --known-point）：跳过预筛选/闭合探测，可带 quote/paren/techniques',
+    properties: {
+      param: { type: 'string' },
+      quote: { type: 'string', description: '闭合形态原文，如单引号/双引号' },
+      paren: { type: 'string', description: '括号闭合形态，如 ))' },
+      techniques: { type: 'array', items: { type: 'string' }, description: '已知可用的技术位列表' },
+    },
+  },
+  dumpWhere: { type: 'string', description: '拖库 WHERE 片段（不含分号；与 extractScope 搭配收窄导出范围）' },
+  extractScope: {
+    type: 'object',
+    description: '枚举/拖库动作族（对标 sqlmap --dbs/--tables/--columns/--dump/--users 等）；隐含开启 enableExtract；blindDump 只能走顶层参数',
+    properties: {
+      mode: { type: 'string', enum: ['dbs', 'tables', 'columns', 'dump', 'dumpAll', 'commonTables', 'commonColumns', 'search', 'currentDb', 'currentUser', 'hostname', 'isDba', 'users', 'passwords', 'schema', 'privileges', 'roles', 'count', 'banner', 'statements', 'procs'] },
+      dbs: { type: 'array', items: { type: 'string' } },
+      tables: { type: 'array', items: { type: 'string' } },
+      cols: { type: 'array', items: { type: 'string' } },
+      keyword: { type: 'string' },
+      user: { type: 'string' },
+      excludeDbs: { type: 'array', items: { type: 'string' } },
+      excludeSysdbs: { type: 'boolean' },
+    },
+  },
+};
+
+const MCP_REPORT_FORMATS = ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'];
+const REPORT_FORMAT_EXT = { json: '.json', markdown: '.md', md: '.md', html: '.html', csv: '.csv', sarif: '.sarif', 'db-json': '.db.json' };
 
 /** [D357] run_scan 预算 schema（抽成常量，守住 buildTools 的有效行数基线）。 */
 const MCP_BUDGET_SCHEMA = {
@@ -166,8 +206,34 @@ function findingsPayload(report) {
  * 把它顶爆硬上限——分支放这里（新函数远低于上限），箭头行数/复杂度零变化。
  */
 function applyDumpIntent(cfg, args) {
+  applyDumpParams(cfg, args);
   if (args.dump === true) cfg.enableExtract = true;
   if (args.blindDump === true) cfg.extractScope = { ...(cfg.extractScope || {}), blindDump: true };
+}
+
+/** [D389] 拖库/定库参数映射：只搬运 sanitizeStart 白名单里的既有键；blindDump 不接受从 extractScope 夹带。 */
+function applyDumpParams(cfg, args) {
+  for (const key of ['dbms', 'dumpWhere']) {
+    if (typeof args[key] === 'string' && args[key].trim()) cfg[key] = args[key].trim();
+  }
+  if (Number.isInteger(args.unionCols)) cfg.unionCols = String(args.unionCols);
+  if (args.hex === true) cfg.hex = true;
+  if (args.knownPoint && typeof args.knownPoint === 'object' && !Array.isArray(args.knownPoint)) cfg.knownPoint = args.knownPoint;
+  const scope = pickExtractScope(args.extractScope);
+  if (scope) cfg.extractScope = { ...(cfg.extractScope || {}), ...scope };
+}
+
+function pickExtractScope(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const key of ['mode', 'keyword', 'user']) {
+    if (typeof raw[key] === 'string' && raw[key].trim()) out[key] = raw[key].trim();
+  }
+  for (const key of ['dbs', 'tables', 'cols', 'excludeDbs']) {
+    if (Array.isArray(raw[key])) out[key] = raw[key];
+  }
+  if (typeof raw.excludeSysdbs === 'boolean') out.excludeSysdbs = raw.excludeSysdbs;
+  return Object.keys(out).length ? out : null;
 }
 
 /**
@@ -328,6 +394,26 @@ function createWaitScanTool(ctx) {
   };
 }
 
+/** [D389] save_report 工具对象独立成函数，避免 buildTools 有效行数越过复杂度基线。 */
+function createSaveReportTool(ctx) {
+  return {
+    name: 'save_report',
+    description:
+      '把完整扫描报告写入本机文件并返回 savedPath（默认目录：进程工作目录下 reports/mcp；可用环境变量 SQLI_MCP_REPORT_DIR 覆盖）。' +
+      '适合接入智能体后直接交付 Markdown/HTML/JSON 报告文件；fileName 只能是文件名，禁止路径分隔符与 ..。',
+    inputSchema: {
+      type: 'object',
+      required: ['scanId'],
+      properties: {
+        scanId: { type: 'string' },
+        format: { type: 'string', enum: MCP_REPORT_FORMATS, description: '报告格式（默认 markdown）' },
+        fileName: { type: 'string', maxLength: 160, description: '自定义文件名（仅文件名，不含路径；缺省 <scanId>.<ext>）' },
+      },
+    },
+    run: (args) => saveReportTool(ctx, args),
+  };
+}
+
 function buildTools(ctx) {
   return [
     {
@@ -359,8 +445,7 @@ function buildTools(ctx) {
           testParameter: { type: 'string', description: '只测指定参数（逗号分隔，对标 sqlmap -p）' },
           paramExclude: { type: 'string', description: '按正则排除参数' },
           paramFilter: { type: 'string', description: '按位置筛选（url/body/header/cookie/path）' },
-          dump: { type: 'boolean', description: '检测到注入后提取数据（拖库，显式 opt-in）' },
-          blindDump: { type: 'boolean', description: '[D300] 盲注 opt-in 拖库标量（逐字节提，默认关；' + '须用户明确同意，代理不得代答）' },
+          ...MCP_DUMP_SCHEMA_PROPERTIES,
           scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀；不传则不启用额外 scope 白名单，SSRF 防护仍生效）' },
           confirmDestructive: { type: 'boolean', description: '高危 payload 池确认（risk=3 必需）。**必须用户明确同意后才能设 true**——代理不得代答' },
           // [D357] agent-first 预算：只暴露引擎真正支持的四个旋钮，不声明尚未实现的 maxRequests。
@@ -405,7 +490,7 @@ function buildTools(ctx) {
         // [2026-10-12 §A3] 补 db-json（与 REST FORMAT_EXT / CLI --format 对齐；此前三缺一）
         properties: {
           scanId: { type: 'string' },
-          format: { type: 'string', enum: ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'] },
+          format: { type: 'string', enum: MCP_REPORT_FORMATS },
           // [D352] 分节 / 字符窗口：旧实现超 20 万字符直接砍尾且不给游标，代理拿不到后半份
           section: { type: 'string', enum: ['summary', 'target', 'points', 'vulns', 'data', 'validity'], description: '分节读取（仅 format=json）' },
           offset: { type: 'integer', minimum: 0, description: '字符窗口起点' },
@@ -414,6 +499,7 @@ function buildTools(ctx) {
       },
       run: (args) => runReportTool(ctx, args),
     },
+    createSaveReportTool(ctx),
     {
       name: 'list_scans',
       description: '列出最近扫描（内存中在途的 + 台账已归档的，新→旧）。',
@@ -567,27 +653,94 @@ async function runFindingsTool(ctx, args) {
 /**
  * [D352] get_report：格式校验 + 分节/字符窗口，不传游标时保持裸文本兼容。
  */
+function validateReportFormat(format, fallback) {
+  const fmt = typeof format === 'string' && format ? format : fallback;
+  if (!MCP_REPORT_FORMATS.includes(fmt)) {
+    throw new AppError(ErrorCode.INVALID_PARAM, `format 非法：${fmt}（仅支持 ${MCP_REPORT_FORMATS.join('|')}）`);
+  }
+  return fmt;
+}
+
+async function renderReportContent(ctx, scanId, fmt, report) {
+  const out = ctx.scanManager && typeof ctx.scanManager.exportReport === 'function'
+    ? await ctx.scanManager.exportReport(String(scanId), fmt, report)
+    : null;
+  return out == null ? JSON.stringify(report, null, 2) : String(out);
+}
+
 async function runReportTool(ctx, args) {
   const { scanId, format } = args;
   // 未知格式显式报错，不静默回落 JSON（exportReport 的兜底是 toJSON —— 对 MCP 调用方
   // 那是"要了 db-json 拿到整份报告"的静默不一致；enum 已声明，越界即调用方 bug）
-  const MCP_FORMATS = ['json', 'markdown', 'md', 'html', 'csv', 'sarif', 'db-json'];
-  const fmt = typeof format === 'string' && format ? format : 'json';
-  if (!MCP_FORMATS.includes(fmt)) {
-    const err = new AppError(ErrorCode.INVALID_PARAM, `format 非法：${fmt}（仅支持 ${MCP_FORMATS.join('|')}）`);
-    return text({ error: mcpError(err) }, { isError: true });
-  }
+  let fmt;
+  try { fmt = validateReportFormat(format, 'json'); }
+  catch (err) { return text({ error: mcpError(err) }, { isError: true }); }
   const report = await loadReport(ctx, String(scanId));
   if (!report) {
     const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
     return text({ error: mcpError(err) }, { isError: true });
   }
-  let out = await ctx.scanManager.exportReport(String(scanId), fmt, report);
-  if (out == null) out = JSON.stringify(report);
+  const out = await renderReportContent(ctx, scanId, fmt, report);
   // [D352] 不传 section/offset/limit → 仍是裸文本（D235 兼容）；传了 → 结构化窗口 + 游标
   const res = reportPayload(out, fmt, report, args);
   if (res.raw) return { content: [{ type: 'text', text: slimReportText(out, fmt) }] };
   return text(res.payload);
+}
+
+/** [D389] save_report 的安全文件名：只允许纯文件名（无路径分隔符/..），缺省 <scanId>.<ext>。 */
+function safeReportFileName(scanId, fmt, fileName) {
+  const ext = REPORT_FORMAT_EXT[fmt] || '.json';
+  if (typeof fileName === 'string' && fileName.trim()) {
+    const raw = fileName.trim();
+    const base = path.basename(raw);
+    if (base !== raw || base === '.' || base === '..' || /[\\/:*?"<>|\u0000-\u001f]/.test(base)) {
+      throw new AppError(ErrorCode.INVALID_PARAM, 'fileName 只能是纯文件名，不能包含路径分隔符、.. 或非法字符');
+    }
+    if (base.length > 160) throw new AppError(ErrorCode.INVALID_PARAM, 'fileName 过长（最多 160 字符）');
+    return base.toLowerCase().endsWith(ext.toLowerCase()) ? base : `${base}${ext}`;
+  }
+  const clean = String(scanId).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'report';
+  return `${clean}${ext}`;
+}
+
+function resolveReportDir() {
+  const custom = process.env.SQLI_MCP_REPORT_DIR;
+  const dir = custom && custom.trim() ? custom.trim() : path.join(process.cwd(), 'reports', 'mcp');
+  return path.resolve(dir);
+}
+
+async function saveReportTool(ctx, args) {
+  let fmt;
+  try { fmt = validateReportFormat(args.format, 'markdown'); }
+  catch (err) { return text({ error: mcpError(err) }, { isError: true }); }
+  const scanId = String(args.scanId || '');
+  const report = await loadReport(ctx, scanId);
+  if (!report) {
+    const err = new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描不存在或已归档');
+    return text({ error: mcpError(err) }, { isError: true });
+  }
+  let savedPath;
+  try {
+    const dir = resolveReportDir();
+    const name = safeReportFileName(scanId, fmt, args.fileName);
+    savedPath = path.join(dir, name);
+    const content = await renderReportContent(ctx, scanId, fmt, report);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(savedPath, content, 'utf8');
+    return text({
+      scanId,
+      format: fmt,
+      savedPath,
+      reportDir: dir,
+      bytes: Buffer.byteLength(content, 'utf8'),
+      chars: content.length,
+      savedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    if (err instanceof AppError) return text({ error: mcpError(err) }, { isError: true });
+    const wrapped = new AppError(ErrorCode.UNKNOWN, `报告保存失败：${err?.message || err}`);
+    return text({ error: mcpError(wrapped) }, { isError: true });
+  }
 }
 
 /**

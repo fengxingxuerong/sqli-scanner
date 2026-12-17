@@ -1,6 +1,6 @@
 # 在 AI 代理宿主里装载 sqli-scanner（D175）
 
-> 目标：把「有能力」变成「装得上」。MCP 10 工具自 [D43] 起就有，但此前只写在 `AGENTS.md`
+> 目标：把「有能力」变成「装得上」。MCP 工具（[D43] 起就有，现 11 个，含 `save_report`）最早只写在 `AGENTS.md`
 > 的一段 JSON 里——用户得自己抄、自己找入口、自己知道 `mcp` 子命令。本文与三个仓库内文件
 > 是这套装载面的唯一真源，一致性由 `npm run agent:check` 守着（版本号、工具名、口径关键词）。
 >
@@ -102,6 +102,8 @@ curl -s http://127.0.0.1:4567/api/openapi.json
 - 归档状态按台账 `scanId` 回落，`list_scans.recent[].scanId` 保留同一标识。
 - `get_findings` 显式传 `offset/limit` 才启用分页（默认页长 50，上限 100）；不传保持全量兼容。
 - `get_report` 可传 `section`（仅 JSON）或字符窗口 `offset/limit`。结构化窗口返回 `content/totalChars/nextOffset/truncated`，每窗最多 200000 字符；`nextOffset=null` 表示已读完。不传这些参数保持原始文本响应。
+- `save_report`（[D389]）把 `get_report` 同源内容落盘，返回 `{scanId, format, savedPath, reportDir, bytes, chars, savedAt}`；默认目录 `<cwd>/reports/mcp`（`SQLI_MCP_REPORT_DIR` 可覆盖），`fileName` 只允许纯文件名（禁 `/ \ ..`）。
+- `run_scan` 拖库参数 `dbms` / `unionCols` / `hex` / `knownPoint` / `dumpWhere` / `extractScope` 经 `sanitizeStart` 透传；`extractScope` 不接受 `blindDump`，盲注拖库须顶层 `blindDump: true` 且用户明确同意。
 - 错误包含 `{code, message, retryable}`；`SCAN_TIMEOUT` 表示整场未完成，不能汇报为“未检出”。
 
 复核命令：在 `server/` 下运行 `node --env-file=.env.test --import ./tests/_setup.mjs --test tests/mcp.contract.d352.test.js`，本机 7/7、0 skip；测试使用临时台账与回环 HTTP 夹具。这不是 §五 的真实宿主 GUI 装载记录。
@@ -113,7 +115,7 @@ curl -s http://127.0.0.1:4567/api/openapi.json
   无文件系统时在回复正文给出完整 Markdown），不能只回状态或 findings 列表。
 - **MCP**：`wait_for_scan` 到终态 → `get_findings` → **必须调用 `get_report`**（人类默认
   `markdown` / `html`，机器/CI 用 `json` / `sarif`；JSON 超 20 万字符窗口用 `section` +
-  `nextOffset` 分节读全）。
+  `nextOffset` 分节读全）；有文件系统时用 `save_report` 落盘并附 `savedPath`。
 - **REST API**：`GET /api/scan/:id/status` 到终态 → **必须调用**
   `GET /api/scan/:id/report/export?format=markdown|html|json`（或 `/api/scan/:id/report`）交付报告。
 - **报告最低内容**：目标与授权范围、扫描配置、`verdict` / `validity`（含 `verdictNote`）、

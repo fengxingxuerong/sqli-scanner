@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 55 个批次（D321–D388，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
+**本段覆盖 56 个批次（D321–D389，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D389 | 12-17 | MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复 |
 | D388 | 12-17 | 本地靶场实测与 WebView2 未保存确认框修复 |
 | D387 | 12-17 | 历史检索与操作保护、缩放适配与桌面验收自动化 |
 | D386 | 12-17 | 系统诊断中心、数据安全与桌面稳定性 |
@@ -70,6 +71,17 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-17 批次 D389 · MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复
+
+- **MCP 拖库/定库参数补齐**：`run_scan` 的 schema 新增 `dbms` / `unionCols`（1..200）/ `hex` / `knownPoint`（`{param, quote?, paren?, techniques?}`）/ `dumpWhere`（禁分号，≤2000）/ `extractScope`（模式白名单，隐含开启 `enableExtract`）；经 `applyDumpParams` 透传到 `sanitizeStart` 既有白名单，`extractScope` 只搬运 `mode/keyword/user/dbs/tables/cols/excludeDbs/excludeSysdbs`，不接受夹带 `blindDump`（盲注拖库仍须顶层 `blindDump: true` 且用户明确同意）；schema 常量 `MCP_DUMP_SCHEMA_PROPERTIES` 抽出，`buildTools` 有效行数保持 151 行基线。
+- **MCP 报告落盘 `save_report`**：工具集 10→11。把 `get_report` 同源内容（json/markdown/md/html/csv/sarif/db-json）落盘并返回 `{scanId, format, savedPath, reportDir, bytes, chars, savedAt}`；默认目录 `<cwd>/reports/mcp`（`SQLI_MCP_REPORT_DIR` 可覆盖），`fileName` 只允许纯文件名（拒绝 `/ \ ..` 与控制字符，≤160 字符），缺省 `<scanId>.<ext>`；`get_report` / `save_report` 共用 `validateReportFormat` / `renderReportContent`；`createSaveReportTool` 独立成函数守住 `buildTools` 行数基线。
+- **SQLite / JSON 报错检测与定库**：`server/src/core/errorSig.js` 的 `near "..." syntax error` 正则允许 JSON 转义反斜杠（`near \"...\"`）；`server/src/engine/payloads/index.js` 的 SQLite DBMS 指纹补 `near ... syntax error` / `SQL logic error`。桌面靶场 JSON 接口 `/api/item` 扫描由 `[boolean,union]` → `[boolean,error,union]`（dbms=SQLite）；`/search`、`/login` 报错通道同样命中并带 `vuln.dbms=SQLite`。
+- **文档/清单同步**：工具数 10→11 与 `save_report`/拖库参数同步到 `AGENTS.md`、`README.md`、`skills/sqli-scan/SKILL.md`、`docs/agent-装载.md`、`docs/api.md`、`.claude-plugin/plugin.json`、`server/bin/cli/help.js`；测试期望列表同步 `server/tests/mcp.server.test.js`、`server/tests/healthRoutes.test.js`（11 个工具）。
+- **构建配置**：`vite.config.ts` 的 `/api` 代理目标支持 `VITE_API_PROXY_TARGET` 覆盖；dev watcher 用路径段判据忽略 `node_modules` / `dist*` / `.verify-labs` / `server/data` 等重型目录，避免 Vite 8 dev server 扫描卡死。
+- **验证**：新增 `server/tests/mcp.d389.dumpSave.test.js` 4 例、`errorSig.specificity.test.js` 补 SQLite JSON 转义报错用例；服务端 **4667 用例（4661 pass / 0 fail / 6 skip）**、前端 **712/712**（87 文件）；`gate:fast`、`agent:check`、`complexity:guard`、`readme:check`、`facts:check` 通过。实跑：靶场 `/api/item` 三通道命中（exit 2）、MCP `run_scan(dump:true, dbms:'SQLite', unionCols:5, hex:true)` + `save_report` 落盘 10798 bytes、CLI `--dump --dbms SQLite --union-cols 5` 得 `databases=["main"]`、`tables={main:["products","users","secrets"]}` 与实际行数据。
+
+---
 
 ### 2026-12-17 批次 D388 · 本地靶场实测与 WebView2 未保存确认框修复
 

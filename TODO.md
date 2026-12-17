@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-17 批次 D389 · MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复
+
+- **MCP 拖库/定库**：`run_scan` 补齐 `dbms` / `unionCols` / `hex` / `knownPoint` / `dumpWhere` / `extractScope` 透传（走 `sanitizeStart` 白名单；`extractScope` 不夹带 `blindDump`）；新增 `save_report` 落盘报告并返回 `savedPath`（默认 `reports/mcp`，`SQLI_MCP_REPORT_DIR` 可覆盖，`fileName` 禁路径穿越）；工具集 10→11。
+- **报错检测**：SQLite `near \"x\": syntax error`（含 JSON 转义）进入 `ERROR_SIG` 与 DBMS 指纹；桌面靶场 `/api/item` 由 `[boolean,union]` → `[boolean,error,union]`（dbms=SQLite）。
+- **构建配置**：`vite.config.ts` 代理目标可配（`VITE_API_PROXY_TARGET`）+ dev watcher 忽略重型目录（长稳结束后随之重建桌面产物）。
+- **验证**：服务端 4667 用例（4661 pass / 0 fail / 6 skip）、前端 712/712（87 文件）；`agent:check`、`complexity:guard`、`readme:check`、`facts:refresh:fast`、`gate:fast` 通过；详见 CHANGELOG D389。
+- **遗留**：8 小时长稳仍在后台运行（约 2026-12-18 05:37 结束）→ 结束后读取最终 verdict 并重建 dist / sidecar / 桌面壳复验；Windows 125%/150%/200% 真机显示缩放人工抽查仍未做。
+
+---
+
 ## 2026-12-17 批次 D388 · 本地靶场实测与 WebView2 未保存确认框修复
 
 - **靶场实测**：real-world-lab 全部通过（注入点召回 8/8、误报 0）；recall-e2e 16/16 通过（MySQL 场景按设计跳过，需 3307 实例）；DVWA+MariaDB 扫出 3 条注入（High、MariaDB、exit 2）；桌面端隐藏窗口+CDP 对 real-world-lab 12/12 通过（扫描/报告/历史/删除确认/诊断 11/11/未保存守卫）。

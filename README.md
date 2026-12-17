@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5368%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5373%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -194,11 +194,11 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **1968 条 payload 模板** | 主库 1817 + 子句 137 + OOB 14（含跨库/技术重复）+ 686 条声明式注册表 |
 | **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
 | **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
-| **原生 MCP** | `node server/bin/cli.js mcp`，10 个工具；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
+| **原生 MCP** | `node server/bin/cli.js mcp`，11 个工具（含 `save_report` 报告落盘）；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
 
 > **接入即出漏洞报告（硬性口径）**：无论经 MCP 还是 REST API 接入，扫描进入终态后调用方
-> **必须直接产出并交付一份漏洞报告**（MCP 调 `get_report`，REST 调 `/api/scan/:id/report/export`），
+> **必须直接产出并交付一份漏洞报告**（MCP 调 `get_report` / `save_report` 落盘，REST 调 `/api/scan/:id/report/export`），
 > 不能只回「扫完了 / 发现 N 条」或 findings 列表。报告最低内容、格式选择与口径纪律见
 > [AGENTS.md](AGENTS.md) §4.3 与 [skills/sqli-scan/SKILL.md](skills/sqli-scan/SKILL.md)。
 
@@ -398,7 +398,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（712 个用例）
 npm test
 
-# 服务端测试（4662 个用例）
+# 服务端测试（4667 个用例）
 cd server && npm test
 
 # 全部测试
@@ -411,7 +411,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 712/712 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
-- 服务端测试: 4662 用例（4656 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
+- 服务端测试: 4667 用例（4661 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

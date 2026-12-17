@@ -207,12 +207,14 @@ AI 代理宿主（Cursor / Claude Code / VS Code 等）可经 **MCP stdio** 直�
 { "command": "node", "args": ["<repo>/server/bin/cli.js", "mcp"] }
 ```
 
-工具集（10 个）：`run_scan`（异步启动，返回 scanId；走与 REST 同一条 sanitizeStart 白名单 +
-SSRF/scope 护栏；可选 `budget`、`idempotencyKey`、`authProfile`，也可用 `request` 直接导入 Burp/curl 原始请求）/ `get_scan_status` / `wait_for_scan`（等待终态或超时，
+工具集（11 个）：`run_scan`（异步启动，返回 scanId；走与 REST 同一条 sanitizeStart 白名单 +
+SSRF/scope 护栏；可选 `budget`、`idempotencyKey`、`authProfile`，也可用 `request` 直接导入 Burp/curl 原始请求；
+[D389] 拖库/定库参数支持 `dbms` / `unionCols` / `hex` / `knownPoint` / `dumpWhere` / `extractScope`）/ `get_scan_status` / `wait_for_scan`（等待终态或超时，
 避免 agent 自己轮询）/ `get_findings`（CWE·CVSS·受影响参数·PoC curl；
 [D153] 附 `nextSteps` 下一步建议——按结论可信度/未验证面/未裁决态给出可执行动作，
 **建议是对既有披露的引用，不是新检测结论**）/ `get_report`（json|markdown|md|html|csv|sarif|db-json；
 [D235] 工具输出统一 minify JSON——消费方是代理，token 按字符计费）/
+`save_report`（[D389] 把完整报告落盘到 `reports/mcp/` 或 `SQLI_MCP_REPORT_DIR`，返回 savedPath）/
 `list_scans` / `stop_scan` / `pause_scan` / `resume_scan` / **`preflight`**
 （零 payload 侦察：可达性 + 注入点发现——**开打前先跑这个**）。
 
@@ -241,7 +243,7 @@ MCP 参数口径：`requestTimeoutMs` 是单请求超时，`totalTimeoutMs` 是�
 |---|---|
 | `.mcp.json` | 项目级 MCP 配置（`mcpServers.sqli-scanner` → `node server/bin/cli.js mcp`） |
 | `.claude-plugin/plugin.json` | 插件清单（字段与 `server/package.json` 版本号**同一真源**） |
-| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 10 个工具名 |
+| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 11 个工具名 |
 
 `npm run agent:check`（含 `--selftest`，已进收口清单与 pre-commit）把三者钉住：版本漂移、
 工具改名后技能还在教旧名字、技能里出现越界话术（目标发现 / dork / 自主渗透）都会红。
@@ -267,7 +269,8 @@ JSON-RPC batch 只保证「不挂住」，不承诺按 batch 语义处理。
 正文给出完整 Markdown 报告。
 
 - **MCP 链路**：`preflight` → `run_scan` → `wait_for_scan` 到终态 → `get_findings` →
-  必须调用 `get_report` 取原生报告并交付。人类阅读默认 `markdown`（或 `html`），机器/CI 消费用
+  必须调用 `get_report` 取原生报告并交付；有文件系统时用 [D389] `save_report` 把完整报告落盘为
+  Markdown / HTML 文件并附 `savedPath`。人类阅读默认 `markdown`（或 `html`），机器/CI 消费用
   `json` 或 `sarif`；完整 JSON 超过 20 万字符窗口时用 `format=json + section` 与 `nextOffset`
   分节读全后再汇总，不得只读第一窗就下结论。`get_report` 失败时在报告中写明失败原因与未完成状态。
 - **REST API 链路**：`POST /api/scan/start` → 轮询 `GET /api/scan/:id/status` 到终态 →

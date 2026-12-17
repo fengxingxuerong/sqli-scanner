@@ -292,7 +292,7 @@ test('stdio：spawn 子进程完成握手 + tools/list（NDJSON 分帧）', { ti
     assert.equal(init.result.serverInfo.name, 'sqli-scanner');
     const tools = JSON.parse(lines[1]);
     const names = tools.result.tools.map((t) => t.name);
-    for (const expected of ['run_scan', 'get_scan_status', 'get_findings', 'get_report', 'list_scans', 'stop_scan', 'pause_scan', 'resume_scan', 'preflight']) {
+    for (const expected of ['run_scan', 'get_scan_status', 'wait_for_scan', 'get_findings', 'get_report', 'save_report', 'list_scans', 'stop_scan', 'pause_scan', 'resume_scan', 'preflight']) {
       assert.ok(names.includes(expected), `tools/list 应含 ${expected}，实际：${names.join(',')}`);
     }
   } finally {
