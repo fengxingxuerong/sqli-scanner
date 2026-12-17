@@ -133,6 +133,8 @@ npm run acceptance:soak      # 长稳采样（默认 8 小时，每 30s 采样�
 | techniques | union/error/boolean/time/stacked | 检测技术（OOB/内联按需勾选） |
 | wafEvasion.tamper | 关 | tamper 链式绕过（225 插件 + 强度预设，WAF 识别 62 厂商自动推荐） |
 
+> [D391] 桌面/网页扫描页只填一个根 URL（没有 query，也没有 Body / Cookie / Header 参数）时，自带引擎默认自动开启「深度 1 的站内链接 + 首页表单发现」，从首页链接里找带参数入口，避免 0 注入点直接结束。显式填写任意参数、选择「快速扫描」、或在高级设置里手动配置了爬虫/参数挖掘，都不会被自动覆盖；CLI / API 默认行为不变，仍需显式 `--crawl` / `--forms`。
+
 ### 4.1 检测强度分级（level / risk）
 
 对标 sqlmap `--level` / `--risk`，在内置引擎「高级设置 → 检测强度」中调节：

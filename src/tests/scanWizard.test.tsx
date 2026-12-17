@@ -76,6 +76,23 @@ describe('ScanWizard 组件', () => {
     expect(screen.getByRole('button', { name: '开始扫描' })).toBeTruthy();
   });
 
+  it('无参数根 URL 显示自动发现开关与生效提示；显式参数时提示消失', () => {
+    const { unmount } = render(<ScanWizard {...makeProps({ url: 'http://t/' })} />);
+    expect(screen.getByRole('switch', { name: '无参数目标自动发现（爬首页链接与表单）' })).toBeTruthy();
+    expect(screen.getByText(/开始扫描时会自动发现站内链接与表单/)).toBeTruthy();
+    unmount();
+
+    render(<ScanWizard {...makeProps({ url: 'http://t/?id=1' })} />);
+    expect(screen.queryByText(/开始扫描时会自动发现站内链接与表单/)).toBeNull();
+  });
+
+  it('自动发现开关可关闭并回调父组件', () => {
+    const onAutoDiscoverChange = vi.fn();
+    render(<ScanWizard {...makeProps({ url: 'http://t/', onAutoDiscoverChange })} />);
+    fireEvent.click(screen.getByRole('switch', { name: '无参数目标自动发现（爬首页链接与表单）' }));
+    expect(onAutoDiscoverChange).toHaveBeenCalledWith(false);
+  });
+
   it('点击「开始扫描」触发 onStart', () => {
     const onStart = vi.fn();
     render(<ScanWizard {...makeProps({ onStart })} />);

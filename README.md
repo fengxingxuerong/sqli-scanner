@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5373%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5384%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -121,6 +121,10 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
 退出码可直接用于 CI 门禁：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High / `1` 执行失败**或结论不可信、报告未完成**（目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 `--timeout` 截断 —— 「未检出」≠「无漏洞」；确要按风险等级判码可加 `--allow-inconclusive`，仅放行「结论不可信」，**不放行执行失败或超时未完成**，Critical/High 仍为 2）。DNS/SSRF 预检失败会立即退出 1；总超时会停止扫描且不落结果报告。完整 CI 接法（官方 composite action `action.yml`、GitHub Actions 示例 + SARIF 上传 + DefectDojo）见 [`docs/CI-集成.md`](docs/CI-集成.md)。
 
 > CLI 默认可扫本机/内网靶场：`node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`；设 `SSRF_STRICT=1` 改为默认拒绝。MCP 默认严格，授权内网目标需显式 `SSRF_ALLOW_PRIVATE=1` 或 CIDR 放行。
+>
+> 专属靶场（零外部依赖，8 注入面 + 3 参数化对照）：`npm run lab:dedicated` 起一个正常的「优选商城」站点 `http://127.0.0.1:8140`（靶场控制台低调放在 `/__lab`），`npm run lab:dedicated:verify` 自动验收；详见 [`e2e/dedicated-lab/README.md`](e2e/dedicated-lab/README.md)。
+
+> 桌面 / 网页扫描页只填一个根 URL（无 query / Body / Cookie / Header 参数）时，自带引擎默认自动发现首页链接与表单（深度 1），避免 0 注入点直接结束；显式参数、快速扫描预设或手动配置爬虫时不覆盖。CLI / API 默认不变，仍用 `--crawl` / `--forms` 显式开启。
 
 **本地实测（2026-09-17，`e2e/real-world-lab`，PGlite 真实 PostgreSQL）**：
 
@@ -395,7 +399,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（712 个用例）
+# 前端测试（723 个用例）
 npm test
 
 # 服务端测试（4667 个用例）
@@ -410,7 +414,7 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 712/712 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
+- 前端测试: 723/723 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
 - 服务端测试: 4667 用例（4661 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）

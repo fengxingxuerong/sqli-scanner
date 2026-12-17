@@ -7,13 +7,15 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 56 个批次（D321–D389，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
+**本段覆盖 58 个批次（D321–D391，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D391 | 12-18 | 无参数目标自动发现：给一个根 URL 就能扫描 |
+| D390 | 12-18 | 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观 |
 | D389 | 12-17 | MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复 |
 | D388 | 12-17 | 本地靶场实测与 WebView2 未保存确认框修复 |
 | D387 | 12-17 | 历史检索与操作保护、缩放适配与桌面验收自动化 |
@@ -71,6 +73,26 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-18 批次 D391 · 无参数目标自动发现：给一个根 URL 就能扫描
+
+- **问题与修法**：扫描页只填根 URL（无 query / Body / Cookie / Header 参数）时，默认 0 注入点 ⇒ 立即 `inconclusive`；新增纯函数 `planBareTargetDiscovery`，仅在此形态自动补 `crawlDepth=1 + crawlForms=true`（首页同域链接 + 表单，受既有 20 页/层、50 页总量上限约束）。显式参数、快速预设、手动爬虫/参数挖掘、sqlmap 引擎一律不覆盖；CLI / API 默认行为零变化。
+- **接线与复杂度**：`ScanPage` 启动链路统一套用；`ScanWizard` 显示开关和「本次将自动发现」提示（拆为 `ScanAutoDiscovery` 组件）；`useScanFormGuard` 把关闭自动发现视为未保存。`ScanPage` / `ScanWizardInner` 已贴复杂度基线，启动请求与 URL 粘贴识别分别外移到 `useScanStartRequest` / `useScanUrlInput`，两者行数与圈复杂度均下降。
+- **验证**：真靶场 `dedicated-lab` 根 URL：基线 0 点 / 0 洞 / `inconclusive`；自动发现等价参数（真 CLI `--crawl 1 --level 1 --forms`，未提 request budget）实测 8 个注入点、21 条命中、verdict=`vulnerability_detected`、exit 2。前端新增 7 条纯函数守卫 + 3 条组件/页面接线测试，全部通过；`typecheck` / `complexity:guard` 通过。
+- **口径边界**：自动发现只扩大「找点位」面，不把未测面写成无漏洞；不自动开启 `paramMine` / `testPath` / `testHeaders` / level 提升。
+
+---
+### 2026-12-18 批次 D390 · 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观
+
+- **靶场本体**（`e2e/dedicated-lab/`）：零外部依赖（sql.js / SQLite WASM），只监听 `127.0.0.1`，默认端口 8140。对外是正常「优选商城」：首页商品列表、搜索、登录、会员中心、商品详情与评价，页面不标注靶点；靶场控制台挪到 `/__lab`（页脚「站点说明」低调入口），列真值卡片、手动表单/curl 与扫描命令。`/__lab/health` `/__lab/targets` `/__lab/stats` `/__lab/reset` 提供真值清单、按路径计数与数据重置。
+- **注入面覆盖（8）**：`query-num`（`/product?id=`）、`query-str`（`/search?q=`）、`form-login`（`POST /login` 双字段）、`json-body`（`POST /api/item`）、`cookie-uid`（Cookie `uid`，level 2）、`header-xff`（`X-Forwarded-For`，`--test-headers`）、`path-seg`（`/user/1/profile`，`--test-path`）、`second-order`（`POST /comment` 参数化存储 → `GET /panel` 读取最新评论拼接触发）。
+- **安全对照（3）**：`/safe/product` `/safe/search` `/safe/login` 与注入点同表同形态，仅改为预编译绑定参数，验收要求 0 误报。
+- **报错页形态**：SQL 报错 HTTP 200 页内回显 `Query failed: ...`（sqli-labs 形态），避免 500+JSON 被 prefilter 误剪；CSS 外链 `/assets/lab.css`，防止基线页与报错页共享内联 CSS 前缀被 `prefilterSimilar` 判同构（开发时实测 `path-seg` 两点被剪，外链后恢复 union/error/boolean 三通道）。
+- **自动验收**（`verify.mjs` / `npm run lab:dedicated:verify`）：自起临时端口靶站，逐靶点 spawn 真 CLI（`--format json`），断言注入点必中（参数/技术位匹配）、安全对照 0 误报、结论非 inconclusive、靶站侧对应路径请求计数增长；默认 4 路并发，`--only` / `--list` 可筛选，产物落 `results/`。
+- **接线与文档**：`package.json` 增 `lab:dedicated` / `lab:dedicated:verify`；`e2e/run-all.mjs` 注册 `dedicated-lab`（`deps: []`）；`e2e/README.md`、`README.md` 增入口说明；`.gitignore` 忽略 `results/` 与 `results.prev-*/`。
+- **验证**：`npm run lab:dedicated:verify` **11/11 通过**（4 路并发约 50s；注入点 8/8 命中、安全对照 0 误报、靶站侧计数全部增长；商城外观改造后原样重跑仍 11/11）；`gate:fast` **19/19**、`orphanScripts.guard` 5/5、`e2e/run-all.mjs --list` 已收录 `dedicated-lab`；`refs` / `e2e-wiring` / `readme:check` / `changelog:index` / `nesting` / `complexity` / `deadcode` 均通过。
+
+---
 
 ### 2026-12-17 批次 D389 · MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复
 

@@ -106,6 +106,32 @@ describe('ScanPage · 组装与进度', () => {
     expect(startScanMock).not.toHaveBeenCalled();
   });
 
+  it('无参数根 URL 开始扫描：自动带 crawlDepth=1 + crawlForms=true', async () => {
+    startScanMock.mockResolvedValueOnce('s1');
+    renderPage();
+    fireEvent.change(screen.getAllByPlaceholderText('http://example.com/item.php?id=1')[0], {
+      target: { value: 'http://t/' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '开始扫描' }));
+    await waitFor(() => expect(startScanMock).toHaveBeenCalledTimes(1));
+    const args = startScanMock.mock.calls[0][0];
+    expect(args.config.crawlDepth).toBe(1);
+    expect(args.config.crawlForms).toBe(true);
+  });
+
+  it('显式参数 URL 开始扫描：不自动开启爬虫', async () => {
+    startScanMock.mockResolvedValueOnce('s1');
+    renderPage();
+    fireEvent.change(screen.getAllByPlaceholderText('http://example.com/item.php?id=1')[0], {
+      target: { value: 'http://t/?id=1' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '开始扫描' }));
+    await waitFor(() => expect(startScanMock).toHaveBeenCalledTimes(1));
+    const args = startScanMock.mock.calls[0][0];
+    expect(args.config.crawlDepth).toBe(0);
+    expect(args.config.crawlForms).not.toBe(true);
+  });
+
   it('有报告且扫描完成：ScanResult 提供查看报告入口', async () => {
     resetStore({
       scanId: 's1',

@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-12-18 批次 D391 · 无参数目标自动发现：给一个根 URL 就能扫描
+
+- **问题**：桌面 / 网页扫描页只填根 URL（如 `http://127.0.0.1:8140`）时，默认 `level=1 / crawlDepth=0 / crawlForms=false` 解析出 0 个注入点，扫描立刻结束且 verdict=`inconclusive`——是「没测」，不是「没洞」。
+- **实现**：新增纯函数 `src/shared/scanAutoDiscovery.ts`，无显式 query / Body / Cookie / Header 参数时自动设 `crawlDepth=1 + crawlForms=true`（只爬首页链接 + 首页表单，同域、有页数上限）；显式参数、快速扫描预设、sqlmap 引擎、手动爬虫/参数挖掘设置一律不覆盖。
+- **接线**：`ScanPage` 启动链路统一套用；`ScanWizard` 显示开关与生效提示（组件 `ScanAutoDiscovery`）；`useScanFormGuard` 把关闭自动发现视为未保存改动；zh/en i18n 同步。为守住复杂度基线，启动请求与 URL 粘贴识别分别拆到 `useScanStartRequest` / `useScanUrlInput`。
+- **验证**：真靶场 `dedicated-lab` 根 URL（CLI 等价参数 `--crawl 1 --level 1 --forms`）实测 8 个注入点 / 21 条命中 / verdict=`vulnerability_detected`；基线 0 点 / 0 洞 / `inconclusive` 已复现。前端新增 7 条纯函数守卫 + 3 条接线测试。
+- **边界**：不自动开 `paramMine` / `testPath` / `testHeaders` / level 提升；CLI / API 默认面不变。自动发现只扩大「找点位」范围，不把未测面写成无漏洞。
+
+---
+
+## 2026-12-18 批次 D390 · 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观
+
+- **靶场**：新增 `e2e/dedicated-lab/`（`lab.mjs` / `ui.mjs` / `server.mjs` / `targets.mjs` / `verify.mjs` / `README.md`），零外部依赖（sql.js/SQLite），只监听 127.0.0.1，默认 8140；对外是正常「优选商城」（首页商品列表/搜索/登录/会员中心/商品详情/评价），靶场控制台低调放在 `/__lab`；`/__lab/*` 提供真值/计数/重置。
+- **覆盖**：8 注入点（query 数字/字符、form 登录、JSON body、cookie、header XFF、path 段、二阶评论→审核面板）+ 3 参数化安全对照；报错页 HTTP 200 页内回显 + CSS 外链（避免 prefilter 误剪）。
+- **验收**：`npm run lab:dedicated:verify` 逐靶点 spawn 真 CLI，断言注入点必中、安全对照 0 误报、靶站侧计数增长；11/11 通过（4 路并发约 50s）。
+- **门禁**：`gate:fast` 19/19、`orphanScripts.guard` 5/5、`e2e/run-all --list` 已收录、`e2e-wiring`/`refs`/`readme`/`changelog-index` 通过。
+- **接线**：`package.json`（`lab:dedicated` / `lab:dedicated:verify`）、`e2e/run-all.mjs`（`dedicated-lab`, `deps: []`）、`e2e/README.md`、`README.md`、`.gitignore`。
+- **边界**：真值自证、仅 SQLite 方言、不验 time/stacked；不替代外部裁判（DVWA/VAmPI/Juice Shop/OWASP Benchmark/VulnLab/DVGA）。
+
+---
+
 ## 2026-12-17 批次 D389 · MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复
 
 - **MCP 拖库/定库**：`run_scan` 补齐 `dbms` / `unionCols` / `hex` / `knownPoint` / `dumpWhere` / `extractScope` 透传（走 `sanitizeStart` 白名单；`extractScope` 不夹带 `blindDump`）；新增 `save_report` 落盘报告并返回 `savedPath`（默认 `reports/mcp`，`SQLI_MCP_REPORT_DIR` 可覆盖，`fileName` 禁路径穿越）；工具集 10→11。

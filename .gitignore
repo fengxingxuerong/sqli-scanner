@@ -86,6 +86,8 @@ e2e/waf-real/results/*
 # 同目录其余 md（保真度明细、tamper 现场）仍按原政策留在本地，避免一次改规则引入六份新产物。
 !e2e/waf-real/results/waf-real-report*.md
 e2e/real-world-lab/results/
+e2e/dedicated-lab/results/
+e2e/dedicated-lab/results.prev-*/
 e2e/recall-lab/.sqlmap-tmp/
 
 # [P0-FIX] e2e 结果产物入库噪音：sqli-labs/tamper-matrix/waf-lab 的结果文件为每次跑批生成，
