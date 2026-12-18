@@ -15,7 +15,7 @@
 import { useEffect } from 'react';
 import { useScanStore } from '../store/scanStore';
 import { apiClient, getApiBase, getApiToken } from '../shared/apiClient';
-import type { ScanEvent, SqlmapReportData, MethodType, ReportModel } from '../shared/types';
+import type { ScanEvent, SqlmapReportData, MethodType, ReportModel, ScanStatus } from '../shared/types';
 import { ErrorCode } from '../shared/types';
 import { wrapSqlmapReport } from './useScan';
 import i18n from '../i18n';
@@ -40,6 +40,28 @@ const MAX_RETRIES = 5;
 // 阈值取 3s：既跨得过一次网络抖动（典型 < 1s），又短到不会让真正的长连接
 // 被误判为失败（扫描进度事件持续流入，不存在 3s 静默）。
 const STABLE_OPEN_MS = 3000;
+
+// [D402] 终态会话：扫描已结束（completed / stopped / error）。
+// 回到扫描页时若仍按 scanId 重开 SSE，服务端对已回收的会话回推 scan_error(2001「扫描不存在或已结束」)，
+// 这条噪音被当成真实错误追加进事件流 —— 真机实测：已完成扫描冒出「错误 2 个」，
+// 总耗时从 11.2s 被拉到 5m57s（耗时按首末事件时间戳算，噪音事件把末戳推到重连时刻）。
+const TERMINAL_STATUS: ScanStatus[] = ['completed', 'stopped', 'error'];
+
+function isTerminalStatus(status: ScanStatus | string | null | undefined): boolean {
+  return TERMINAL_STATUS.includes(status as ScanStatus);
+}
+
+// 「扫描不存在或已结束」型错误：优先用后端 code（SCAN_NOT_FOUND=2001），兼容旧后端回退字符串匹配。
+function isScanNotFound(data: ScanEvent): boolean {
+  const payload = data.payload as { message?: string; code?: number } | undefined;
+  if (!payload) return false;
+  return payload.code === ErrorCode.SCAN_NOT_FOUND || (!payload.code && /不存在|已结束/.test(payload.message ?? ''));
+}
+
+// 终态会话收到的「扫描不存在或已结束」是订阅噪音而非扫描错误，不入事件流。
+function isTerminalNoise(data: ScanEvent): boolean {
+  return data.type === 'scan_error' && isScanNotFound(data) && isTerminalStatus(useScanStore.getState().status);
+}
 
 // [D318] 终态报告处理提升到模块顶层：此前 builtin/sqlmap 两条异步闭包内联在 onmessage 中，
 // 其 token 被逐层计入外层函数（complexity-guard 按范围统计嵌套闭包），
@@ -141,6 +163,8 @@ function subscribeScanEvents(scanId: string, actions: EventsActions): () => void
       clearEvents();
       clearWafSuggestion(); // 新扫描开始，清空上一次 WAF 建议
     }
+    // [D402] 同会话且已终态：不再重开 SSE（服务端只会回推「扫描不存在或已结束」噪音）
+    if (sameSession && isTerminalStatus(cur0.status)) return () => undefined;
 
     // P0-1：命名空间按「启动时引擎快照」判定。
     // scanEngine 由 startSession 原子写入（与 scanId 同时变化，故无需进 deps，效果内
@@ -225,7 +249,7 @@ function subscribeScanEvents(scanId: string, actions: EventsActions): () => void
       if (typeof (data as { seq?: number }).seq === 'number' && Number.isFinite((data as { seq?: number }).seq)) {
         lastSeq = Math.max(lastSeq, (data as { seq?: number }).seq as number);
       }
-      addEvent(data);
+      if (!isTerminalNoise(data)) addEvent(data);
 
       // WAF 指纹识别结果（识别到 WAF 时）：写入 store 供扫描页展示推荐组合（仅推荐，不自动套用）
       if (data.type === 'waf_detected' && data.payload) {
@@ -259,10 +283,7 @@ function subscribeScanEvents(scanId: string, actions: EventsActions): () => void
     // 已完成的扫描不应显示为错误态 —— 先拉报告对账，仅当报告不可得且仍处 running 时才置 error。
     // 优先用后端携带的 code 判断（SCAN_NOT_FOUND=2001），兼容旧后端无 code 时回退字符串匹配。
     function handleScanError(current: EventSource, data: ScanEvent) {
-      const payload = data.payload as { message?: string; code?: number };
-      const isNotFound =
-        payload.code === ErrorCode.SCAN_NOT_FOUND ||
-        (!payload.code && /不存在|已结束/.test(payload.message ?? ''));
+      const isNotFound = isScanNotFound(data);
       if (isNotFound) {
         void reconcile().then(() => {
           const cur = useScanStore.getState();

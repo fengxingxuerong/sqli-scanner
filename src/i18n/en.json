@@ -98,7 +98,8 @@
       "startFailed": "Failed to start scan",
       "parseFailed": "Parameter parsing failed",
       "engineBusy": "Scan engine is busy, please retry shortly",
-      "rateLimited": "Too many requests, please try again later"
+      "rateLimited": "Too many requests, please try again later",
+      "urlFormatHint": "Enter a full address starting with http:// or https://, e.g. http://127.0.0.1:8140/search?q=1"
     },
     "confirmExtract": {
       "title": "Confirm Data Extraction?",

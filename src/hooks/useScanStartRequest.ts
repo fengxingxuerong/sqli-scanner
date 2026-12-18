@@ -14,11 +14,18 @@ import { useSingleFlight } from './useSingleFlight';
 
 type Translate = (key: string) => string;
 
+// [D402] 目标 URL 非法时补一句可操作提示：服务端只回「目标 URL 格式非法」，
+// 用户不知道该改成什么样（真机实测：填 abc 直接报错，没有任何下一步指引）。
+function withUrlFormatHint(message: string, t: Translate): string {
+  return /URL/i.test(message) ? `${message}（${t('scan.errors.urlFormatHint')}）` : message;
+}
+
 function resolveStartError(e: unknown, t: Translate): string {
   if (e instanceof ApiError) {
     if (e.code === ErrorCode.ENGINE_BUSY) return t('scan.errors.engineBusy');
     if (e.code === ErrorCode.RATE_LIMITED) return t('scan.errors.rateLimited');
-    return e.message || t('scan.errors.startFailed');
+    const message = e.message || t('scan.errors.startFailed');
+    return e.code === ErrorCode.INVALID_PARAM ? withUrlFormatHint(message, t) : message;
   }
   if (e instanceof Error) return e.message || t('scan.errors.startFailed');
   return t('scan.errors.startFailed');

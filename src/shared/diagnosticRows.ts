@@ -79,12 +79,13 @@ function engineRow(t: Translate, snap: DiagnosticsSnapshot): CheckRow {
   const base = { key: 'engine', label: t('diagnostics.rows.engine') };
   if (snap.health.ok) {
     const version = snap.health.data.version ?? '?';
-    const source = snap.health.data.versionSource ? ` (${snap.health.data.versionSource})` : '';
+    // [D402] 不再把 versionSource（如 env:ENGINE_VERSION）原样透给用户：这是构建内部标记，
+    // 诊断页面向普通用户，「v1.4.2 (env:ENGINE_VERSION)」只会让人困惑（真机实测）。
     const shellError = snap.desktop?.engine?.error ? redactDiagnosticLine(snap.desktop.engine.error) : '';
     return {
       ...base,
       status: 'ok',
-      value: `${t('diagnostics.engineUp')} · v${version}${source}`,
+      value: `${t('diagnostics.engineUp')} · v${version}`,
       advice: shellError ? `${t('diagnostics.shellEngineError')}: ${shellError}` : undefined,
     };
   }

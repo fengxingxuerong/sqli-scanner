@@ -8,6 +8,7 @@ import {
 } from '@mui/material';
 import { ExpandMore, ExpandLess } from '@mui/icons-material';
 import TargetForm from './TargetForm';
+import ClosableAlert from './ClosableAlert';
 import ScanConfigPanel from './ScanConfigPanel';
 import SqlmapOptions from './SqlmapOptions';
 import EnginePicker from './EnginePicker';
@@ -89,7 +90,7 @@ function ScanWizardInner(props: ScanWizardProps) {
       <ScanWizardHeader />
 
       {error && (
-        <Alert severity="error" className="mb-3" onClose={onErrorClear}>{error}</Alert>
+        <ClosableAlert severity="error" className="mb-3" onClose={onErrorClear}>{error}</ClosableAlert>
       )}
 
       {/* 主卡片 */}
@@ -107,9 +108,7 @@ function ScanWizardInner(props: ScanWizardProps) {
           />
 
           {autoHint && (
-            <Alert severity="info" variant="outlined" className="mt-2" onClose={() => setAutoHint('')}>
-              {autoHint}
-            </Alert>
+            <ClosableAlert severity="info" variant="outlined" className="mt-2" onClose={() => setAutoHint('')}>{autoHint}</ClosableAlert>
           )}
 
           {/* [D391] 自动发现开关：显式参数优先；组件内只显示当前是否真的会生效 */}

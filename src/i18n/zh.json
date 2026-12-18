@@ -98,7 +98,8 @@
       "startFailed": "启动扫描失败",
       "parseFailed": "参数解析失败",
       "engineBusy": "扫描引擎繁忙，请稍后重试",
-      "rateLimited": "操作过于频繁，请稍后再试"
+      "rateLimited": "操作过于频繁，请稍后再试",
+      "urlFormatHint": "请填写以 http:// 或 https:// 开头的完整地址，例如 http://127.0.0.1:8140/search?q=1"
     },
     "confirmExtract": {
       "title": "确认执行数据提取（拖库）？",
