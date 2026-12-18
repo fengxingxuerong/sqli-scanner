@@ -16,6 +16,7 @@
 - **修 `scripts/lib/labs.mjs` 的 benchmark-app 配方**：D299 只给 `ci-benchmark.mjs` 注入了 `-Dtomcat.url`（pin 9.0.122 在 downloads.apache.org 已 404），本机配方还是裸 `cargo:run -Pdeploy …`，缓存过 `target/cargo/installs` 的机器看不出，干净机器 8443 永不就绪。新增导出常量 `BENCHMARK_TOMCAT_URL`（默认 archive 的 9.0.122，env `BENCHMARK_TOMCAT_URL` 可覆盖）并注入参数；`server/tests/ciBenchmarkWiring.guard.test.js` 加 D407-1/2（正向 + 反例自证，守卫 9/9）。
 - **修 `scripts/labs.mjs` 迁移自检在本机必挂**：`labs --selftest` 的迁移用例用 `fs.cpSync` 在 `%TEMP%` 下复制，本机用户目录带非 ASCII（`Admin（无密码）`）→ Node 22 Windows 下 `fs.cpSync` 源/目标带非 ASCII 分量直接 `0xC0000409` 崩进程或 `EIO Access denied`（最小复现确认，跨盘同崩）。新增 `copyTree`（mkdir + readdir + copyFile，同路径实测正常）替换两处 `cpSync`（自检 + `--migrate --apply`）；`labs --selftest` 全过（13 + 4 条判据）。这是 `gate:close` 的 `labs:selftest` 必过项。
 - **facts 刷新**：`facts:refresh:fast` → 服务端 4689 → **4691 用例（4685 pass / 0 fail / 6 skip）**、测试徽章 5457 → 5459、README / `_facts.json` / `_facts.sources.json` / `docs/质量台账.md` 同步。
+- **收口门禁 & 长稳冒烟**：`node scripts/gate-close.mjs` **57/57 项通过**（含 `labs:selftest`、`lint`、`typecheck`、`server-coverage` 588.2s）；`desktop-acceptance.mjs soak --minutes 5 --interval 15` **PASS**（20 次采样，app 47.3MB / engine 77.5MB 稳定，health=up，报告 `logs/acceptance/soak-2026-12-18T19-16-49-969Z.json`）；8 小时 `acceptance:soak` 仍未跑。
 - **边界**：`acceptance:soak` 仍未跑；MSSQL ×3 需管理员启动服务；`D:\engines\jars` 为本机供应物（不在仓库内，换机器需重新下载）；e2e 重跑改写的时间戳/随机结果文件已还原不入库。
 
 ---

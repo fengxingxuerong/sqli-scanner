@@ -99,6 +99,7 @@
 - **`scripts/lib/labs.mjs`**：benchmark-app 配方补 `-Dtomcat.url=${BENCHMARK_TOMCAT_URL}`（archive 9.0.122，env 可覆盖；与 ci-benchmark.mjs 同口径），补注释说明 HSQL_JAR 不能指进 webapps；`ciBenchmarkWiring.guard.test.js` 加 D407-1/2。
 - **`scripts/labs.mjs`**：`fs.cpSync` → `copyTree`（mkdir+readdir+copyFile）：本机 `%TEMP%` 路径含非 ASCII，Node 22 Windows 下 cpSync 直接崩溃 / EIO，`labs --selftest`（gate:close 必过项）必挂；修后 13+4 条判据全过。
 - **facts**：服务端 4691 用例（4685 pass / 0 fail / 6 skip）、徽章 5459；README / `_facts.json` / 台账同步。
+- **收口与冒烟**：`gate:close` 57/57 项全过（含 `labs:selftest`、`lint`、`typecheck`、`server-coverage`）；短时 soak（5 分钟 / 20 采样）PASS；8h `acceptance:soak` 未跑。
 
 ---
 
