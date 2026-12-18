@@ -46,15 +46,11 @@ export default function ReportExport() {
           scanId={scanId}
           canExportDump={canExportDump}
           busy={busy}
+          dumpHint={canExportDump ? undefined : t('reportExport.noDumpData')}
           onExport={(format) => void handleExport(format)}
           onDumpExport={(format) => void handleDumpExport(format)}
         />
       </Stack>
-      {!canExportDump && (
-        <Typography variant="caption" sx={{ color: "text.secondary", display: 'block', mt: 0.75 }}>
-          {t('reportExport.noDumpData')}
-        </Typography>
-      )}
       {exportError && (
         <Alert severity="error" variant="outlined" sx={{ mt: 1 }}>
           {exportError}

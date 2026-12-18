@@ -124,7 +124,10 @@ export default function ScanPage() {
           alignItems: 'start',
         }}
       >
-        <Box sx={{ minWidth: 0 }}>
+        {/* [D399] 结果卡 + 进度区收进左栏：原先它们横跨整页、排在双栏之后，
+            右栏 sticky 信息比左栏高，中间就空出一大块白（真机实测约 300px，
+            看起来像页面渲染坏了）。收进左栏后扫描过程中视线一路向下即可。 */}
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
           <ScanWizard
             url={url}
             method={method}
@@ -157,26 +160,27 @@ export default function ScanPage() {
             onResume={handleResume}
             onApplyPreset={handleApplyPreset}
           />
-        </Box>
+
+          {/* 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
+              scrollMarginTop 给顶部固定导航让位 —— 否则 scrollIntoView 会把「扫描完成」标题
+              顶到导航栏底下（真机实测卡片标题被遮住一截）。 */}
+          <Box ref={resultRef} sx={{ scrollMarginTop: 96 }}>
+            <ScanResult
+              report={report}
+              status={status}
+              navigate={navigate}
+            />
+          </Box>
+
+          {scanId && (
+            <ScanProgress ref={progressRef} running={running} />
+          )}
+        </Stack>
 
         <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
           <ScanSidebar url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
         </Stack>
       </Box>
-
-      {/* [D399] 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，
-          不用先滚过整块事件日志（日志噪音留给下方控制台） */}
-      <Box ref={resultRef}>
-        <ScanResult
-          report={report}
-          status={status}
-          navigate={navigate}
-        />
-      </Box>
-
-      {scanId && (
-        <ScanProgress ref={progressRef} running={running} />
-      )}
 
       {/* 两类破坏性操作二次确认（D79 拆至 ../components/ScanConfirmDialogs） */}
       <ScanConfirmDialogs

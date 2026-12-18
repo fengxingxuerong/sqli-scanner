@@ -8,12 +8,14 @@ interface ReportExportButtonsProps {
   scanId: string | null;
   canExportDump: boolean;
   busy: string | null;
+  /** [D399] 拖库不可用时的原因说明；直接跟在拖库按钮后面，避免另起一行留下大片空白 */
+  dumpHint?: string;
   onExport: (format: ExportFormat) => void;
   onDumpExport: (format: 'csv' | 'json') => void;
 }
 
 export default function ReportExportButtons({
-  scanId, canExportDump, busy, onExport, onDumpExport,
+  scanId, canExportDump, busy, dumpHint, onExport, onDumpExport,
 }: ReportExportButtonsProps) {
   const { t } = useTranslation();
   const disabled = busy !== null;
@@ -75,6 +77,11 @@ export default function ReportExportButtons({
       >
         {t('reportExport.dumpDbJson')}
       </Button>
+      {dumpHint && (
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+          {dumpHint}
+        </Typography>
+      )}
     </Box>
   );
 }
