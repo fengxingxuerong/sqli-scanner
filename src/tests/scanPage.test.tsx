@@ -65,6 +65,7 @@ function resetStore(partial: Record<string, unknown> = {}) {
     wafSuggestion: null,
     progressTotal: 0,
     processedPointIds: {},
+    formUrl: '',
     ...partial,
   });
 }
@@ -130,6 +131,17 @@ describe('ScanPage · 组装与进度', () => {
     const args = startScanMock.mock.calls[0][0];
     expect(args.config.crawlDepth).toBe(0);
     expect(args.config.crawlForms).not.toBe(true);
+  });
+
+  // [D402] 真机实测：离开扫描页再回来，输入框被清空、右栏摘要显示「尚未填写目标地址」，
+  // 下方却仍挂着上一次的结果卡/进度 —— 目标地址改由 store 持有后不再随卸载丢失。
+  it('离开扫描页再回来：目标地址保留', () => {
+    const first = renderPage();
+    const placeholder = 'http://example.com/item.php?id=1';
+    fireEvent.change(screen.getAllByPlaceholderText(placeholder)[0], { target: { value: 'http://t/?id=1' } });
+    first.unmount();
+    renderPage();
+    expect((screen.getAllByPlaceholderText(placeholder)[0] as HTMLInputElement).value).toBe('http://t/?id=1');
   });
 
   it('有报告且扫描完成：ScanResult 提供查看报告入口', async () => {

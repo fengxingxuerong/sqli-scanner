@@ -40,7 +40,9 @@ export default function ScanPage() {
   // 已随 ProgressView 整体在 ScanProgress 内，子组件自订阅比重排整页更贴 H3 初衷。
   useEvents(scanId);
 
-  const [url, setUrl] = useState('');
+  // [D402] 目标地址放 store：离开扫描页再回来时输入框不再被清空（见 scanStore.formUrl）
+  const url = useScanStore((s) => s.formUrl);
+  const setUrl = useScanStore((s) => s.setFormUrl);
   const [method, setMethod] = useState<MethodType>('GET');
   const [bodyText, setBodyText] = useState('');
   const [cookieText, setCookieText] = useState('');

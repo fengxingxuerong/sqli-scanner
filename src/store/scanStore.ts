@@ -31,6 +31,10 @@ interface ScanState {
   loadHistoryReport: (scanId: string) => Promise<ReportModel | null>;
   // WAF 识别建议（waf_detected 事件载荷；仅推荐，不自动套用）
   wafSuggestion: WafDetectedPayload | null;
+  // [D402] 目标地址表单值跨路由保留：原先是扫描页本地 state，离开页面再回来就随卸载丢失，
+  // 输入框清空、右栏摘要显示「尚未填写目标地址」，却仍挂着上一次的结果卡/进度（真机实测）。
+  formUrl: string;
+  setFormUrl: (url: string) => void;
   setScanId: (id: string) => void;
   setEngine: (e: EngineType) => void;
   setStatus: (s: ScanStatus) => void;
@@ -70,6 +74,8 @@ export const useScanStore = create<ScanState>((set, get) => {
   flushHistory: persistence.flush,
   loadHistoryReport: persistence.loadReport,
   wafSuggestion: null,
+  formUrl: '',
+  setFormUrl: (formUrl) => set({ formUrl }),
   setScanId: (id) => set({ scanId: id }),
   setEngine: (e) => set({ engine: e }),
   setStatus: (s) => set({ status: s }),
@@ -128,7 +134,7 @@ export const useScanStore = create<ScanState>((set, get) => {
   // P0-1：reset 同时清空 scanEngine 快照与进度聚合
   reset: () =>
     set({
-      scanId: null, scanEngine: null, status: 'pending', report: null,
+      scanId: null, scanEngine: null, status: 'pending', report: null, formUrl: '',
       events: [], wafSuggestion: null, progressTotal: 0, processedPointIds: {}, processedCount: 0,
     }),
   };
