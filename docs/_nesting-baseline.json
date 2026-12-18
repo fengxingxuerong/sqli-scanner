@@ -4,6 +4,7 @@
   "files": {
     "scripts/build-sidecar.mjs": 7,
     "scripts/duplication-guard.mjs": 8,
+    "scripts/ui-layout-check.mjs": 7,
     "server/src/core/http/auth.js": 7,
     "server/src/core/tamper/plugins/scalarselectinline.js": 7,
     "server/src/engine/Extractor.js": 7,
@@ -13,7 +14,6 @@
     "server/src/engine/scan/detect.js": 9,
     "server/src/engine/scan/prefilter.js": 8,
     "src/components/DbTree.tsx": 8,
-    "src/components/home/HomeRecent.tsx": 7,
     "src/components/scanConfig/EnumerationSection.tsx": 7,
     "src/hooks/useEvents.ts": 8
   }

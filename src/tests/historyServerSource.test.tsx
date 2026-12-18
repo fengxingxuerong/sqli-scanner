@@ -112,7 +112,24 @@ describe('HistoryPage 数据源', () => {
     hookState.error = 'Network Error';
     useScanStore.setState({ history: [localRow('kept-locally')] });
     render(<MemoryRouter><HistoryPage /></MemoryRouter>);
-    expect(screen.getByText(/服务端清单读取失败/)).toBeTruthy();
+    // [D408] 结论用人话（本地引擎未响应），原始错误降为弱化 caption，不再拼进句子
+    expect(screen.getByText('本地引擎未响应，当前只显示本机保存的历史记录')).toBeTruthy();
+    expect(screen.getByText(/如果桌面端刚启动/)).toBeTruthy();
+    expect(screen.getByText('Network Error')).toBeTruthy();
     expect(screen.getByText('http://local-kept-locally')).toBeTruthy();
+  });
+
+  it('[D408] 首次读取服务端清单时显示读取态：不闪空态，也不出现页头重复按钮', () => {
+    hookState.loading = true;
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.getByText('正在读取扫描清单…')).toBeTruthy();
+    expect(screen.queryByText('还没有扫描记录')).toBeNull();
+    expect(screen.queryByRole('button', { name: /开始第一次扫描/ })).toBeNull();
+  });
+
+  it('[D408] 空记录加载完成后只有一个「开始第一次扫描」入口（页头与空态不再重复）', () => {
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.getByText('还没有扫描记录')).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: /开始第一次扫描/ }).length).toBe(1);
   });
 });

@@ -9,7 +9,7 @@
 
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Container, Button, Alert } from '@mui/material';
+import { Container, Button, Alert, Box, CircularProgress, Typography } from '@mui/material';
 import HistoryIcon from '@mui/icons-material/History';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import { useTranslation } from 'react-i18next';
@@ -38,9 +38,12 @@ export default function HistoryPage() {
   const { filter, patch, reset, filtered, active, filterKey } = useHistoryFilters(rows);
   const actions = useHistoryActions(rows, notify);
   const goto = (scanId: string) => navigate(`/report/${scanId}`);
-  const subtitle = active
-    ? t('history.subtitleFiltered', { matched: filtered.length, total: rows.length })
-    : t('history.subtitle', { count: rows.length });
+  const loadingFirst = server.loading && rows.length === 0;
+  const subtitle = loadingFirst
+    ? t('history.loading')
+    : active
+      ? t('history.subtitleFiltered', { matched: filtered.length, total: rows.length })
+      : t('history.subtitle', { count: rows.length });
 
   return (
     <Container maxWidth="md" className="py-6">
@@ -49,16 +52,26 @@ export default function HistoryPage() {
         title={t('history.title')}
         desc={subtitle}
         actions={
-          <Button size="small" variant="contained" startIcon={<TravelExploreIcon />} onClick={() => navigate('/scan')}>
-            {t('history.firstScan')}
-          </Button>
+          // 没有任何记录时页头不放 CTA（空态卡片里已有一个「开始第一次扫描」）；有记录时才显示「新建扫描」
+          rows.length > 0 ? (
+            <Button size="small" variant="contained" startIcon={<TravelExploreIcon />} onClick={() => navigate('/scan')}>
+              {t('history.newScan')}
+            </Button>
+          ) : undefined
         }
       />
 
-      {/* 服务端拿不到清单：不是错误，是降级 —— 必须说清楚"现在显示的是什么" */}
+      {/* 服务端拿不到清单：不是错误，是降级 —— 必须说清楚"现在显示的是什么"；
+          [D408] 结论用人话（本地引擎未响应），原始错误降为弱化 caption，不再把 axios 原文拼进句子 */}
       {server.error && (
         <Alert severity="warning" className="mb-4">
-          {t('history.serverUnavailable', { message: server.error })}
+          {t('history.serverUnavailable')}
+          <Typography variant="caption" component="div" sx={{ mt: 0.5, opacity: 0.8 }}>
+            {t('history.serverUnavailableHint')}
+          </Typography>
+          <Typography variant="caption" component="div" sx={{ mt: 0.25, opacity: 0.65 }}>
+            {server.error}
+          </Typography>
         </Alert>
       )}
 
@@ -69,7 +82,13 @@ export default function HistoryPage() {
         />
       )}
 
-      {rows.length === 0 ? (
+      {loadingFirst ? (
+        // 首次读取服务端清单时不再先闪「还没有扫描记录」再跳成列表
+        // （读取态文案已在页头副标题，这里只放进度环，避免同一句话出现两遍）
+        <Box className="p-6 text-center" role="status" aria-label={t('history.loading')}>
+          <CircularProgress size={28} />
+        </Box>
+      ) : rows.length === 0 ? (
         <HistoryEmpty />
       ) : filtered.length === 0 ? (
         <HistoryEmpty filtered onClear={reset} />

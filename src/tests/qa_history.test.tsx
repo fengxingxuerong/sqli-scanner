@@ -6,6 +6,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
+
+// [D408] HistoryPage 首次读取服务端清单时会先显示读取态（不再闪空态）；
+// 这个文件只测本地历史 UI，直接钉住服务端清单为空且已加载完，避免依赖真实网络时序。
+const serverHistory = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>>, loading: false, error: '' }));
+vi.mock('../hooks/useServerHistory', () => ({ useServerHistory: () => serverHistory }));
+
 import HistoryPage from '../pages/HistoryPage';
 import { useScanStore } from '../store/scanStore';
 import { useEvents } from '../hooks/useEvents';

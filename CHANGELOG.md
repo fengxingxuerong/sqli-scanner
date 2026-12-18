@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 74 个批次（D321–D407，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 75 个批次（D321–D408，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D408 | 12-19 | 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导） |
 | D407 | 12-19 | 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复 |
 | D406 | 12-19 | 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍） |
 | D405 | 12-19 | 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复 |
@@ -89,6 +90,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D408 · 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导）
+
+- **首页数据源与历史页统一**（`HomePage.tsx` / `HomeStats.tsx` / `HomeRecent.tsx` + 新增 `HomeRecentRow.tsx`）：首页此前只读 zustand 本地历史 —— 引擎在跑、历史页列着 50 条记录，首页四张统计卡却全是 0、最近扫描写「还没有扫描记录」（换浏览器/清缓存后更明显）。现与历史页同一入口 `useServerHistory()` + `mergeHistory(server.rows, history)`：服务端清单驱动统计与最近 5 条（真实台账实测 50 总扫描 / 24 漏洞 / 10 高危 / 12 目标）；首次读取显示「正在读取扫描记录…」不闪空态；服务端读不到且本机无记录时在空态下补「本地引擎未响应…」；inconclusive 且 0 漏洞的行不编风险等级（「风险未知」+「结论不可信（未完成有效检测）」），与 HistoryRowCard 同口径。单行渲染拆到 `HomeRecentRow.tsx`（HomeRecent 原函数体 113 行 > 复杂度软上限 100）。
+- **历史页降级横幅人话化**（`HistoryPage.tsx`）：不再把 axios 原文拼进句子（「服务端清单读取失败…：Request failed with status code 502」）→ 结论「本地引擎未响应，当前只显示本机保存的历史记录」+ 一句下一步提示 + 原始错误弱化 caption（沿用 D399 ReportLoadError 范式）。首次读取服务端清单时显示读取态（页头副标题 + 进度环），不再先闪空态；无记录时页头不放 CTA（与空态卡片重复的两个「开始第一次扫描」）、有记录时页头按钮改叫「新建扫描」。
+- **诊断页三处**（`src/shared/diagnosticRows.ts`）：① 引擎未响应建议分模式 —— 浏览器模式不再说「请点击顶部提示中的『重启引擎』」（浏览器里没有该提示），改为「请确认本地检测引擎已启动（默认端口 4567）后点『重新检测』；浏览器模式不会自动拉起后台进程」，桌面端保留原文案；② 台账仅「重复 1 行」（同一扫描被重复登记，`listScans` 按 scanId 去重）由「警告 + 损坏行会被跳过/留备份恢复」改为「正常 + 同一扫描被重复登记，列表展示时已按扫描 ID 自动去重，不影响使用」，坏行/尾部半行/落盘失败仍报异常；③ 行名「历史数据」→「本机历史」，避免 0 条本地记录与历史页 50 条服务端台账各说各话。
+- **i18n**（`zh.json` + `en.json` 同步）：新增 `home.loadingRecent`、`history.loading`、`history.newScan`、`history.serverUnavailableHint`、`diagnostics.engineDownAdviceWeb`、`diagnostics.ledgerDuplicateAdvice`；改写 `history.serverUnavailable`、`home.stats.totalScansHint`、`home.recentScansDesc`、`diagnostics.rows.history`。
+- **验证**：前端 **97 文件 / 782 用例全绿**（+8，见 TODO D408）；`typecheck:frontend` / `typecheck:tests` 通过、`eslint src` 0 问题、`complexity-guard` 通过（863 文件）、`nesting-guard --fix-baseline` 重生成（HomeRecent 7→5 移出基线，全量重扫补入 `scripts/ui-layout-check.mjs: 7`，基线 14 文件）、`npm run build` 成功、`npm run test:layout` **54/54**；真实台账（`/api/scans` 50 条 + High 报告 `HxaBbKTEAmNb`）双主题走查首页/历史/诊断/报告，并用 Playwright 拦 `/api/**` 造 502 复核降级态截图。
+- **真机复核（重新打包）**：`npm run build` 后 `npx tauri build --debug --no-bundle` 重建桌面壳（本机需显式注入 MSVC `cl.exe`/SDK 与 `RUSTUP_HOME` / `CARGO_HOME`，rustup 代理 `D:\Tools\rust\cargo\bin` 排在 `actual-bin` 前）→ 经 AppData 启动器拉起真机走查：WebView2 首页显示 **52 总扫描 / 117 漏洞 / 30 高危 / 10 目标**；历史页「共 52 条记录」+ 页头「新建扫描」（「仅本机」与「服务端」行合并正确）；诊断页 **11/11 正常、需关注 0 项**（桌面壳构建于 2026-12-19 03:39:36、后台进程「运行中 · v1.4.2」、「本机历史」行名生效）。
+- **边界**：`GET /api/scans` 默认只取最近 50 条（上限 500），首页统计与历史页同口径都只覆盖这 50 条，且 `data.total` 目前等于返回行数（非全量台账条数）——分页/全量计数未在本轮做；诊断页「本机历史」仍只检查本地 IndexedDB/旧 localStorage 缓存。
 
 ### 2026-12-19 批次 D407 · 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复
 

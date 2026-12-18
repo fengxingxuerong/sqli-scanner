@@ -93,7 +93,8 @@ function engineRow(t: Translate, snap: DiagnosticsSnapshot): CheckRow {
     ...base,
     status: 'error',
     value: `${t('diagnostics.engineDown')} · ${redactDiagnosticLine(snap.health.error)}`,
-    advice: t('diagnostics.engineDownAdvice'),
+    // [D408] 浏览器模式没有桌面端的「重启引擎」顶部提示：不能叫用户去点一个不存在的按钮
+    advice: snap.isTauri ? t('diagnostics.engineDownAdvice') : t('diagnostics.engineDownAdviceWeb'),
   };
 }
 
@@ -175,14 +176,16 @@ function ledgerRow(t: Translate, snap: DiagnosticsSnapshot): CheckRow {
   if (integrity?.backupPresent) parts.push(t('diagnostics.ledgerBackup'));
   if (queueBad > 0) parts.push(`${t('diagnostics.ledgerQueueFailed')} ${queueBad}`);
   let status: DiagnosticStatus = 'ok';
-  if (bad > 0 || torn || queueBad > 0) status = 'error';
-  else if (dup > 0) status = 'warn';
-  return {
-    ...base,
-    status,
-    value: parts.join(' · '),
-    advice: status === 'ok' ? undefined : t('diagnostics.ledgerDamagedAdvice'),
-  };
+  let advice: string | undefined;
+  if (bad > 0 || torn || queueBad > 0) {
+    status = 'error';
+    advice = t('diagnostics.ledgerDamagedAdvice');
+  } else if (dup > 0) {
+    // [D408] 只有重复行（同一扫描被重复登记）不算损坏：列表按 scanId 自动去重，
+    //   之前一律挂「警告」+「损坏行会被跳过、留备份恢复」，把正常去重说成了数据损坏。
+    advice = t('diagnostics.ledgerDuplicateAdvice');
+  }
+  return { ...base, status, value: parts.join(' · '), advice };
 }
 
 function serviceRows(t: Translate, snap: DiagnosticsSnapshot): CheckRow[] {
