@@ -153,7 +153,7 @@ export default function ScanPage() {
         </Box>
 
         <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
-          <ScanSidebar />
+          <ScanSidebar url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
         </Stack>
       </Box>
 

@@ -118,17 +118,36 @@ pre.payload, .mono, .terminal {
   -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
 
-/* ── 终端输出块 ── */
+/* ── 终端输出块（D398：改走主题变量，修复浅色下灰底灰字与暗色下白底冲突）── */
 .terminal-block {
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(0, 212, 255, 0.1);
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid var(--cy-line);
   border-radius: 8px;
   padding: 12px 16px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   line-height: 1.6;
+  color: var(--cy-text);
   overflow-x: auto;
 }
+[data-theme='light'] .terminal-block {
+  background: #f8fafc;
+  border-color: var(--cy-line-strong);
+  color: #0f172a;
+}
+
+/* ── [D398] 旧 Tailwind 固定色工具类改走主题变量 ─────────────────────────
+ * 报告详情（VulnDetail / BlindTraceTimeline / PayloadViewer）曾用 bg-gray-50 +
+ * text-gray-700 等固定浅色类：暗色主题下变成一块白砖、文字对比度骤降。这里在
+ * utilities.css 之后统一覆写为 cy 变量，类名本身保留（测试与源码引用不变）。
+ * ─────────────────────────────────────────────────────────────────────── */
+.bg-gray-50 { background-color: var(--cy-surface-raised) !important; }
+.bg-gray-800 { background-color: var(--cy-surface-raised) !important; }
+.border-gray-200 { border-color: var(--cy-line) !important; }
+.border-gray-300 { border-color: var(--cy-line-strong) !important; }
+.text-gray-700 { color: var(--cy-text) !important; }
+.text-gray-500 { color: var(--cy-text-dim) !important; }
+.text-red-600 { color: var(--risk-text-critical) !important; }
 
 /* ── 淡入动画 ── */
 @keyframes fadeInUp {

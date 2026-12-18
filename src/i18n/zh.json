@@ -45,6 +45,18 @@
       "step2Desc": "点击「开始扫描」，工具自动检测 SQL 注入漏洞",
       "step3": "查看检测报告",
       "step3Desc": "扫描完成后，可视化报告展示风险等级和漏洞详情"
+    },
+    "preview": {
+      "title": "本地扫描工作流",
+      "engineLabel": "引擎",
+      "engineValue": "自研引擎 · 可选 sqlmap 深度模式",
+      "techLabel": "检测",
+      "techValue": "UNION / ERROR / BOOLEAN / TIME / STACKED",
+      "reportLabel": "报告",
+      "reportValue": "AI 三审 · HTML / SARIF / CSV / Markdown",
+      "autoLabel": "自动化",
+      "autoValue": "MCP · REST API · CI 退出码 · 历史对比",
+      "footnote": "扫描在本机执行；请确保已获得目标授权。"
     }
   },
   "scan": {
@@ -109,8 +121,21 @@
       "exit0": "0 — 未发现高危漏洞",
       "exit2": "2 — 发现 Critical / High",
       "exit1": "1 — 执行失败或结论不可信",
-      "exitDiff": "配 --diff-base auto 只对新增发现判红，存量不阻塞 PR"
-    }
+      "exitDiff": "配 --diff-base auto 只对新增发现判红，存量不阻塞 PR",
+      "summaryTitle": "本次扫描摘要",
+      "summaryDesc": "开始前核对当前生效的引擎与参数",
+      "summaryTarget": "目标地址",
+      "summaryEngine": "检测引擎",
+      "summaryIntensity": "扫描强度",
+      "summaryAutoDiscover": "自动发现",
+      "summaryEmpty": "尚未填写目标地址",
+      "summaryOn": "开启",
+      "summaryOff": "关闭",
+      "summaryHint": "更多参数可在左侧「高级设置」中调整"
+    },
+    "presetTagQuick": "2 类快检 · 零爬虫",
+    "presetTagStandard": "5 类技术 · 默认推荐",
+    "presetTagDeep": "全技术 · 爬虫表单"
   },
   "scanResult": {
     "completed": "扫描完成",

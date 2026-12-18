@@ -10,6 +10,7 @@ import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import SecurityIcon from '@mui/icons-material/Security';
 import { useTranslation } from 'react-i18next';
 import { useThemeMode } from '../shared/themeMode';
+import HeroPreview from './home/HeroPreview';
 
 const fadeInUp = keyframes`
   from { opacity: 0; transform: translateY(18px); }
@@ -19,7 +20,7 @@ const fadeInUp = keyframes`
 function heroRootSx(dark: boolean) {
   return {
     borderRadius: 4,
-    p: { xs: 4, md: 8 },
+    p: { xs: 3.5, md: 6 },
     position: 'relative',
     overflow: 'hidden',
     animation: `${fadeInUp} 0.55s ease-out both`,
@@ -83,9 +84,19 @@ export default function HomeHero() {
       className="glass hud-frame"
       sx={heroRootSx(dark)}
     >
+      <Box
+        sx={{
+          position: 'relative',
+          zIndex: 1,
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1.15fr) minmax(0, 0.85fr)' },
+          gap: { xs: 3, md: 4 },
+          alignItems: 'center',
+        }}
+      >
       <Stack
         spacing={1.5}
-        sx={{ alignItems: "flex-start", position: 'relative', zIndex: 1 }}>
+        sx={{ alignItems: "flex-start" }}>
         <Chip
           icon={<SecurityIcon />}
           label={t('app.title')}
@@ -131,6 +142,8 @@ export default function HomeHero() {
           {t('home.startScan')}
         </Button>
       </Stack>
+        <HeroPreview />
+      </Box>
 
       {/* [D85] 背景装饰拆为独立组件：Hero 主体保持在复杂度软上限内 */}
       <HeroDecor />

@@ -2,39 +2,43 @@
 // [D109] 从 ScanWizard.tsx 拆出：ScanWizardInner 曾达 228 行 / 43 圈复杂度，
 // 超过存量基线（182 / 37）。这里只做展示与回调，状态仍由 ScanPage / ScanWizard 持有。
 
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
   Box, Button, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
 import {
-  History, PauseCircleOutlined, PlayArrow, PlayCircleOutlined, Stop,
+  FlashOn, History, PauseCircleOutlined, PlayArrow, PlayCircleOutlined, Stop, TravelExplore, Tune,
 } from '@mui/icons-material';
 import InfoHint from './InfoHint';
+import PageHeader from './cyber/PageHeader';
 import { SCAN_PRESETS, getScanPreset, type ScanPresetId } from '../shared/scanPresets';
 import { runGuardedLeave } from '../shared/unsavedGuard';
+
+// 三档预设的图标与短标签：解决原三枚纯文字 ToggleButton「不知道选哪个」的问题
+const PRESET_META: Record<ScanPresetId, { icon: ReactNode; tagKey: string }> = {
+  quick: { icon: <FlashOn sx={{ fontSize: 16 }} />, tagKey: 'scan.presetTagQuick' },
+  standard: { icon: <Tune sx={{ fontSize: 16 }} />, tagKey: 'scan.presetTagStandard' },
+  deep: { icon: <TravelExplore sx={{ fontSize: 16 }} />, tagKey: 'scan.presetTagDeep' },
+};
 
 export function ScanWizardHeader() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
-    <Stack
-      direction="row"
-      className="mb-4"
-      sx={{ justifyContent: "space-between", alignItems: "center" }}>
-      <Box>
-        <Box className="flex items-center">
-          <Typography variant="h5" sx={{ fontWeight: 700 }}>{t('scan.title')}</Typography>
-          {/* [D85] 小白引导：标题旁一句话说明整页用法 */}
-          <InfoHint text={t('configHints.wizard')} />
-        </Box>
-        <Typography variant="body2" sx={{ color: "text.secondary" }}>{t('scan.subtitle')}</Typography>
-      </Box>
-      <IconButton title={t('history.title')} aria-label={t('history.title')}
-        onClick={() => runGuardedLeave(t('common.unsavedConfirm'), () => navigate('/history'))}>
-        <History />
-      </IconButton>
-    </Stack>
+    <PageHeader
+      icon={<TravelExplore />}
+      title={t('scan.title')}
+      titleEnd={<InfoHint text={t('configHints.wizard')} />}
+      desc={t('scan.subtitle')}
+      actions={(
+        <IconButton title={t('history.title')} aria-label={t('history.title')}
+          onClick={() => runGuardedLeave(t('common.unsavedConfirm'), () => navigate('/history'))}>
+          <History />
+        </IconButton>
+      )}
+    />
   );
 }
 
@@ -57,30 +61,53 @@ export function ScanIntensitySelector({ activePreset, running, onApplyPreset }: 
       </Stack>
       <ToggleButtonGroup
         exclusive
+        fullWidth
         size="small"
-        value={activePreset ?? ''}
+        value={activePreset ?? 'standard'}
         disabled={running}
         onChange={(_, v) => { if (v && onApplyPreset) onApplyPreset(v as ScanPresetId); }}
         aria-label={t('scan.intensity')}
+        sx={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+          gap: 1,
+          '& .MuiToggleButtonGroup-grouped': {
+            mx: 0,
+            px: 1.25,
+            py: 1,
+            border: '1px solid var(--cy-line)',
+            borderRadius: '10px !important',
+            justifyContent: 'flex-start',
+            textAlign: 'left',
+            color: 'text.secondary',
+            bgcolor: 'transparent',
+            transition: 'border-color 0.18s ease, background-color 0.18s ease, box-shadow 0.18s ease',
+            '&:hover': { borderColor: 'var(--cy-line-strong)', bgcolor: 'var(--cy-cyan-faint)' },
+            '&.Mui-selected': {
+              color: 'var(--cy-cyan)',
+              borderColor: 'var(--cy-cyan-soft)',
+              bgcolor: 'var(--cy-cyan-faint)',
+              boxShadow: 'inset 0 0 0 1px var(--cy-cyan-soft)',
+              '&:hover': { bgcolor: 'var(--cy-cyan-faint)' },
+            },
+          },
+        }}
       >
         {SCAN_PRESETS.map((preset) => (
-          <ToggleButton
-            key={preset.id}
-            value={preset.id}
-            sx={{
-              px: 2,
-              textTransform: 'none',
-              fontWeight: 600,
-              color: 'text.secondary',
-              borderColor: 'var(--cy-line)',
-              '&.Mui-selected': {
-                color: 'var(--cy-cyan)',
-                borderColor: 'var(--cy-line-strong)',
-                bgcolor: 'var(--cy-cyan-faint)',
-              },
-            }}
-          >
-            {t(preset.labelKey)}
+          <ToggleButton key={preset.id} value={preset.id}>
+            <Stack spacing={0.35} sx={{ alignItems: 'flex-start', width: '100%' }}>
+              <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                <Box component="span" sx={{ display: 'inline-flex', color: 'inherit' }}>
+                  {PRESET_META[preset.id].icon}
+                </Box>
+                <Typography component="span" variant="body2" sx={{ fontWeight: 700, fontSize: '0.84rem' }}>
+                  {t(preset.labelKey)}
+                </Typography>
+              </Stack>
+              <Typography component="span" variant="caption" sx={{ color: 'text.secondary', fontSize: '0.68rem', lineHeight: 1.35 }}>
+                {t(PRESET_META[preset.id].tagKey)}
+              </Typography>
+            </Stack>
           </ToggleButton>
         ))}
       </ToggleButtonGroup>

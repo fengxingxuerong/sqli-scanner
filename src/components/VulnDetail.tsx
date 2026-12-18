@@ -95,7 +95,9 @@ function CopyBox({ text, ariaLabel }: { text: string; ariaLabel: string }) {
       <Box
         component="pre"
         sx={{
-          flex: 1, m: 0, p: 1, backgroundColor: '#f5f5f5', borderRadius: 1,
+          flex: 1, m: 0, p: 1, borderRadius: 1,
+          backgroundColor: 'var(--cy-bg)', color: 'var(--cy-text)',
+          border: '1px solid var(--cy-line)',
           fontSize: '0.72rem', fontFamily: '"JetBrains Mono", monospace',
           whiteSpace: 'pre-wrap', wordBreak: 'break-all',
         }}
@@ -138,8 +140,11 @@ function PocSection({ poc }: { poc: VulnPoc }) {
             <Box
               component="pre"
               sx={{
-                m: 0, p: 1, backgroundColor: '#1e1e1e', color: '#e0e0e0', borderRadius: 1,
-                fontSize: '0.72rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflowY: 'auto',
+                m: 0, p: 1, borderRadius: 1,
+                backgroundColor: 'var(--cy-bg)', color: 'var(--cy-text)',
+                border: '1px solid var(--cy-line)',
+                fontSize: '0.72rem', fontFamily: '"JetBrains Mono", monospace',
+                whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflowY: 'auto',
               }}
             >
               {poc.raw}

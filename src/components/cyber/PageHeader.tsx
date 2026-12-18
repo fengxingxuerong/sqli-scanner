@@ -12,13 +12,15 @@ interface PageHeaderProps {
   /** 标题左侧图标 */
   icon?: ReactNode;
   title: string;
+  /** 标题右侧紧随的小挂件（如 InfoHint 说明气泡） */
+  titleEnd?: ReactNode;
   /** 一句话说明：这个页面用来做什么 */
   desc?: string;
   /** 右侧操作区 */
   actions?: ReactNode;
 }
 
-export default function PageHeader({ icon, title, desc, actions }: PageHeaderProps) {
+export default function PageHeader({ icon, title, titleEnd, desc, actions }: PageHeaderProps) {
   return (
     <Stack
       direction="row"
@@ -55,11 +57,14 @@ export default function PageHeader({ icon, title, desc, actions }: PageHeaderPro
           </Box>
         )}
         <Box sx={{ minWidth: 0 }}>
-          <Typography
-            variant="h5"
-            sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-            {title}
-          </Typography>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography
+              variant="h5"
+              sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+              {title}
+            </Typography>
+            {titleEnd}
+          </Stack>
           {desc && (
             <Typography variant="body2" className="mt-0.5" sx={{ color: "text.secondary" }}>
               {desc}

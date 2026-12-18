@@ -45,6 +45,18 @@
       "step2Desc": "Click \"Start Scan\" and the tool will automatically detect SQL injection vulnerabilities",
       "step3": "View Report",
       "step3Desc": "After scanning, the visual report shows risk levels and vulnerability details"
+    },
+    "preview": {
+      "title": "LOCAL SCAN WORKFLOW",
+      "engineLabel": "ENGINE",
+      "engineValue": "Built-in · optional sqlmap deep mode",
+      "techLabel": "CHECKS",
+      "techValue": "UNION / ERROR / BOOLEAN / TIME / STACKED",
+      "reportLabel": "REPORT",
+      "reportValue": "AI review · HTML / SARIF / CSV / Markdown",
+      "autoLabel": "AUTO",
+      "autoValue": "MCP · REST API · CI exit codes · history diff",
+      "footnote": "Scans run locally; only test targets you are authorized to assess."
     }
   },
   "scan": {
@@ -109,8 +121,21 @@
       "exit0": "0 — no high-risk finding",
       "exit2": "2 — Critical / High found",
       "exit1": "1 — execution failed or verdict not trustworthy",
-      "exitDiff": "With --diff-base auto, only new findings fail the gate; existing ones never block a PR"
-    }
+      "exitDiff": "With --diff-base auto, only new findings fail the gate; existing ones never block a PR",
+      "summaryTitle": "Scan Summary",
+      "summaryDesc": "Confirm the active engine and parameters before starting",
+      "summaryTarget": "Target URL",
+      "summaryEngine": "Engine",
+      "summaryIntensity": "Intensity",
+      "summaryAutoDiscover": "Auto-discover",
+      "summaryEmpty": "No target URL yet",
+      "summaryOn": "On",
+      "summaryOff": "Off",
+      "summaryHint": "Fine-tune more options under Advanced on the left"
+    },
+    "presetTagQuick": "2 fast checks · no crawl",
+    "presetTagStandard": "5 techniques · recommended",
+    "presetTagDeep": "All techniques · crawl + forms"
   },
   "scanResult": {
     "completed": "Scan Complete",

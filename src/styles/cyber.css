@@ -81,6 +81,17 @@
   --risk-text-low: #2e7d32;
 }
 
+/* ── 首页 Hero 右侧工作流终端卡（D398）───────────────────────────────── */
+.hero-term {
+  background-color: var(--cy-surface-solid);
+  background-image: var(--cy-surface-sheen);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+}
+[data-theme='dark'] .hero-term {
+  box-shadow: var(--cy-panel-shadow), 0 0 48px -24px rgba(0, 212, 255, 0.35);
+}
+
 /* ── HUD 面板：切角 + 玻璃 + 顶部霓虹扫描线 ───────────────────────────── */
 .cyber-panel {
   position: relative;

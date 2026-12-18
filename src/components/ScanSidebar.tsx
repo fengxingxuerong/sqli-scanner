@@ -7,12 +7,27 @@ import { useTranslation } from 'react-i18next';
 import ShieldIcon from '@mui/icons-material/Shield';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
 import CyberPanel from './cyber/CyberPanel';
+import ScanSummaryPanel from './ScanSummaryPanel';
+import type { ScanPresetId } from '../shared/scanPresets';
+import type { EngineType } from '../shared/types';
 
-export default function ScanSidebar() {
+interface ScanSidebarProps {
+  url?: string;
+  engine?: EngineType;
+  activePreset?: ScanPresetId | null;
+  autoDiscover?: boolean;
+}
+
+export default function ScanSidebar({
+  url = '', engine = 'builtin', activePreset = null, autoDiscover = true,
+}: ScanSidebarProps) {
   const { t } = useTranslation();
 
   return (
     <Stack spacing={2}>
+      {/* [D398] 本次扫描摘要：开始前一眼核对引擎/强度/自动发现/目标 */}
+      <ScanSummaryPanel url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
+
       {/* [D107] 授权边界：统一赛博面板外形，条目改「霓虹小方块 + 一句话」 */}
       <CyberPanel
         title={t('scan.sidebar.scopeTitle')}
