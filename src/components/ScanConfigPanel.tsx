@@ -29,6 +29,8 @@ import SessionSection from './scanConfig/SessionSection';
 import NoSqlSection from './scanConfig/NoSqlSection';
 import OobSection from './scanConfig/OobSection';
 import SecondOrderSection from './scanConfig/SecondOrderSection';
+// [D395] 扫描页高级设置里的 LLM API 配置（AI 报告）
+import LlmSettingsSection from './LlmSettingsSection';
 
 function ScanPresetChips({
   currentPreset,
@@ -199,6 +201,9 @@ export default function ScanConfigPanel({
               <SecondOrderSection config={config} onChange={onChange} />
             </>
           )}
+
+          <Divider />
+          <LlmSettingsSection />
 
         </Paper>
       </Collapse>

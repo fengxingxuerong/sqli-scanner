@@ -18,6 +18,7 @@
 import { config as loadDotenv } from 'dotenv';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadStoredLlmSettingsIntoEnv } from '../services/llmSettings.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -26,3 +27,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 for (const p of [resolve(HERE, '../../.env'), resolve(HERE, '../../../.env')]) {
   loadDotenv({ path: p });
 }
+
+// [D395] 界面保存的 LLM 设置（<ledger>/llm-settings.json）在业务模块求值前回填到 env：
+// 只补未设置的变量，进程 env / .env 里已有的值优先（环境变量仍是一等公民）。
+loadStoredLlmSettingsIntoEnv();

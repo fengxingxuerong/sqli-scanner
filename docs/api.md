@@ -650,6 +650,19 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 { "code": 0, "data": { "requestTimeoutMs": 600000, "totalTimeoutMs": 600000, "stepwiseTimeoutMs": 120000, "stepwiseConcurrency": 1 }, "message": "ok" }
 ```
 
+#### `GET /settings/llm` / `PUT /settings/llm`
+
+[D395] 桌面端扫描页「高级设置」里的 LLM API 配置（复用 AI 报告三角色流水线）。
+`GET` 返回公开设置（Key 只回掩码，不回明文）：
+
+```json
+{ "code": 0, "data": { "apiBase": "https://api.example.com/v1/chat/completions", "hasKey": true, "keyMasked": "****1234", "models": { "analyst": "…", "writer": "…", "reviewer": "…" }, "enabled": true }, "message": "ok" }
+```
+
+`PUT` 请求体：`{ "apiBase": "https://…/chat/completions", "apiKey": "sk-…", "clearKey": false, "models": { "analyst": "…", "writer": "…", "reviewer": "…" } }`；
+`apiKey` 留空表示沿用已保存的 Key，`clearKey: true` 清除已保存的 Key。校验失败返回 HTTP 400 + `INVALID_PARAM`。
+保存后写入 `<ledger>/llm-settings.json`、回写运行期配置并立即生效（无需重启）；`apiBase` 必须是 http(s) 地址。
+
 ---
 
 ### 4.3 扫描（sqlmap 高级模式）

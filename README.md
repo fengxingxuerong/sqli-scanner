@@ -302,6 +302,8 @@ npm run quality:all         # 全量质量校验
 | `/api/scan/:id/report/ai` | POST | AI 报告生成（数据外发为 opt-in，未设端点即拒绝；超时矩阵见 `/report/ai/limits`） |
 | `/api/scan/:id/report/ai/configs` | GET | AI 可用配置清单（不回显 Key） |
 | `/api/scan/:id/report/ai/limits` | GET | [D275] 生效超时矩阵（request/total/stepwise，默认 600s/600s/120s） |
+| `/api/settings/llm` | GET | [D395] 读取 LLM API 设置（Key 只回掩码 `****末4位`，不回显明文） |
+| `/api/settings/llm` | PUT | [D395] 保存 LLM API 设置（API 地址 / Key / 三角色模型），落盘 `<ledger>/llm-settings.json` 并立即热重载 AI 报告配置 |
 | `/api/scan/:id/point/:pointId/retest` | POST | 单点复测（交付场景：修完要能证明确实修好了） |
 | `/api/scan/:id/diff` | GET | 两次扫描差异对比 |
 | `/api/payloads` | GET | payload 模板清单 |

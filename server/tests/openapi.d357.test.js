@@ -15,11 +15,13 @@ test('[D357] OpenAPI 3.1：路径来自真实路由表，双前缀用 servers �
   assert.equal(doc.openapi, '3.1.0');
   assert.equal(doc.info.title, 'sqli-scanner REST API');
   assert.deepEqual(doc.servers.map((s) => s.url), ['/api', '/']);
-  assert.equal(Object.keys(doc.paths).length, 40);
-  for (const path of ['/health', '/mcp/tools', '/openapi.json', '/scan/start', '/scan/{id}/status', '/scan/{id}/report/export']) {
+  assert.equal(Object.keys(doc.paths).length, 41);
+  for (const path of ['/health', '/mcp/tools', '/openapi.json', '/scan/start', '/scan/{id}/status', '/scan/{id}/report/export', '/settings/llm']) {
     assert.ok(doc.paths[path], `缺少路径 ${path}`);
   }
   assert.ok(doc.paths['/scan/start'].post);
+  assert.ok(doc.paths['/settings/llm'].get);
+  assert.ok(doc.paths['/settings/llm'].put);
   assert.equal(doc.paths['/scan/{id}/status'].get.operationId, 'get_scan_id_status');
   assert.equal(doc.paths['/scan/{id}'].get.parameters[0].name, 'id');
 });
@@ -68,8 +70,9 @@ test('[D357] OpenAPI：/api/openapi.json 与 /openapi.json 均公开可达且是
       assert.match(res.headers.get('content-type') || '', /application\/json/);
       const body = await res.json();
       assert.equal(body.openapi, '3.1.0');
-      assert.equal(Object.keys(body.paths).length, 40);
+      assert.equal(Object.keys(body.paths).length, 41);
       assert.ok(body.paths['/scan/start'].post);
+      assert.ok(body.paths['/settings/llm'].put);
     }
   } finally {
     await new Promise((resolve) => server.close(resolve));

@@ -24,6 +24,7 @@ import { healthRoutes } from './src/api/healthRoutes.js';
 import { sqlmapRoutes } from './src/api/sqlmapRoutes.js';
 import { exploitRoutes } from './src/api/exploitRoutes.js';
 import { reportAiRoutes } from './src/api/reportAiRoutes.js';
+import { settingsRoutes } from './src/api/settingsRoutes.js';
 import { logger } from './src/core/logger.js';
 import { startEventLoopWatch, stopEventLoopWatch } from './src/core/eventLoopWatch.js';
 import { startParentWatchdog } from './src/core/parentWatchdog.js';
@@ -303,6 +304,9 @@ export function createApp() {
   // LLM 自动漏洞报告生成（9 组 key/model 组合）
   app.use('/api/scan', reportAiRoutes);
   app.use('/scan', reportAiRoutes);
+  // [D395] 应用设置（LLM API 网关配置）
+  app.use('/api/settings', settingsRoutes);
+  app.use('/settings', settingsRoutes);
 
   // Docker/单进程部署：Express 托管前端产物（替代 vite preview，砍掉前端 node_modules）
   // 仅当 dist 目录存在时生效；开发模式用 Vite 代理（原 /api 路由不变）
