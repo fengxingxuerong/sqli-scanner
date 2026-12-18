@@ -85,7 +85,7 @@ describe('progressUtils：point_stage / point_testing 人类可读行', () => {
   });
 
   it('point_stage 有专属样式（不回退灰色默认）', () => {
-    expect(getEventStyle('point_stage').color).toBe('#0891b2');
+    expect(getEventStyle('point_stage').color).toBe('var(--cy-cyan)');
   });
 });
 

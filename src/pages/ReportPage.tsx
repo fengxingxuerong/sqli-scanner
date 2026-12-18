@@ -27,13 +27,14 @@ import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
 const VISIBLE_LOG_TAIL = 500;
 
 // sqlmap 日志级别 → 颜色（与 ProgressView 同源，避免重复定义漂移）
+// [D393] 改走 CSS 变量（--cy-*）：旧色板在暗色日志底上发黑看不清，变量随主题自适应。
 const SQLMAP_LOG_COLOR: Record<string, string> = {
-  error: '#d32f2f',
-  success: '#43a047',
-  info: '#1565c0',
-  debug: '#9e9e9e',
-  warn: '#f57c00',
-  output: '#374151',
+  error: 'var(--cy-magenta)',
+  success: 'var(--cy-lime)',
+  info: 'var(--cy-cyan)',
+  debug: 'var(--cy-text-dim)',
+  warn: 'var(--cy-amber)',
+  output: 'var(--cy-text)',
 };
 
 // [P1-FIX] 日期格式化兜底：缺失/非法时间戳渲染 '-'（原实现直接 new Date(undefined) → "Invalid Date"）

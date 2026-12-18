@@ -124,11 +124,14 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
       ...(effectiveMode === 'dark'
         ? {
             background: { default: '#0a0e16', paper: '#111827' },
-            text: { primary: '#e2e8f0', secondary: '#64748b' },
+            // [D393] 暗色辅助文字提亮：旧值 #64748b 在 #0a0e16/#111827 上仅约 3.7:1，小字发灰看不清；
+            // 次级文字 #94a3b8（≈6.4:1）、提示/禁用文字 #7d8ba1（≈4.9:1）均过 WCAG AA。
+            text: { primary: '#e2e8f0', secondary: '#94a3b8', disabled: '#7d8ba1' },
           }
         : {
             background: { default: '#f0f4f8', paper: '#ffffff' },
-            text: { primary: '#0f172a', secondary: '#475569' },
+            // [D393] 浅色提示/禁用文字由默认 rgba(0,0,0,0.38)（≈2.8:1）改为 #64748b（≈4.8:1），说明类小字可读。
+            text: { primary: '#0f172a', secondary: '#475569', disabled: '#64748b' },
           }),
     },
     typography: {

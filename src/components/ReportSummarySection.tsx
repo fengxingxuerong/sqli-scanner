@@ -22,6 +22,8 @@ export const RISK_COLORS: Record<string, string> = {
   Low: '#2e7d32',
 };
 
+// 风险等级在暗色卡片上的文字色由 cyber.css 的 --risk-text-* 提供（亮色为浅主题原色）。
+
 // 检测技术 → 颜色（与 ReportPage 原 TECHNIQUE_COLORS 一致，导出供复用）
 export const TECHNIQUE_COLORS: Record<string, string> = {
   union: '#7c3aed',
@@ -106,7 +108,7 @@ export default function ReportSummarySection({
             <Grid size={{ xs: 12, md: 3 }} className="text-center">
               <Typography
                 variant="h3"
-                sx={{ fontWeight: 700, color: riskColor }}>
+                sx={{ fontWeight: 700, color: `var(--risk-text-${riskLevel.toLowerCase()}, ${riskColor})` }}>
                 {riskLevel}
               </Typography>
               <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.riskLevel')}</Typography>

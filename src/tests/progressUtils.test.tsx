@@ -26,11 +26,12 @@ afterEach(() => {
 
 describe('progressUtils.getEventStyle', () => {
   it('已知类型返回配置色，未知类型回退灰色默认', () => {
-    expect(getEventStyle('detection_found').color).toBe('#2e7d32');
-    expect(getEventStyle('waf_detected').color).toBe('#dc2626');
+    // [D393] 配色改走 CSS 变量（--cy-*），随暗/浅主题切换
+    expect(getEventStyle('detection_found').color).toBe('var(--cy-lime)');
+    expect(getEventStyle('waf_detected').color).toBe('var(--cy-magenta)');
     expect(getEventStyle('no-such-type')).toEqual({
       icon: expect.anything(),
-      color: '#757575',
+      color: 'var(--cy-text-dim)',
     });
   });
 });
@@ -55,10 +56,10 @@ describe('progressUtils.renderSecondary', () => {
   it('sqlmap_log 按 level 着色渲染文本，未知 level 回退 output 色', () => {
     render(<>{renderSecondary(ev('sqlmap_log', 't', { level: 'warn', text: 'heavily dynamic' }), t)}</>);
     expect(screen.getByText('heavily dynamic')).toBeInTheDocument();
-    expect(screen.getByText('heavily dynamic')).toHaveStyle({ color: '#ed6c02' });
+    expect(screen.getByText('heavily dynamic')).toHaveStyle({ color: 'var(--cy-amber)' });
 
     render(<>{renderSecondary(ev('sqlmap_log', 't', { text: 'plain line' }), t)}</>);
-    expect(screen.getByText('plain line')).toHaveStyle({ color: '#374151' });
+    expect(screen.getByText('plain line')).toHaveStyle({ color: 'var(--cy-text)' });
   });
 
   it('sqlmap_vuln 渲染参数与技术', () => {

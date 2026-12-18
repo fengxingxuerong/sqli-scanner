@@ -31,7 +31,14 @@
   /* 文字 */
   --cy-text: #e2e8f0;
   --cy-text-dim: #94a3b8;
-  --cy-text-faint: #64748b;
+  /* [D393] 旧值 #64748b 在暗底上对比度不足（≈3.7:1），淡文字提亮到 ≈5:1 */
+  --cy-text-faint: #8494ab;
+
+  /* [D393] 报告风险等级作为文字色：暗底需提亮（旧值 Low #2e7d32 在卡片上仅 ≈2.6:1） */
+  --risk-text-critical: #ff6b6b;
+  --risk-text-high: #ff8a65;
+  --risk-text-medium: #fbbf24;
+  --risk-text-low: #4ade80;
 }
 
 [data-theme='light'] {
@@ -53,6 +60,11 @@
   --cy-text: #0f172a;
   --cy-text-dim: #475569;
   --cy-text-faint: #64748b;
+
+  --risk-text-critical: #d32f2f;
+  --risk-text-high: #bf360c;
+  --risk-text-medium: #9e6b00;
+  --risk-text-low: #2e7d32;
 }
 
 /* ── HUD 面板：切角 + 玻璃 + 顶部霓虹扫描线 ───────────────────────────── */
