@@ -39,6 +39,7 @@ const SUMMARY = new Map([
   ['post /sqlmap/start', '启动 sqlmap'],
   ['post /sqlmap/{id}/stop', '停止 sqlmap'],
   ['get /sqlmap/status', 'sqlmap 可用性'],
+  ['get /sqlmap/{id}/status', 'sqlmap 轻量运行态'],
   ['get /sqlmap/{id}/events', 'sqlmap SSE 事件流'],
   ['get /sqlmap/{id}/report', 'sqlmap 报告'],
   ['get /sqlmap/{id}/report/export', '导出 sqlmap 报告'],

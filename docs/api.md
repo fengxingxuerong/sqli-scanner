@@ -708,6 +708,16 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 - `hex` (bool)：使用 hex 转换提取数据（`--hex`）
 - `noEscape` (bool)：禁用字符串转义（`--no-escape`）
 
+#### `GET /sqlmap/:id/status`
+
+[D404] 轻量运行态（批量队列轮询用，对齐内置 `/scan/:id/status`）：只回状态与计数，不带 `logs` / `vulns` 正文。
+
+```json
+{ "code": 0, "data": { "scanId": "sq1", "status": "running", "vulnCount": 1, "logCount": 42 }, "message": "ok" }
+```
+
+`status` 取值：`running` / `completed` / `error` / `killed`（用户停止）。未知 id ⇒ `SCAN_NOT_FOUND`。
+
 #### `GET /sqlmap/:id/events` / `POST /sqlmap/:id/stop`
 
 与内置引擎同一套 SSE / 停止契约。

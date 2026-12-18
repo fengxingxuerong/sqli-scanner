@@ -62,7 +62,7 @@
   "batch": {
     "title": "批量扫描",
     "titleCount": "批量扫描（{{count}}）",
-    "hint": "导入 Burp XML / HAR / Postman / OpenAPI 集合，或每行一个 URL；按勾选顺序逐个扫描（自带引擎，一次一个）。",
+    "hint": "导入 Burp XML / HAR / Postman / OpenAPI 集合，或每行一个 URL；按勾选顺序逐个扫描（一次一个）。",
     "importFile": "导入集合文件",
     "paste": "粘贴 URL 列表",
     "pasteTitle": "粘贴目标列表",
@@ -91,9 +91,18 @@
       "stopped": "已停止",
       "skipped": "已跳过"
     },
-    "blocked": {
-      "sqlmap": "批量扫描暂只支持自带引擎：请先在「高级设置」里把检测引擎切回自带引擎。",
-      "extract": "批量扫描不支持「拖库」：请先在扫描配置里关闭后再开始。"
+    "engineSqlmapNote": "当前引擎：sqlmap 高级模式。每个目标依次交给 sqlmap 扫描，耗时比自带引擎长。",
+    "destructive": {
+      "extract": "已开启「拖库」：本批每个目标都会执行数据提取，开始前会再确认一次。",
+      "sqlmap": "已开启 sqlmap 破坏性操作（拖库 / OS Shell / 读文件）：本批每个目标都会执行，开始前会再确认一次。"
+    },
+    "confirm": {
+      "extractTitle": "确认对整批目标开启「拖库」？",
+      "extractBody": "当前已开启「拖库」，本批勾选的 {{count}} 个目标都会各自尝试提取库/表/列/数据。请仅在授权环境下继续，未授权目标可能违法。",
+      "sqlmapTitle": "确认对整批目标执行 sqlmap 破坏性操作？",
+      "sqlmapBody": "当前已开启拖库 / OS Shell / 读文件，本批勾选的 {{count}} 个目标都会由 sqlmap 执行写/读/命令操作。请仅在已授权目标上继续，否则可能违法或造成破坏。",
+      "confirm": "我已知晓，继续",
+      "cancel": "取消"
     },
     "errors": {
       "busy": "批量扫描进行中，请先停止整批",

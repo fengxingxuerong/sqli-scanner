@@ -386,7 +386,7 @@ export class SqlmapBridge {
     if (!fs.existsSync(script)) {
       // [防泄露] 不返回脚本绝对路径（状态接口已不暴露路径，启动错误同一策略）
       throw new Error(
-        '未找到 sqlmap 脚本。请设置环境变量 SQLMAP_PATH（指向 sqlmap.py）或将 sqlmap 克隆到 tools/sqlmap。'
+        '未找到 sqlmap 脚本。请设置环境变量 SQLMAP_PATH（指向 sqlmap.py）或将 sqlmap 克隆到 server/tools/sqlmap。'
       );
     }
     if (this._running >= this.maxConcurrent) {

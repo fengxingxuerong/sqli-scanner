@@ -1,7 +1,7 @@
-// [D403] 批量执行器：串行推进、失败继续、停止整批、轮询收口。
+// [D403] 批量执行器：串行推进、失败继续、停止整批、轮询收口；[D404] sqlmap 引擎同链路。
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ApiError } from '../shared/apiClient';
-import { DEFAULT_CONFIG } from '../shared/constants';
+import { DEFAULT_CONFIG, DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
 import { buildBatchItemsFromUrlList } from '../shared/scanBatch';
 import { BATCH_POLL_INTERVAL_MS, startBatchScan, stopBatchScan } from '../store/batchRunner';
 import { useScanStore } from '../store/scanStore';
@@ -29,7 +29,7 @@ vi.mock('../shared/apiClient', () => ({
 
 vi.mock('../shared/tauriBridge', () => ({ tauriBridge: { ensureEngineReady } }));
 
-const CTX = { config: { ...DEFAULT_CONFIG }, activePreset: null, autoDiscover: true };
+const CTX = { engine: 'builtin' as const, config: { ...DEFAULT_CONFIG }, activePreset: null, autoDiscover: true };
 
 function seed(urls: string[]) {
   useScanStore
@@ -186,6 +186,88 @@ describe('startBatchScan · 停止与轮询收口', () => {
     expect(getMock.mock.calls.length).toBeLessThan(40);
   });
 
+});
+
+describe('startBatchScan · sqlmap 引擎', () => {
+  const sqlmapReport = (vulns: number) => ({
+    status: 'completed',
+    logs: [{ level: 'success', text: 'ok', ts: '2026-12-18T00:00:00Z' }],
+    vulns: Array.from({ length: vulns }, (_, i) => ({ param: 'id', technique: `t${i}`, raw: `Type: t${i}` })),
+  });
+
+  it('走 /sqlmap 端点：报告包装后落历史（engine=sqlmap），漏洞数取 sqlmap.vulns', async () => {
+    seed(['http://t.local/a?id=1']);
+    let polls = 0;
+    postMock.mockImplementation(async (path: string) => (path === '/sqlmap/start' ? { scanId: 'sm1' } : {}));
+    getMock.mockImplementation(async (path: string) => {
+      if (path === '/sqlmap/sm1/status') {
+        polls += 1;
+        return { status: polls < 2 ? 'running' : 'completed' };
+      }
+      if (path === '/sqlmap/sm1/report') return sqlmapReport(2);
+      return {};
+    });
+
+    const ctx = { ...CTX, engine: 'sqlmap' as const, sqlmapConfig: { ...DEFAULT_SQLMAP_CONFIG, level: 3 } };
+    await drain(startBatchScan(ctx));
+
+    const st = useScanStore.getState();
+    expect(st.batchItems[0].status).toBe('completed');
+    expect(st.batchItems[0].vulnCount).toBe(2);
+    expect(st.batchRunning).toBe(false);
+    expect(postMock).toHaveBeenCalledWith('/sqlmap/start', expect.objectContaining({
+      target: expect.objectContaining({ url: 'http://t.local/a?id=1' }),
+      config: expect.objectContaining({ sqlmap: expect.objectContaining({ level: 3 }) }),
+    }));
+    expect(getMock.mock.calls.some(([p]) => p === '/scan/sm1/status')).toBe(false);
+    const saved = st.history[0];
+    expect(saved.report.engine).toBe('sqlmap');
+    expect(saved.report.sqlmap?.vulns).toHaveLength(2);
+    expect(saved.target).toBe('http://t.local/a?id=1');
+  });
+
+  it('用户停止：桥里的 killed 归一为已停止，停止端点打 /sqlmap/:id/stop，后续跳过', async () => {
+    seed(['http://t.local/a?id=1', 'http://t.local/b?id=2']);
+    let stopped = false;
+    postMock.mockImplementation(async (path: string) => {
+      if (path.endsWith('/stop')) {
+        stopped = true;
+        return {};
+      }
+      return path === '/sqlmap/start' ? { scanId: 'sm1' } : {};
+    });
+    getMock.mockImplementation(async (path: string) => {
+      if (path === '/sqlmap/sm1/status') return { status: stopped ? 'killed' : 'running' };
+      if (path === '/sqlmap/sm1/report') return { ...sqlmapReport(0), status: stopped ? 'killed' : 'running' };
+      return {};
+    });
+
+    const promise = startBatchScan({ ...CTX, engine: 'sqlmap' });
+    await vi.advanceTimersByTimeAsync(BATCH_POLL_INTERVAL_MS);
+    await stopBatchScan();
+    await vi.advanceTimersByTimeAsync(BATCH_POLL_INTERVAL_MS);
+    await promise;
+
+    const items = useScanStore.getState().batchItems;
+    expect(items.map((i) => i.status)).toEqual(['stopped', 'skipped']);
+    expect(postMock.mock.calls.some(([p]) => p === '/sqlmap/sm1/stop')).toBe(true);
+    expect(postMock.mock.calls.filter(([p]) => p === '/sqlmap/start')).toHaveLength(1);
+    expect(useScanStore.getState().status).toBe('stopped');
+  });
+
+  it('桥报 error：条目按失败收口并给出可读原因', async () => {
+    seed(['http://t.local/a?id=1']);
+    postMock.mockResolvedValue({ scanId: 'sm1' });
+    getMock.mockImplementation(async (path: string) => {
+      if (path === '/sqlmap/sm1/status') return { status: 'error' };
+      return { status: 'error', logs: [], vulns: [] };
+    });
+
+    await drain(startBatchScan({ ...CTX, engine: 'sqlmap' }));
+
+    expect(useScanStore.getState().batchItems[0].status).toBe('failed');
+    expect(useScanStore.getState().batchItems[0].error).toBe(i18n.t('batch.errors.scanFailed'));
+  });
 });
 
 describe('startBatchScan · 启动守卫', () => {

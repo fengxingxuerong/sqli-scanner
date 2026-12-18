@@ -21,6 +21,7 @@ import type { MethodType, ScanConfig, SqlmapConfig } from '../shared/types';
 import { useScanFormGuard } from '../hooks/useScanFormGuard';
 import { useScanStartRequest } from '../hooks/useScanStartRequest';
 import { parseScanFormInputs } from '../shared/scanFormParse';
+import { destructiveKind } from '../shared/scanDestructive';
 
 export default function ScanPage() {
   const { t } = useTranslation();
@@ -61,7 +62,8 @@ export default function ScanPage() {
   const running = status === 'running';
   // progressTotal/processedCount 由 ProgressView 自行订阅（H2 聚合值），此处不再中转
   // [D80] pct/progressValue 已随进度条留在 ProgressView（单一真源），此处不再重复计算
-  const sqlDestructive = engine === 'sqlmap' && (sqlmapConfig.dump || sqlmapConfig.osShell || !!sqlmapConfig.fileRead);
+  // [D404] 破坏性开关判据提成共享纯函数：单条二次确认与批量整批二次确认同一口径
+  const destructive = destructiveKind(engine, config, sqlmapConfig);
   const { starting, doStart: handleDoStart } = useScanStartRequest({
     engine, url, method, config, sqlmapConfig, activePreset, autoDiscover,
     setStatus, setError, startScan, t,
@@ -82,11 +84,11 @@ export default function ScanPage() {
     const parsed = handleParseForm();
     if (!parsed) return;
     // 自带引擎拖库 → 二次确认
-    if (engine === 'builtin' && config.enableExtract) { setConfirmOpen(true); return; }
+    if (destructive === 'extract') { setConfirmOpen(true); return; }
     // sqlmap 破坏性操作 → 二次确认
-    if (engine === 'sqlmap' && sqlDestructive) { setSqlConfirmOpen(true); return; }
+    if (destructive === 'sqlmap') { setSqlConfirmOpen(true); return; }
     await handleDoStart(parsed.bodyParams, parsed.cookieParams, parsed.headerParams);
-  }, [handleParseForm, engine, config.enableExtract, sqlDestructive, handleDoStart]);
+  }, [handleParseForm, destructive, handleDoStart]);
 
   const handleStop = useCallback(() => { if (scanId) void stopScan(scanId); }, [scanId, stopScan]);
   const handlePause = useCallback(() => { if (scanId) void pauseScan(scanId); }, [scanId, pauseScan]);
@@ -180,7 +182,7 @@ export default function ScanPage() {
         </Stack>
 
         <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 }, maxHeight: { md: 'calc(100vh - 104px)' }, overflowY: { md: 'auto' } }}>
-          <ScanSideColumn url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} config={config} />
+          <ScanSideColumn url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} config={config} sqlmapConfig={sqlmapConfig} />
         </Stack>
       </Box>
 

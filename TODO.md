@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-12-18 批次 D404 · 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认）
+
+- **能力**：批量扫描不再禁用 sqlmap 引擎与拖库等破坏性开关——整批共用当前选中的引擎（自带 / sqlmap）；带破坏性选项（自带 `enableExtract`，sqlmap `dump / osShell / fileRead`）时点「开始」先弹整批二次确认（`ScanBatchConfirmDialog`，取消不发请求，确认才启动）；清单区在 sqlmap 引擎下显示耗时提示、开启破坏性开关时显示整批警告。
+- **服务端**：`server/src/api/sqlmapRoutes.js` 新增轻量运行态端点 `GET /api/sqlmap/:id/status`（`{scanId,status,vulnCount,logCount}`，未知 id → `SCAN_NOT_FOUND(2001)`「sqlmap 任务不存在或已结束」），批量执行器轮询它而不用每 2s 拉全量报告；OpenAPI 端点数 42→43，README / `docs/api.md` 同步；`sqlmapBridge.js` 找不到脚本的提示统一为 `server/tools/sqlmap`（与界面警告一致）。
+- **前端**：`src/shared/scanDestructive.ts`（`destructiveKind` 判据）、`src/shared/sqlmapReport.ts`（`wrapSqlmapReport` 抽为纯函数）、`batchRunner` 双引擎（端点前缀 `/scan` 与 `/sqlmap`、`waitForScanEnd` 状态轮询、`fetchBatchReport` 报告包装、`killed → stopped` 归一、停止按会话引擎选端点）、`scanSession.startScanSession` 按引擎选 `/sqlmap/start`、`ScanBatchPanel` 去掉 `blocked` 并透传 `sqlmapConfig`、新增 `ScanBatchConfirmDialog`；zh/en `batch` 段。
+- **真机实测发现并修复**：取消 sqlmap 整批确认弹窗时，关闭退场动画期间 `kind` 已置 null，标题闪成另一套「拖库」文案 → `ScanBatchConfirmDialog` 用 `useRef` 记住最后一次非空 kind，并补单测。
+- **验证**：sqlmap 可用路径（`SQLMAP_PATH` + `SQLMAP_PYTHON` 经 launcher 注入）→ 批量 1 条走 `/sqlmap` 真跑、条目「已完成 1 个参数 0 个漏洞」、报告页「SQLMAP 日志 (12)」；默认无 sqlmap 环境 → 引擎区提示「sqlmap 不可用…」、批量条目可读失败「未找到 sqlmap 脚本… server/tools/sqlmap」，取消确认弹窗不启动、连续采样不闪「拖库」文案。前端 **97 文件 / 774 测试全绿**，服务端 `sqlmapRoutes` / `openapi` / `sqlmapBridge` 47 条全绿；`typecheck:frontend` / `lint` / 复杂度 / 嵌套 / 架构 / 重复代码 / 死代码 / 错误契约 / 版本 / README 等门禁通过。
+- **边界**：批量仍一次一个（串行）；sqlmap 的 osShell / fileRead 同样视为破坏性并原样透传；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
+
 ## 2026-12-18 批次 D403 · 桌面端批量扫描：集合导入 + 串行队列
 
 - **能力**：扫描页右栏新增「批量扫描」面板——导入 Burp XML / HAR / Postman / OpenAPI 集合，或粘贴每行一个 URL（服务端 `POST /api/collection/parse` 只解析不发包，上限 500 条 / 32mb，非 http(s) 与越界方法进 warnings）；勾选后按顺序逐个扫描（自带引擎，一次一个），可「停止整批」（其余目标标记已跳过）、单条「查看报告」。

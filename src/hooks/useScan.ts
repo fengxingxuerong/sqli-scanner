@@ -15,58 +15,23 @@ import { useScanStore } from '../store/scanStore';
 import { startScanSession, type ScanStartPayload } from '../store/scanSession';
 import { getApiBase, getApiToken } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
-import { DEFAULT_CONFIG } from '../shared/constants';
+import { wrapSqlmapReport } from '../shared/sqlmapReport';
 import i18n from '../i18n';
 import type {
   ReportModel,
   EngineType,
   SqlmapReportData,
-  SqlmapVulnEntry,
-  MethodType,
-  RiskLevel,
-  Target,
 } from '../shared/types';
 import { ErrorCode } from '../shared/types';
+
+// [D404] wrapSqlmapReport 已挪到 shared/sqlmapReport.ts（store/batchRunner 复用）；这里原样再导出，
+// hooks/useEvents 与既有测试的 `import { wrapSqlmapReport } from './useScan'` 不用改。
+export { wrapSqlmapReport };
 
 // P1-1：模块级「最新报告请求」标记。getReport 并发时（快速切换报告页），
 // 响应返回后若 latestReportRequestId 已不是本次 scanId，说明已被更新的请求取代，
 // 丢弃该响应，避免旧报告覆盖 store 中较新的报告。
 let latestReportRequestId = '';
-
-// 包装 sqlmap 桥原始报告 {logs,vulns} 为前端可渲染的 ReportModel（与内置引擎报告同构）
-export function wrapSqlmapReport(
-  scanId: string,
-  raw: Partial<SqlmapReportData>,
-  meta?: { targetUrl?: string; method?: MethodType; riskLevel?: RiskLevel }
-): ReportModel {
-  const logs = Array.isArray(raw.logs) ? raw.logs : [];
-  const vulns: SqlmapVulnEntry[] = Array.isArray(raw.vulns) ? raw.vulns : [];
-  // 无明确风险标注时：命中注入点视为高危，否则低危
-  const riskLevel: RiskLevel = meta?.riskLevel ?? (vulns.length ? 'High' : 'Low');
-  const target: Target = {
-    id: scanId,
-    baseUrl: meta?.targetUrl ?? '',
-    method: meta?.method ?? 'GET',
-    bodyParams: {},
-    cookieParams: {},
-    headerParams: {},
-    config: { ...DEFAULT_CONFIG },
-  };
-  return {
-    scanId,
-    engine: 'sqlmap',
-    target,
-    startedAt: logs[0]?.ts ?? new Date().toISOString(),
-    finishedAt: new Date().toISOString(),
-    dbms: null,
-    points: [],
-    vulns: [],
-    data: null,
-    riskLevel,
-    summary: {},
-    sqlmap: { status: raw.status ?? 'completed', logs, vulns },
-  } as ReportModel;
-}
 
 // ── 引擎 → 端点前缀：单一真源 ───────────────────────────────────────────────
 // [DRY-2026-10-06] 此前 `engine === 'sqlmap' ? '/sqlmap' : '/scan'` 在本文件里

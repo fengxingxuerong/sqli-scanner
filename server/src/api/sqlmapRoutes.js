@@ -59,6 +59,26 @@ sqlmapRoutes.get(
   }
 );
 
+// GET /:id/status —— [D404] 轻量运行态（批量队列轮询用；对齐内置引擎 /scan/:id/status）
+// 只回状态与计数，不带 logs / vulns：批量队列每 2s 轮询一次，不该每次都序列化整份日志。
+// 未知 id 与 /report、/stop 同一口径回 SCAN_NOT_FOUND（前端按错误码收口，不无限等待）。
+sqlmapRoutes.get(
+  '/:id/status',
+  requireReport,
+  /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  (req, res) => {
+    const r = bridge.scans.get(req.params.id);
+    if (!r) {
+      return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: 'sqlmap 任务不存在或已结束' });
+    }
+    res.json({
+      code: 0,
+      data: { scanId: req.params.id, status: r.state, vulnCount: r.vulns.length, logCount: r.logs.length },
+      message: 'ok',
+    });
+  }
+);
+
 // POST /start —— 启动一次 sqlmap 扫描（[P0-1] 目标 URL 过 SSRF 校验）
 sqlmapRoutes.post(
   '/start',

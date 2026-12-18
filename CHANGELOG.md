@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 70 个批次（D321–D403，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
+**本段覆盖 71 个批次（D321–D404，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D404 | 12-18 | 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认） |
 | D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
 | D402 | 12-18 | 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名） |
 | D401 | 12-18 | 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明 |
@@ -85,6 +86,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-18 批次 D404 · 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认）
+
+- **服务端**：`server/src/api/sqlmapRoutes.js` 新增 `GET /api/sqlmap/:id/status`（`requireReport`，返回 `{code:0,data:{scanId,status,vulnCount,logCount}}`，未知 id → `SCAN_NOT_FOUND(2001)`「sqlmap 任务不存在或已结束」），供批量执行器轻量轮询；`openApi.js` SUMMARY 加 `get /sqlmap/{id}/status`（端点数 42→43），`openapi.d357.test.js` / `sqlmapRoutes.test.js` 补测；README 端点表与 `docs/api.md` 4.3 节同步；`sqlmapBridge.js` 找不到脚本的提示改为 `server/tools/sqlmap`（与界面警告一致）。
+- **前端**：新增 `src/shared/scanDestructive.ts`（`destructiveKind(engine, config, sqlmapConfig)`：sqlmap 的 dump / osShell / fileRead 或自带的 `enableExtract` → 破坏性）、`src/shared/sqlmapReport.ts`（`wrapSqlmapReport` 抽为纯函数，`useScan` re-export）；`batchRunner` 双引擎（`ENDPOINT_BASE` 端点前缀、`waitForScanEnd` 轮询 `/status`、`fetchBatchReport` 包装 sqlmap 报告、`mapStatus` 把 `killed → stopped` 归一、`stopBatchScan` 按会话引擎选停止端点）；`scanSession.startScanSession` 按引擎走 `/sqlmap/start`；`ScanBatchPanel` 去掉 sqlmap/拖库禁用，新增 `sqlmapConfig` 透传、引擎/破坏性 Alert 与 `handleStart → ScanBatchConfirmDialog`；新增 `src/components/ScanBatchConfirmDialog.tsx`；zh/en `batch` 段调整并加 `engineSqlmapNote` / `destructive.*` / `confirm.*`。
+- **真机实测发现并修复**：取消 sqlmap 整批确认弹窗时，关闭退场动画期间 `kind` 为 null 导致标题闪成「确认对整批目标开启「拖库」？」→ 用 `useRef` 记住最后一次非空 kind，新增单测「关闭退场期间不会闪成另一套确认文案」。
+- **验证**：sqlmap 可用环境（launcher 注入 `SQLMAP_PATH` / `SQLMAP_PYTHON`）→ 批量 1 条真跑完成、条目「已完成 1 个参数 0 个漏洞 查看报告」、报告页「SQLMAP 日志 (12)」；默认无 sqlmap 环境 → 引擎区显示「sqlmap 不可用…」、批量确认后条目可读失败「未找到 sqlmap 脚本… server/tools/sqlmap」、取消不启动。前端 **97 文件 / 774 测试全绿**，服务端 `sqlmapRoutes` / `openapi.d357` / `sqlmapBridge.args` 47 条全绿；`typecheck:frontend` / `lint` / 复杂度 / 嵌套 / 架构 / 重复代码 / 死代码 / 错误契约 / 模块可加载 / 版本 / README 等门禁通过。
+- **边界**：批量仍一次一个（串行）；sqlmap 的 osShell / fileRead 同样视为破坏性并原样透传；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
 
 ### 2026-12-18 批次 D403 · 桌面端批量扫描：集合导入 + 串行队列
 

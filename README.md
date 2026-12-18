@@ -322,6 +322,7 @@ npm run quality:all         # 全量质量校验
 
 > **授权声明**（`authDeclaration`）：利用操作在 `AUTH_DECLARATION_STRICT=strict`（默认）下需结构化授权声明 `{ operator, scope, timestamp, validWindowMs }`——`scope` 覆盖目标、`timestamp` 在有效窗内。`lenient` 模式兼容旧 `authorized: true` 布尔自证。配额超限返回 `QUOTA_TARGET_EXCEEDED` / `QUOTA_FANOUT_EXCEEDED`；声明问题返回 `AUTH_DECLARATION_MISSING` / `AUTH_DECLARATION_INVALID` / `AUTH_SCOPE_MISMATCH` / `AUTH_DECLARATION_EXPIRED`。审计落盘 `ledger/auth.jsonl`。
 | `/api/sqlmap/status` | GET | sqlmap 是否可用（不返回脚本路径） |
+| `/api/sqlmap/:id/status` | GET | [D404] sqlmap 轻量运行态（status / vulnCount / logCount；批量队列轮询用，不带 logs / vulns 正文） |
 | `/api/sqlmap/start` | POST | 启动一次 sqlmap 桥接扫描 |
 | `/api/sqlmap/:id/events` | GET | sqlmap 扫描 SSE 事件流 |
 | `/api/sqlmap/:id/report` | GET | 取 sqlmap 扫描报告 |

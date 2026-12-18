@@ -2,7 +2,10 @@
 //
 // 位置约定：没有导入目标时只占一行（折叠），不挤占「扫描向导 → 结果卡」的首屏动线；
 // 一旦有清单或队列在跑就自动展开。
-import { useCallback, useEffect, useRef, useState } from 'react';
+//
+// [D404] 引擎 / 拖库放开：不再禁用 sqlmap 引擎与「拖库」——整批用当前选中的引擎跑；
+// 破坏性开关（自带拖库 / sqlmap 拖库·OS Shell·读文件）由整批二次确认兜底（ScanBatchConfirmDialog）。
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link as RouterLink } from 'react-router-dom';
 import {
@@ -11,6 +14,7 @@ import {
 } from '@mui/material';
 import { ExpandLess, ExpandMore } from '@mui/icons-material';
 import ClosableAlert from './ClosableAlert';
+import ScanBatchConfirmDialog from './ScanBatchConfirmDialog';
 import { apiClient } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
 import {
@@ -21,9 +25,10 @@ import {
   type BatchItemStatus,
   type CollectionParseResult,
 } from '../shared/scanBatch';
+import { destructiveKind, type DestructiveKind } from '../shared/scanDestructive';
 import { startBatchScan, stopBatchScan } from '../store/batchRunner';
 import { useScanStore } from '../store/scanStore';
-import type { EngineType, ScanConfig } from '../shared/types';
+import type { EngineType, ScanConfig, SqlmapConfig } from '../shared/types';
 import type { ScanPresetId } from '../shared/scanPresets';
 
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
@@ -40,19 +45,12 @@ const STATUS_COLOR: Record<BatchItemStatus, 'default' | 'info' | 'success' | 'er
   skipped: 'default',
 };
 
-/** 当前配置下不能开始批量的原因（空串 = 可以开始）。 */
-function blockedReason(engine: EngineType, config: ScanConfig, t: Translate): string {
-  if (engine !== 'builtin') return t('batch.blocked.sqlmap');
-  if (config.enableExtract) return t('batch.blocked.extract');
-  return '';
-}
-
 /** 面板的三个派生开关（抽出去让主组件的分支数留在复杂度软上限内）。 */
-function panelFlags(open: boolean, items: BatchItem[], running: boolean, importing: boolean, reason: string, selectedCount: number) {
+function panelFlags(open: boolean, items: BatchItem[], running: boolean, importing: boolean, selectedCount: number) {
   return {
     expanded: open || items.length > 0,
     locked: running || importing,
-    canStart: !running && !reason && selectedCount > 0 && selectedCount <= BATCH_RUN_MAX,
+    canStart: !running && selectedCount > 0 && selectedCount <= BATCH_RUN_MAX,
   };
 }
 
@@ -110,7 +108,8 @@ interface QueueProps {
   warnings: string[];
   running: boolean;
   hasFinished: boolean;
-  reason: string;
+  engine: EngineType;
+  destructive: DestructiveKind | null;
   canStart: boolean;
   selectedCount: number;
   doneCount: number;
@@ -123,7 +122,7 @@ interface QueueProps {
 /** 清单区：导入结果、目标列表、开始/停止入口。 */
 function ScanBatchQueue(props: QueueProps) {
   const { t } = useTranslation();
-  const { items, running, reason, selectedCount } = props;
+  const { items, running, destructive, selectedCount } = props;
   if (items.length === 0) {
     return <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{t('batch.empty')}</Typography>;
   }
@@ -138,7 +137,14 @@ function ScanBatchQueue(props: QueueProps) {
       <List dense sx={{ maxHeight: 220, overflow: 'auto' }}>
         {items.map((item) => <ScanBatchItemRow key={item.id} item={item} locked={running} onToggle={props.onToggle} />)}
       </List>
-      {reason && <Alert severity="info" sx={{ mt: 1 }}>{reason}</Alert>}
+      {props.engine === 'sqlmap' && (
+        <Alert severity="info" sx={{ mt: 1 }}>{t('batch.engineSqlmapNote')}</Alert>
+      )}
+      {destructive && (
+        <Alert severity="warning" sx={{ mt: 1 }}>
+          {destructive === 'sqlmap' ? t('batch.destructive.sqlmap') : t('batch.destructive.extract')}
+        </Alert>
+      )}
       {selectedCount > BATCH_RUN_MAX && (
         <Alert severity="warning" sx={{ mt: 1 }}>{t('batch.errors.tooMany', { max: BATCH_RUN_MAX })}</Alert>
       )}
@@ -220,11 +226,28 @@ function ScanBatchPasteDialog({ open, text, busy, onTextChange, onClose, onConfi
 interface ScanBatchPanelProps {
   engine: EngineType;
   config: ScanConfig;
+  sqlmapConfig: SqlmapConfig;
   activePreset: ScanPresetId | null;
   autoDiscover: boolean;
 }
 
-export default function ScanBatchPanel({ engine, config, activePreset, autoDiscover }: ScanBatchPanelProps) {
+/** 导入成功后把整张卡片滚进右栏可视区（清单与「开始批量扫描」常在首屏之下）。 */
+function useBatchReveal(cardRef: RefObject<HTMLDivElement | null>, expanded: boolean, items: BatchItem[]) {
+  const revealRef = useRef(false);
+  const wasExpandedRef = useRef(false);
+  const revealCard = useCallback(() => {
+    if (!revealRef.current) return;
+    revealRef.current = false;
+    cardRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  }, [cardRef, revealRef]);
+  useEffect(() => {
+    if (wasExpandedRef.current) revealCard();
+    wasExpandedRef.current = expanded;
+  }, [items, expanded, revealCard]);
+  return { revealRef, revealCard };
+}
+
+export default function ScanBatchPanel({ engine, config, sqlmapConfig, activePreset, autoDiscover }: ScanBatchPanelProps) {
   const { t } = useTranslation();
   const items = useScanStore((s) => s.batchItems);
   const batchRunning = useScanStore((s) => s.batchRunning);
@@ -235,27 +258,17 @@ export default function ScanBatchPanel({ engine, config, activePreset, autoDisco
   const [pasteText, setPasteText] = useState('');
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
+  const [confirmKind, setConfirmKind] = useState<DestructiveKind | null>(null);
   // 导入成功后把整张卡片滚进右栏可视区：清单与「开始批量扫描」常在首屏之下（真机实测默认窗口下被裁）。
-  // 面板本来就在展开态（手动开过，或带着旧清单）→ 清单更新后直接滚；折叠态首次导入 → 等展开动画结束再滚。
   const cardRef = useRef<HTMLDivElement>(null);
-  const revealRef = useRef(false);
-  const wasExpandedRef = useRef(false);
-  const revealCard = useCallback(() => {
-    if (!revealRef.current) return;
-    revealRef.current = false;
-    cardRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-  }, []);
 
   const selectedCount = items.filter((i) => i.selected && i.status === 'pending').length;
   const doneCount = items.filter((i) => !['pending', 'running', 'skipped'].includes(i.status)).length;
   const hasFinished = items.some((i) => i.status !== 'pending');
-  const reason = blockedReason(engine, config, t);
-  const { expanded, locked, canStart } = panelFlags(open, items, batchRunning, importing, reason, selectedCount);
-
-  useEffect(() => {
-    if (wasExpandedRef.current) revealCard();
-    wasExpandedRef.current = expanded;
-  }, [items, expanded, revealCard]);
+  const destructive = destructiveKind(engine, config, sqlmapConfig);
+  const { expanded, locked, canStart } = panelFlags(open, items, batchRunning, importing, selectedCount);
+  // 面板本来就在展开态（手动开过，或带着旧清单）→ 清单更新后直接滚；折叠态首次导入 → 等展开动画结束再滚。
+  const { revealRef, revealCard } = useBatchReveal(cardRef, expanded, items);
 
   const importText = useCallback(async (text: string, source: string) => {
     setError('');
@@ -278,7 +291,7 @@ export default function ScanBatchPanel({ engine, config, activePreset, autoDisco
     } finally {
       setImporting(false);
     }
-  }, [t]);
+  }, [t, revealRef]);
 
   const handleFile = useCallback(async () => {
     const content = await tauriBridge.openTextFile('.xml,.har,.json,.yaml,.yml,.txt,.req,.http');
@@ -286,11 +299,16 @@ export default function ScanBatchPanel({ engine, config, activePreset, autoDisco
     await importText(content, 'file');
   }, [importText]);
 
-  const handleStart = useCallback(() => {
+  const launch = useCallback(() => {
     setError('');
-    void startBatchScan({ config, activePreset, autoDiscover })
+    void startBatchScan({ engine, config, sqlmapConfig, activePreset, autoDiscover })
       .catch((e) => setError(errorMessage(e, t, 'batch.errors.startFailed')));
-  }, [config, activePreset, autoDiscover, t]);
+  }, [engine, config, sqlmapConfig, activePreset, autoDiscover, t]);
+
+  const handleStart = useCallback(() => {
+    if (destructive) { setConfirmKind(destructive); return; }
+    launch();
+  }, [destructive, launch]);
 
   return (
     <Card ref={cardRef} variant="outlined" sx={{ borderRadius: 0 }}>
@@ -313,7 +331,7 @@ export default function ScanBatchPanel({ engine, config, activePreset, autoDisco
             </Stack>
             <ScanBatchQueue
               items={items} source={batchSource} warnings={batchWarnings} running={batchRunning}
-              hasFinished={hasFinished} reason={reason} canStart={canStart} selectedCount={selectedCount}
+              hasFinished={hasFinished} engine={engine} destructive={destructive} canStart={canStart} selectedCount={selectedCount}
               doneCount={doneCount} onToggle={batchActions.toggleBatchItem} onClear={batchActions.clearBatch} onReset={batchActions.resetBatchRun} onStart={handleStart}
             />
           </Box>
@@ -326,6 +344,12 @@ export default function ScanBatchPanel({ engine, config, activePreset, autoDisco
           onTextChange={setPasteText}
           onClose={() => setPasteOpen(false)}
           onConfirm={() => void importText(pasteText, 'paste')}
+        />
+        <ScanBatchConfirmDialog
+          kind={confirmKind}
+          count={selectedCount}
+          onCancel={() => setConfirmKind(null)}
+          onConfirm={() => { setConfirmKind(null); launch(); }}
         />
       </CardContent>
     </Card>

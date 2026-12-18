@@ -162,3 +162,27 @@ test('renderSqlmapMarkdown 纯函数：空报告渲染「无发现」行', () =>
   assert.match(md, /无发现/);
   assert.match(md, /completed/);
 });
+
+// ── [D404] GET /sqlmap/:id/status：批量队列轮询用的轻量运行态 ──
+test('status：回 state 与计数，不带 logs / vulns 正文', async () => {
+  bridge.scans.set('st-run', {
+    logs: [{ level: 'info', text: 'x', ts: 't' }],
+    vulns: [{ param: 'id', technique: 'U', raw: 'r' }],
+    state: 'running',
+    startedAt: Date.now(),
+  });
+  try {
+    const { json } = await req(buildApp(), 'GET', '/sqlmap/st-run/status');
+    assert.equal(json.code, 0);
+    assert.equal(json.data.status, 'running');
+    assert.equal(json.data.vulnCount, 1);
+    assert.equal(json.data.logCount, 1);
+    assert.ok(!('logs' in json.data) && !('vulns' in json.data), '轻量状态不应带 logs / vulns 正文');
+  } finally { unseed('st-run'); }
+});
+
+test('status：未知 id ⇒ SCAN_NOT_FOUND（与 report / stop 同口径）', async () => {
+  const { json } = await req(buildApp(), 'GET', '/sqlmap/no-such/status');
+  assert.equal(json.code, 2001);
+  assert.equal(json.data, null);
+});

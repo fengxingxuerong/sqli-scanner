@@ -62,7 +62,7 @@
   "batch": {
     "title": "Batch scan",
     "titleCount": "Batch scan ({{count}})",
-    "hint": "Import a Burp XML / HAR / Postman / OpenAPI collection, or one URL per line; targets run one at a time in the order ticked (built-in engine).",
+    "hint": "Import a Burp XML / HAR / Postman / OpenAPI collection, or one URL per line; targets run one at a time in the order ticked.",
     "importFile": "Import collection file",
     "paste": "Paste URL list",
     "pasteTitle": "Paste target list",
@@ -91,9 +91,18 @@
       "stopped": "Stopped",
       "skipped": "Skipped"
     },
-    "blocked": {
-      "sqlmap": "Batch scan supports the built-in engine only: switch the engine back to built-in in Advanced settings first.",
-      "extract": "Batch scan does not support data extraction: turn it off in the scan configuration first."
+    "engineSqlmapNote": "Engine: sqlmap (advanced mode). Each target is scanned by sqlmap in turn and takes longer than the built-in engine.",
+    "destructive": {
+      "extract": "Data extraction is on: every target in this batch will attempt extraction; you will be asked to confirm before it starts.",
+      "sqlmap": "Destructive sqlmap options are on (dump / OS Shell / file read): every target in this batch will run them; you will be asked to confirm before it starts."
+    },
+    "confirm": {
+      "extractTitle": "Enable data extraction for the whole batch?",
+      "extractBody": "Data extraction is on: all {{count}} ticked targets will each try to extract databases, tables, columns and data. Only continue in an authorized environment.",
+      "sqlmapTitle": "Run destructive sqlmap operations on the whole batch?",
+      "sqlmapBody": "Dump / OS Shell / file read is on: sqlmap will perform write/read/command operations on all {{count}} ticked targets. Only continue on authorized targets.",
+      "confirm": "I Understand, Continue",
+      "cancel": "Cancel"
     },
     "errors": {
       "busy": "A batch scan is running; stop the batch first",

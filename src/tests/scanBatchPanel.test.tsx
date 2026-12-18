@@ -1,10 +1,11 @@
-// [D403] 批量扫描面板：导入（粘贴 / 文件）、清单渲染、开始与停止入口、引擎限制提示。
+// [D403] 批量扫描面板：导入（粘贴 / 文件）、清单渲染、开始与停止入口；[D404] 引擎 / 破坏性整批确认。
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ComponentProps } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import ScanBatchPanel from '../components/ScanBatchPanel';
-import { DEFAULT_CONFIG } from '../shared/constants';
+import ScanBatchConfirmDialog from '../components/ScanBatchConfirmDialog';
+import { DEFAULT_CONFIG, DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
 import { buildBatchItemsFromUrlList } from '../shared/scanBatch';
 import { useScanStore } from '../store/scanStore';
 
@@ -37,7 +38,14 @@ const RAW_POST = 'POST /login HTTP/1.1\r\nHost: t.local\r\nContent-Type: applica
 function renderPanel(props: Partial<ComponentProps<typeof ScanBatchPanel>> = {}) {
   return render(
     <MemoryRouter>
-      <ScanBatchPanel engine="builtin" config={{ ...DEFAULT_CONFIG }} activePreset={null} autoDiscover {...props} />
+      <ScanBatchPanel
+        engine="builtin"
+        config={{ ...DEFAULT_CONFIG }}
+        sqlmapConfig={{ ...DEFAULT_SQLMAP_CONFIG }}
+        activePreset={null}
+        autoDiscover
+        {...props}
+      />
     </MemoryRouter>
   );
 }
@@ -118,26 +126,14 @@ describe('ScanBatchPanel', () => {
     expect(postMock).not.toHaveBeenCalled();
   });
 
-  it('sqlmap 引擎下禁用开始并说明原因', () => {
-    seedOne();
-    renderPanel({ engine: 'sqlmap' });
-    expect((screen.getByRole('button', { name: '开始批量扫描（1）' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/批量扫描暂只支持自带引擎/)).toBeTruthy();
-  });
-
-  it('开启拖库时禁用开始并说明原因', () => {
-    seedOne();
-    renderPanel({ config: { ...DEFAULT_CONFIG, enableExtract: true } });
-    expect((screen.getByRole('button', { name: '开始批量扫描（1）' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText(/批量扫描不支持「拖库」/)).toBeTruthy();
-  });
-
   it('点击开始 → 把当前配置交给执行器；取消勾选后按钮计数变化', () => {
     seedOne();
     renderPanel();
     fireEvent.click(screen.getByRole('button', { name: '开始批量扫描（1）' }));
     expect(startBatchScanMock).toHaveBeenCalledWith({
+      engine: 'builtin',
       config: expect.any(Object),
+      sqlmapConfig: expect.any(Object),
       activePreset: null,
       autoDiscover: true,
     });
@@ -156,6 +152,82 @@ describe('ScanBatchPanel', () => {
     expect(stopBatchScanMock).toHaveBeenCalledTimes(1);
     expect(screen.getByText('扫描中')).toBeTruthy();
     expect((screen.getByRole('button', { name: '开始批量扫描（0）' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+// [D404] 批量不再禁用 sqlmap 引擎与拖库：破坏性开关由整批二次确认兜底
+describe('ScanBatchPanel · 引擎与破坏性整批确认', () => {
+  it('sqlmap 引擎可以开始批量：engine / sqlmapConfig 交给执行器，并提示当前引擎', () => {
+    seedOne();
+    renderPanel({ engine: 'sqlmap' });
+    expect(screen.getByText(/当前引擎：sqlmap 高级模式/)).toBeTruthy();
+    const btn = screen.getByRole('button', { name: '开始批量扫描（1）' }) as HTMLButtonElement;
+    expect(btn.disabled).toBe(false);
+    fireEvent.click(btn);
+    expect(startBatchScanMock).toHaveBeenCalledWith({
+      engine: 'sqlmap',
+      config: expect.any(Object),
+      sqlmapConfig: expect.any(Object),
+      activePreset: null,
+      autoDiscover: true,
+    });
+  });
+
+  it('开启拖库：点开始先弹整批确认，取消不启动', () => {
+    seedOne();
+    renderPanel({ config: { ...DEFAULT_CONFIG, enableExtract: true } });
+    expect(screen.getByText(/已开启「拖库」/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '开始批量扫描（1）' }));
+    expect(startBatchScanMock).not.toHaveBeenCalled();
+    expect(screen.getByText('确认对整批目标开启「拖库」？')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    expect(startBatchScanMock).not.toHaveBeenCalled();
+  });
+
+  it('开启拖库：整批确认「我已知晓」后才启动', () => {
+    seedOne();
+    renderPanel({ config: { ...DEFAULT_CONFIG, enableExtract: true } });
+    fireEvent.click(screen.getByRole('button', { name: '开始批量扫描（1）' }));
+    fireEvent.click(screen.getByRole('button', { name: '我已知晓，继续' }));
+    expect(startBatchScanMock).toHaveBeenCalledWith({
+      engine: 'builtin',
+      config: expect.objectContaining({ enableExtract: true }),
+      sqlmapConfig: expect.any(Object),
+      activePreset: null,
+      autoDiscover: true,
+    });
+  });
+
+  it('sqlmap 破坏性选项：弹 sqlmap 确认，确认后带 sqlmapConfig 启动', () => {
+    seedOne();
+    renderPanel({ engine: 'sqlmap', sqlmapConfig: { ...DEFAULT_SQLMAP_CONFIG, dump: true } });
+    expect(screen.getByText(/已开启 sqlmap 破坏性操作/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '开始批量扫描（1）' }));
+    expect(startBatchScanMock).not.toHaveBeenCalled();
+    expect(screen.getByText('确认对整批目标执行 sqlmap 破坏性操作？')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '我已知晓，继续' }));
+    expect(startBatchScanMock).toHaveBeenCalledWith({
+      engine: 'sqlmap',
+      config: expect.any(Object),
+      sqlmapConfig: expect.objectContaining({ dump: true }),
+      activePreset: null,
+      autoDiscover: true,
+    });
+  });
+
+  it('关闭退场期间不会闪成另一套确认文案（真机实测：sqlmap 弹窗取消后退场帧变成「拖库」弹窗）', () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ScanBatchConfirmDialog kind="sqlmap" count={1} onCancel={vi.fn()} onConfirm={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('确认对整批目标执行 sqlmap 破坏性操作？')).toBeTruthy();
+    rerender(
+      <MemoryRouter>
+        <ScanBatchConfirmDialog kind={null} count={1} onCancel={vi.fn()} onConfirm={vi.fn()} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('确认对整批目标开启「拖库」？')).toBeNull();
   });
 });
 
