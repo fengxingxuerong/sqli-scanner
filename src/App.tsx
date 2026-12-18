@@ -89,6 +89,130 @@ const LIGHT_PALETTE_EXTRA = {
   text: { primary: '#0f172a', secondary: '#475569', disabled: '#64748b' },
 };
 
+const BASE_TYPOGRAPHY = {
+  fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+  h3: { fontWeight: 800, letterSpacing: '-0.03em' },
+  h4: { fontWeight: 800, letterSpacing: '-0.02em' },
+  h5: { fontWeight: 700, letterSpacing: '-0.01em' },
+  h6: { fontWeight: 700 },
+  subtitle1: { fontWeight: 700 },
+  subtitle2: { fontWeight: 600 },
+  button: { fontWeight: 600 },
+};
+
+const PRIMARY_BTN_DARK = {
+  background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)',
+  color: '#0a0e16',
+  boxShadow: '0 10px 24px -12px rgba(0, 212, 255, 0.65)',
+  '&:hover': {
+    background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)',
+    boxShadow: '0 14px 28px -12px rgba(0, 212, 255, 0.75)',
+    transform: 'translateY(-1px)',
+  },
+};
+
+const PRIMARY_BTN_LIGHT = {
+  background: 'linear-gradient(135deg, #0369a1 0%, #6d28d9 100%)',
+  color: '#ffffff',
+  boxShadow: '0 10px 24px -14px rgba(3, 105, 161, 0.65)',
+  '&:hover': {
+    background: 'linear-gradient(135deg, #0284c7 0%, #7c3aed 100%)',
+    boxShadow: '0 14px 28px -14px rgba(109, 40, 217, 0.55)',
+    transform: 'translateY(-1px)',
+  },
+};
+
+const INPUT_FIELD_DARK = {
+  borderRadius: 10,
+  backgroundColor: 'rgba(0, 212, 255, 0.025)',
+  transition: 'box-shadow 0.2s ease, background-color 0.2s ease',
+  '& fieldset': { borderColor: 'rgba(0, 212, 255, 0.16)' },
+  '&:hover fieldset': { borderColor: 'rgba(0, 212, 255, 0.34)' },
+  '&.Mui-focused': { boxShadow: '0 0 0 3px rgba(0, 212, 255, 0.12)' },
+  '&.Mui-focused fieldset': { borderColor: '#00d4ff' },
+};
+
+const INPUT_FIELD_LIGHT = {
+  borderRadius: 10,
+  backgroundColor: '#ffffff',
+  transition: 'box-shadow 0.2s ease, background-color 0.2s ease',
+  '& fieldset': { borderColor: 'rgba(3, 105, 161, 0.2)' },
+  '&:hover fieldset': { borderColor: 'rgba(3, 105, 161, 0.4)' },
+  '&.Mui-focused': { boxShadow: '0 0 0 3px rgba(3, 105, 161, 0.12)' },
+  '&.Mui-focused fieldset': { borderColor: '#0369a1' },
+};
+
+const CARD_DARK = {
+  borderRadius: 12,
+  boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.06), 0 4px 24px rgba(0,0,0,0.4)',
+  border: '1px solid rgba(0, 212, 255, 0.08)',
+  backgroundColor: 'rgba(17, 24, 39, 0.8)',
+  backdropFilter: 'blur(8px)',
+  transition: 'border-color 0.2s, box-shadow 0.2s',
+  '&:hover': {
+    borderColor: 'rgba(0, 212, 255, 0.25)',
+    boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.15), 0 4px 24px rgba(0,0,0,0.5)',
+  },
+};
+
+const CARD_LIGHT = {
+  borderRadius: 12,
+  boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.05), 0 12px 32px -24px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.04)',
+  transition: 'border-color 0.2s, box-shadow 0.2s',
+  '&:hover': {
+    boxShadow: '0 0 0 1px rgba(3, 105, 161, 0.12), 0 16px 36px -24px rgba(15, 23, 42, 0.35)',
+  },
+};
+
+function buttonStyleOverrides(dark: boolean) {
+  return {
+    root: {
+      borderRadius: 10,
+      textTransform: 'none',
+      fontWeight: 600,
+      transition: 'box-shadow 0.2s ease, transform 0.18s ease, background 0.2s ease',
+      '&.MuiButton-containedPrimary': dark ? PRIMARY_BTN_DARK : PRIMARY_BTN_LIGHT,
+      '&.MuiButton-outlinedPrimary': {
+        borderColor: dark ? 'rgba(0, 212, 255, 0.3)' : 'rgba(3, 105, 161, 0.35)',
+        '&:hover': {
+          borderColor: dark ? '#00d4ff' : '#0369a1',
+          bgcolor: dark ? 'rgba(0, 212, 255, 0.08)' : 'rgba(3, 105, 161, 0.06)',
+        },
+      },
+    },
+  };
+}
+
+function buildThemeComponents(dark: boolean) {
+  return {
+    MuiCssBaseline: {
+      styleOverrides: {
+        body: {
+          scrollbarColor: dark ? '#1e293b #0a0e16' : '#cbd5e1 #f0f4f8',
+          '&::-webkit-scrollbar': { width: '8px', height: '8px' },
+          '&::-webkit-scrollbar-thumb': { borderRadius: 4, background: dark ? '#1e293b' : '#cbd5e1' },
+        },
+      },
+    },
+    MuiCard: { styleOverrides: { root: dark ? CARD_DARK : CARD_LIGHT } },
+    MuiPaper: { styleOverrides: { root: { borderRadius: 12 } } },
+    MuiButton: { styleOverrides: buttonStyleOverrides(dark) },
+    MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 500 } } },
+    MuiLinearProgress: {
+      styleOverrides: {
+        root: { borderRadius: 4, height: 6, backgroundColor: dark ? 'rgba(0, 212, 255, 0.1)' : undefined },
+        bar: { borderRadius: 4, background: 'linear-gradient(90deg, #00d4ff, #8b5cf6)' },
+      },
+    },
+    MuiTextField: {
+      styleOverrides: {
+        root: { '& .MuiOutlinedInput-root': dark ? INPUT_FIELD_DARK : INPUT_FIELD_LIGHT },
+      },
+    },
+    MuiAppBar: { styleOverrides: { root: { boxShadow: 'none' } } },
+  };
+}
+
 // 顶层主题 Provider：动态 createTheme，主题模式持久化到 localStorage
 function AppThemeProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -146,87 +270,9 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
       mode: effectiveMode,
       ...(effectiveMode === 'dark' ? DARK_PALETTE_EXTRA : LIGHT_PALETTE_EXTRA),
     },
-    typography: {
-      fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-      h3: { fontWeight: 800, letterSpacing: '-0.03em' },
-      h4: { fontWeight: 800, letterSpacing: '-0.02em' },
-      h5: { fontWeight: 700, letterSpacing: '-0.01em' },
-      h6: { fontWeight: 700 },
-      subtitle1: { fontWeight: 700 },
-      subtitle2: { fontWeight: 600 },
-      button: { fontWeight: 600 },
-    },
+    typography: BASE_TYPOGRAPHY,
     shape: { borderRadius: 10 },
-    components: {
-      MuiCssBaseline: {
-        styleOverrides: {
-          body: {
-            scrollbarColor: effectiveMode === 'dark' ? '#1e293b #0a0e16' : '#cbd5e1 #f0f4f8',
-            '&::-webkit-scrollbar': { width: '8px', height: '8px' },
-            '&::-webkit-scrollbar-thumb': {
-              borderRadius: 4,
-              background: effectiveMode === 'dark' ? '#1e293b' : '#cbd5e1',
-            },
-          },
-        },
-      },
-      MuiCard: {
-        styleOverrides: {
-          root: {
-            borderRadius: 12,
-            boxShadow: effectiveMode === 'dark'
-              ? '0 0 0 1px rgba(0, 212, 255, 0.06), 0 4px 24px rgba(0,0,0,0.4)'
-              : '0 0 0 1px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04)',
-            ...(effectiveMode === 'dark' && {
-              border: '1px solid rgba(0, 212, 255, 0.08)',
-              backgroundColor: 'rgba(17, 24, 39, 0.8)',
-              backdropFilter: 'blur(8px)',
-            }),
-            transition: 'border-color 0.2s, box-shadow 0.2s',
-            '&:hover': effectiveMode === 'dark'
-              ? { borderColor: 'rgba(0, 212, 255, 0.25)', boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.15), 0 4px 24px rgba(0,0,0,0.5)' }
-              : { boxShadow: '0 0 0 1px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06)' },
-          },
-        },
-      },
-      MuiPaper: { styleOverrides: { root: { borderRadius: 12 } } },
-      MuiButton: {
-        styleOverrides: {
-          root: {
-            borderRadius: 8,
-            textTransform: 'none',
-            fontWeight: 600,
-            '&.MuiButton-containedPrimary': {
-              background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)', color: '#0a0e16', boxShadow: '0 0 20px rgba(0, 212, 255, 0.25)',
-              '&:hover': { background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)', boxShadow: '0 0 30px rgba(0, 212, 255, 0.4)' },
-            },
-            '&.MuiButton-outlinedPrimary': {
-              borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(3, 105, 161, 0.4)',
-              '&:hover': { borderColor: '#00d4ff', bgcolor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.08)' : 'rgba(0, 212, 255, 0.04)' },
-            },
-          },
-        },
-      },
-      MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 500 } } },
-      MuiLinearProgress: {
-        styleOverrides: {
-          root: { borderRadius: 4, height: 6, backgroundColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.1)' : undefined },
-          bar: { borderRadius: 4, background: 'linear-gradient(90deg, #00d4ff, #8b5cf6)' },
-        },
-      },
-      MuiTextField: {
-        styleOverrides: {
-          root: {
-            '& .MuiOutlinedInput-root': effectiveMode === 'dark' ? {
-              '& fieldset': { borderColor: 'rgba(0, 212, 255, 0.15)' },
-              '&:hover fieldset': { borderColor: 'rgba(0, 212, 255, 0.3)' },
-              '&.Mui-focused fieldset': { borderColor: '#00d4ff' },
-            } : undefined,
-          },
-        },
-      },
-      MuiAppBar: { styleOverrides: { root: { boxShadow: 'none' } } },
-    },
+    components: buildThemeComponents(effectiveMode === 'dark'),
   });
 
   return (

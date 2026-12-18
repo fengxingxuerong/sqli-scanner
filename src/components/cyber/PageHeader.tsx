@@ -43,11 +43,12 @@ export default function PageHeader({ icon, title, desc, actions }: PageHeaderPro
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: '10px',
+              borderRadius: '12px',
               color: 'var(--cy-cyan)',
               border: '1px solid var(--cy-line-strong)',
-              bgcolor: 'var(--cy-cyan-faint)',
-              '& .MuiSvgIcon-root': { fontSize: 21 },
+              background: 'linear-gradient(135deg, var(--cy-cyan-faint) 0%, var(--cy-violet-faint) 100%)',
+              boxShadow: '0 12px 26px -16px var(--cy-cyan-soft)',
+              '& .MuiSvgIcon-root': { fontSize: 22 },
             }}
           >
             {icon}

@@ -88,7 +88,7 @@ export default function HistoryRowCard({
         borderRadius: 1.5,
         borderLeft: risk ? `3px solid ${RISK_BAR[risk]}` : undefined,
         transition: 'box-shadow 0.2s ease, transform 0.15s ease, border-color 0.15s ease',
-        '&:hover': { boxShadow: 3, transform: 'translateY(-1px)', borderColor: 'var(--cy-line-strong)' },
+        '&:hover': { boxShadow: 'var(--cy-panel-hover-shadow)', transform: 'translateY(-1px)', borderColor: 'var(--cy-line-strong)' },
       }}
       onClick={() => onGoto(row.scanId)}
       role="button"

@@ -67,8 +67,8 @@ export default function CyberPanel({
     >
       {hasHeader && (
         <Box
-          className="flex items-center gap-2 flex-wrap"
-          sx={{ px: dense ? 2 : 2.5, py: 1.25, borderBottom: '1px solid var(--cy-line)' }}
+          className="cyber-panel__head flex items-center gap-2 flex-wrap"
+          sx={{ px: dense ? 2 : 2.5, py: 1.35, borderBottom: '1px solid var(--cy-line)', pl: dense ? 2.25 : 2.75 }}
         >
           {icon && (
             <Box sx={{ display: 'flex', color: accent, '& .MuiSvgIcon-root': { fontSize: 18 } }}>

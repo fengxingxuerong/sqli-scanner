@@ -68,15 +68,20 @@ export default function TopBar() {
   const openHelp = () => setHelpOpen(true);
 
   return (
-    <AppBar position="static" elevation={0} sx={{
+    <AppBar position="sticky" elevation={0} sx={{
       // [D394] 顶栏按「实际生效主题」取色：旧实现按 mode 判断且两支都是暗底，
       // 白天模式下黑底配深色文字，导航与右上角按钮几乎看不见。浅色改为白底深字。
+      zIndex: (t) => t.zIndex.appBar,
       background: dark
-        ? 'linear-gradient(90deg, #0a0e16 0%, #111827 100%)'
-        : 'linear-gradient(90deg, #ffffff 0%, #f1f5f9 100%)',
+        ? 'linear-gradient(90deg, rgba(10, 14, 22, 0.88) 0%, rgba(17, 24, 39, 0.82) 100%)'
+        : 'linear-gradient(90deg, rgba(255, 255, 255, 0.88) 0%, rgba(241, 245, 249, 0.84) 100%)',
       color: dark ? '#e2e8f0' : '#0f172a',
-      borderBottom: dark ? '1px solid rgba(0, 212, 255, 0.15)' : '1px solid rgba(3, 105, 161, 0.16)',
-      backdropFilter: 'blur(8px)',
+      borderBottom: dark ? '1px solid rgba(0, 212, 255, 0.16)' : '1px solid rgba(3, 105, 161, 0.16)',
+      backdropFilter: 'blur(18px) saturate(160%)',
+      WebkitBackdropFilter: 'blur(18px) saturate(160%)',
+      boxShadow: dark
+        ? '0 12px 32px -24px rgba(0, 212, 255, 0.35)'
+        : '0 12px 28px -24px rgba(15, 23, 42, 0.35)',
     }}>
       <Toolbar sx={{ minHeight: '56px !important', gap: 1 }}>
         <TopBarBrand compact={compact} />

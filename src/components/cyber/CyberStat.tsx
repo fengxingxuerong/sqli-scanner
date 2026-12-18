@@ -20,6 +20,15 @@ const TONE_COLOR: Record<CyberStatTone, string> = {
   neutral: 'var(--cy-text-faint)',
 };
 
+const TONE_FAINT: Record<CyberStatTone, string> = {
+  cyan: 'var(--cy-cyan-faint)',
+  violet: 'var(--cy-violet-faint)',
+  danger: 'var(--cy-magenta-faint)',
+  warn: 'var(--cy-amber-faint)',
+  success: 'var(--cy-lime-faint)',
+  neutral: 'transparent',
+};
+
 interface CyberStatProps {
   /** 主数字（或短字符串，如风险等级 Critical） */
   value: ReactNode;
@@ -54,15 +63,15 @@ export default function CyberStat({ value, label, hint, icon, tone = 'cyan' }: C
               width: 38,
               height: 38,
               flexShrink: 0,
-              borderRadius: '10px',
+              borderRadius: '12px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color,
               border: `1px solid ${color}`,
-              bgcolor: 'transparent',
-              opacity: 0.9,
-              '& .MuiSvgIcon-root': { fontSize: 19 },
+              background: `linear-gradient(135deg, ${TONE_FAINT[tone]} 0%, transparent 85%)`,
+              boxShadow: 'inset 0 0 18px -10px currentColor',
+              '& .MuiSvgIcon-root': { fontSize: 20 },
             }}
           >
             {icon}

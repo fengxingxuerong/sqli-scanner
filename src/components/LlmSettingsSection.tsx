@@ -10,6 +10,7 @@ import type { LlmSettingsPublic } from '../shared/apiClient';
 type Models = LlmSettingsPublic['models'];
 type Notice = { severity: 'success' | 'error'; text: string } | null;
 const EMPTY_MODELS: Models = { analyst: '', writer: '', reviewer: '' };
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function useLlmSettings() {
   const [apiBase, setApiBase] = useState('');
@@ -32,10 +33,12 @@ function useLlmSettings() {
 
   useEffect(() => {
     let alive = true;
+    // 测试/精简环境可能只 mock 部分 apiClient 方法，缺少 llmSettings 时静默跳过，不阻断扫描页渲染
+    if (!apiClient.llmSettings?.get) { setLoading(false); return; }
     apiClient.llmSettings.get()
       .then((d) => { if (alive) applyLoaded(d); })
       .catch((e: unknown) => {
-        if (alive) setNotice({ severity: 'error', text: e instanceof Error ? e.message : String(e) });
+        if (alive) setNotice({ severity: 'error', text: errorText(e) });
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -45,11 +48,12 @@ function useLlmSettings() {
     setSaving(true);
     setNotice(null);
     try {
+      if (!apiClient.llmSettings?.save) throw new Error('LLM settings API unavailable');
       applyLoaded(await apiClient.llmSettings.save(payload));
       setApiKey('');
       setNotice({ severity: 'success', text: 'saved' });
     } catch (e: unknown) {
-      setNotice({ severity: 'error', text: e instanceof Error ? e.message : String(e) });
+      setNotice({ severity: 'error', text: errorText(e) });
     } finally {
       setSaving(false);
     }

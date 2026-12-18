@@ -20,7 +20,8 @@ import { runGuardedLeave } from '../shared/unsavedGuard';
 const ACTIVE_SX = {
   borderColor: 'var(--cy-cyan-soft)',
   color: 'var(--cy-cyan)',
-  boxShadow: '0 0 0 1px var(--cy-cyan-faint)',
+  background: 'linear-gradient(135deg, var(--cy-cyan-faint) 0%, transparent 85%)',
+  boxShadow: '0 0 0 1px var(--cy-cyan-faint), 0 8px 20px -12px var(--cy-cyan-soft)',
 };
 
 export default function TopNav({ vertical = false, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {
@@ -64,7 +65,7 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
               variant={active ? 'outlined' : 'text'}
               size="small"
               startIcon={it.icon}
-              sx={{ ...(active ? ACTIVE_SX : { opacity: 0.82, '&:hover': { opacity: 1 } }),
+              sx={{ ...(active ? ACTIVE_SX : { opacity: 0.8, transition: 'opacity 0.18s ease, background-color 0.18s ease', '&:hover': { opacity: 1, bgcolor: 'var(--cy-cyan-faint)' } }),
                 ...(vertical ? { justifyContent: 'flex-start', minHeight: 44, px: 2, color: 'text.primary', opacity: 1, boxShadow: 'none' } : {}) }}
             >
               <Typography component="span" variant="body2" sx={{ fontWeight: active ? 700 : 500 }}>

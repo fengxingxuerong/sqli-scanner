@@ -16,6 +16,58 @@ const fadeInUp = keyframes`
   to   { opacity: 1; transform: translateY(0); }
 `;
 
+function heroRootSx(dark: boolean) {
+  return {
+    borderRadius: 4,
+    p: { xs: 4, md: 8 },
+    position: 'relative',
+    overflow: 'hidden',
+    animation: `${fadeInUp} 0.55s ease-out both`,
+    boxShadow: dark
+      ? '0 30px 80px -40px rgba(0, 0, 0, 0.9), 0 0 80px rgba(0, 212, 255, 0.07)'
+      : '0 30px 70px -40px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.04)',
+    '&::before': {
+      content: '""', position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
+      background: 'linear-gradient(90deg, transparent 10%, #00d4ff 40%, #8b5cf6 60%, transparent 90%)',
+      boxShadow: '0 0 8px rgba(0, 212, 255, 0.3)',
+    },
+    '&::after': {
+      content: '""', position: 'absolute', inset: 0, pointerEvents: 'none',
+      background: dark
+        ? 'radial-gradient(520px 280px at 86% 12%, rgba(0, 212, 255, 0.16), transparent 66%), radial-gradient(460px 260px at 68% 105%, rgba(139, 92, 246, 0.16), transparent 70%)'
+        : 'radial-gradient(520px 280px at 86% 12%, rgba(3, 105, 161, 0.12), transparent 66%), radial-gradient(460px 260px at 68% 105%, rgba(109, 40, 217, 0.10), transparent 70%)',
+    },
+  };
+}
+
+function ctaSx(dark: boolean) {
+  return {
+    mt: 2,
+    px: { xs: 4, md: 5 },
+    py: 1.4,
+    borderRadius: 2,
+    fontSize: '1rem',
+    fontWeight: 700,
+    color: dark ? '#0a0e16' : '#ffffff',
+    background: dark
+      ? 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)'
+      : 'linear-gradient(135deg, #0369a1 0%, #6d28d9 100%)',
+    boxShadow: dark
+      ? '0 12px 30px -10px rgba(0, 212, 255, 0.45)'
+      : '0 14px 30px -12px rgba(3, 105, 161, 0.55)',
+    transition: 'transform 0.2s, box-shadow 0.2s',
+    '&:hover': {
+      transform: 'translateY(-2px)',
+      background: dark
+        ? 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)'
+        : 'linear-gradient(135deg, #0284c7 0%, #7c3aed 100%)',
+      boxShadow: dark
+        ? '0 16px 36px -10px rgba(0, 212, 255, 0.6)'
+        : '0 18px 36px -12px rgba(109, 40, 217, 0.55)',
+    },
+  };
+}
+
 export default function HomeHero() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -29,19 +81,7 @@ export default function HomeHero() {
   return (
     <Box
       className="glass hud-frame"
-      sx={{
-        borderRadius: 4,
-        p: { xs: 4, md: 8 },
-        position: 'relative',
-        overflow: 'hidden',
-        animation: `${fadeInUp} 0.55s ease-out both`,
-        boxShadow: '0 0 60px rgba(0, 212, 255, 0.06)',
-        '&::before': {
-          content: '""', position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
-          background: 'linear-gradient(90deg, transparent 10%, #00d4ff 40%, #8b5cf6 60%, transparent 90%)',
-          boxShadow: '0 0 8px rgba(0, 212, 255, 0.3)',
-        },
-      }}
+      sx={heroRootSx(dark)}
     >
       <Stack
         spacing={1.5}
@@ -86,23 +126,7 @@ export default function HomeHero() {
           size="large"
           endIcon={<ArrowForwardIcon />}
           onClick={() => navigate('/scan')}
-          sx={{
-            mt: 2,
-            px: { xs: 4, md: 5 },
-            py: 1.4,
-            borderRadius: 2,
-            fontSize: '1rem',
-            fontWeight: 700,
-            color: '#0a0e16',
-            background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)',
-            boxShadow: '0 0 24px rgba(0, 212, 255, 0.3)',
-            transition: 'transform 0.2s, box-shadow 0.2s',
-            '&:hover': {
-              transform: 'translateY(-2px)',
-              background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)',
-              boxShadow: '0 0 32px rgba(0, 212, 255, 0.5)',
-            },
-          }}
+          sx={ctaSx(dark)}
         >
           {t('home.startScan')}
         </Button>
