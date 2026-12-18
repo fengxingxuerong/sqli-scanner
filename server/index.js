@@ -25,6 +25,7 @@ import { sqlmapRoutes } from './src/api/sqlmapRoutes.js';
 import { exploitRoutes } from './src/api/exploitRoutes.js';
 import { reportAiRoutes } from './src/api/reportAiRoutes.js';
 import { settingsRoutes } from './src/api/settingsRoutes.js';
+import { collectionRoutes } from './src/api/collectionRoutes.js';
 import { logger } from './src/core/logger.js';
 import { startEventLoopWatch, stopEventLoopWatch } from './src/core/eventLoopWatch.js';
 import { startParentWatchdog } from './src/core/parentWatchdog.js';
@@ -208,7 +209,13 @@ export function createApp() {
     return next();
   });
 
-  app.use(express.json({ limit: '2mb' }));
+  // [D403] 集合导入（HAR / Burp XML 动辄数 MB）单独放宽 body 上限，其余路径仍是 2mb。
+  // 为什么按精确路径分流而不是整段替换：全局 json 解析器先于鉴权中间件执行，路由本身必须
+  // 留在鉴权之后；这里只换「解析器实例」，鉴权链不动。
+  const jsonDefault = express.json({ limit: '2mb' });
+  const jsonCollection = express.json({ limit: '32mb' });
+  const isCollectionParse = (p) => p === '/api/collection/parse' || p === '/collection/parse';
+  app.use((req, res, next) => (isCollectionParse(req.path) ? jsonCollection : jsonDefault)(req, res, next));
   // P1: 安全响应头（CSP 收紧 + 防点击劫持 + 防 MIME 嗅探）
   // [P0-FIX 2026-09-17] CSP 必须按「响应类型」分流，不能一刀切：
   // 旧实现对所有响应下发 `default-src 'none'`，连 express.static 托管的 dist/index.html 与
@@ -307,6 +314,9 @@ export function createApp() {
   // [D395] 应用设置（LLM API 网关配置）
   app.use('/api/settings', settingsRoutes);
   app.use('/settings', settingsRoutes);
+  // [D403] 集合导入解析（桌面端批量扫描）：只解析、不发包
+  app.use('/api/collection', collectionRoutes);
+  app.use('/collection', collectionRoutes);
 
   // Docker/单进程部署：Express 托管前端产物（替代 vite preview，砍掉前端 node_modules）
   // 仅当 dist 目录存在时生效；开发模式用 Vite 代理（原 /api 路由不变）
@@ -352,7 +362,8 @@ export function createApp() {
       return res.status(400).json({ code: 1002, data: null, message: `请求体不是合法 JSON：${String(err.message).slice(0, 120)}` });
     }
     if (err && err.type === 'entity.too.large') {
-      return res.status(413).json({ code: 1004, data: null, message: '请求体超出大小限制（2mb）' });
+      const limitMb = err.limit ? Math.round(Number(err.limit) / 1048576) : 2;
+      return res.status(413).json({ code: 1004, data: null, message: `请求体超出大小限制（${limitMb}mb）` });
     }
     // [P0-FIX] 打印完整堆栈（生产可脱敏），便于线上排障定位
     logger.error(`未捕获的异常：${err.message}\n${err.stack || ''}`);

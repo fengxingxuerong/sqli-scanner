@@ -59,6 +59,52 @@
       "footnote": "Scans run locally; only test targets you are authorized to assess."
     }
   },
+  "batch": {
+    "title": "Batch scan",
+    "titleCount": "Batch scan ({{count}})",
+    "hint": "Import a Burp XML / HAR / Postman / OpenAPI collection, or one URL per line; targets run one at a time in the order ticked (built-in engine).",
+    "importFile": "Import collection file",
+    "paste": "Paste URL list",
+    "pasteTitle": "Paste target list",
+    "pastePlaceholder": "One URL per line, e.g.\nhttp://127.0.0.1:8140/search?q=1\nhttp://127.0.0.1:8140/item?id=2",
+    "pasteConfirm": "Import",
+    "clear": "Clear list",
+    "reset": "Reset status",
+    "empty": "No targets imported yet.",
+    "imported": "Targets imported: {{count}} (source: {{source}})",
+    "source": {
+      "file": "file",
+      "paste": "paste"
+    },
+    "start": "Start batch scan ({{count}})",
+    "stop": "Stop batch",
+    "progress": "Finished {{done}} / {{total}}",
+    "stopEndsBatch": "Note: stopping the current scan ends the whole batch; the remaining targets are marked as skipped.",
+    "viewReport": "View report",
+    "itemMeta": "Params: {{count}}",
+    "itemVulns": "Vulns: {{count}}",
+    "status": {
+      "pending": "Pending",
+      "running": "Scanning",
+      "completed": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "skipped": "Skipped"
+    },
+    "blocked": {
+      "sqlmap": "Batch scan supports the built-in engine only: switch the engine back to built-in in Advanced settings first.",
+      "extract": "Batch scan does not support data extraction: turn it off in the scan configuration first."
+    },
+    "errors": {
+      "busy": "A batch scan is running; stop the batch first",
+      "empty": "Tick at least one target",
+      "tooMany": "At most {{max}} targets per batch; tick fewer",
+      "noTargets": "No scannable target found (need an http(s) URL or a raw HTTP request)",
+      "importFailed": "Import failed",
+      "startFailed": "Failed to start the scan",
+      "scanFailed": "Scan did not complete (server reported a failure)"
+    }
+  },
   "scan": {
     "intensity": "Scan intensity",
     "intensityHint": "When in doubt pick Standard — the defaults are already tuned",

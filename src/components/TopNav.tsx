@@ -29,7 +29,8 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
   const location = useLocation();
   const navigate = useNavigate();
   // 扫描进行中：呼吸灯常驻顶栏——用户滚到任何页面都知道"还在扫"（D80）
-  const scanning = useScanStore((s) => s.status) === 'running';
+  // [D403] 批量队列在跑时也算：两条扫描交接的间隙 status 会短暂离开 running，灯不能灭
+  const scanning = useScanStore((s) => s.status === 'running' || s.batchRunning);
 
   const items = [
     { to: '/', key: 'nav.home', icon: <HomeIcon fontSize="small" /> },

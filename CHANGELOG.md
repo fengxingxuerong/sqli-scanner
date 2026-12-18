@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 59 个批次（D321–D392，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
+**本段覆盖 60 个批次（D321–D403，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
 | D392 | 12-18 | 移除利用台前端入口 |
 | D391 | 12-18 | 无参数目标自动发现：给一个根 URL 就能扫描 |
 | D390 | 12-18 | 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观 |
@@ -74,6 +75,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-18 批次 D403 · 桌面端批量扫描：集合导入 + 串行队列
+
+- **服务端**（`server/src/api/collectionRoutes.js`）：新增 `POST /api/collection/parse`，只解析不发包——Burp XML / HAR / Postman / OpenAPI / 每行一个 URL 统一经 `parseRequestCollection(text, { includeRaw })` 归一成 `{method, url, label, raw}`；上限 500 条 / 32mb，非 http(s) 与越界方法进 `warnings`；缺 `text` 返回 400 + `1003`。顺带修 HAR 分支不校正 URL（裸域名 https 被报文重建降级成 http）；OpenAPI 端点数 41→42。
+- **前端**：`src/shared/scanBatch.ts`（清单上限 200、单批上限 50）、`scanBatchSlice` / `scanSession` / `scanStartError` / `batchRunner`（模块级串行执行器，切页不中断）、`ScanBatchPanel` / `ScanSideColumn`；`ScanPage` 右栏改用 `ScanSideColumn` 并加 sticky 溢出保护；zh/en `batch` 段。sqlmap 引擎或开启拖库时禁用并给出提示。
+- **真机实测发现并修复**：① 导入清单后右栏被 flex 压扁（`scrollHeight == clientHeight`），「开始批量扫描」被裁在窗口外且滚不动 → 两个面板改为自然高度、超出交给右栏滚动，导入成功后自动滚入可视区（含面板已展开时再导入）；② 顶栏呼吸灯在批量两条扫描交接的间隙熄灭 → 改为 `status === 'running' || batchRunning`；③ 英文界面「Batch scan（2）」全角括号与「1 params」→ 计数文案走 i18n、参数/漏洞计数改中性写法。
+- **验证**：真机（靶场 `127.0.0.1:8140`）粘贴 3 条串行得 2 / 3 / 0 漏洞、切到历史页不中断；5 条跑到第 4 条时「停止整批」→ 第 4 条已停止、第 5 条已跳过；HAR 经原生文件对话框导入；sqlmap 下禁用提示正常。前端 **97 文件 / 768 测试全绿**，服务端相关 42 条全绿；`typecheck:frontend` / `lint`（4 个既有 warning）/ 复杂度 / 嵌套 / 架构 / 重复代码门禁通过。
+- **边界**：首版不支持 sqlmap 引擎与拖库；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
 
 ### 2026-12-18 批次 D392 · 移除利用台前端入口
 

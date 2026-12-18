@@ -171,6 +171,39 @@ test('HAR：与单请求路径产出**同构**结果（同一报文两条入口�
   assert.ok(viaHar.url.endsWith('/login'));
 });
 
+// ── [D403] includeRaw + https 校正 ─────────────────────────────────────────
+
+test('HAR：request.url 是权威 URL，裸域名的 https 不被报文重建降级', () => {
+  const { requests } = parseRequestCollection(
+    JSON.stringify({
+      log: {
+        entries: [
+          harEntry({ url: 'https://shop.test/vuln?id=1', headers: [{ name: 'Host', value: 'shop.test' }] }),
+        ],
+      },
+    })
+  );
+  assert.equal(requests[0].url, 'https://shop.test/vuln?id=1');
+});
+
+test('includeRaw：默认不带 raw（CLI 契约不变），开启后五种格式都带原始报文', () => {
+  const har = JSON.stringify({ log: { entries: [harEntry()] } });
+  const burp = `<items><item><url><![CDATA[http://127.0.0.1:8150/vuln?id=1]]></url><request><![CDATA[GET /vuln?id=1 HTTP/1.1\r\nHost: 127.0.0.1:8150\r\n\r\n]]></request></item></items>`;
+  const raw = 'GET /vuln?id=1 HTTP/1.1\r\nHost: 127.0.0.1:8150\r\n\r\n';
+  const postman = JSON.stringify({ info: { name: 'p' }, item: [{ request: { method: 'GET', url: 'http://127.0.0.1:8150/vuln?id=1' } }] });
+  const openapi = JSON.stringify({ openapi: '3.0.0', servers: [{ url: 'http://127.0.0.1:8150' }], paths: { '/vuln': { get: { parameters: [{ name: 'id', in: 'query', example: '1' }] } } } });
+
+  for (const text of [har, burp, raw, postman, openapi]) {
+    const off = parseRequestCollection(text);
+    assert.equal(off.requests.length, 1);
+    assert.equal('raw' in off.requests[0], false, '默认契约不得多出 raw 字段');
+    const on = parseRequestCollection(text, { includeRaw: true });
+    assert.equal(on.requests.length, 1);
+    assert.equal(typeof on.requests[0].raw, 'string');
+    assert.match(on.requests[0].raw, /^GET \/vuln\?id=1 HTTP\/1\.1\r\n/);
+  }
+});
+
 test('HAR：缺 request.url 的 entry 被跳过并留警告（不静默吞）', () => {
   const { requests, warnings } = parseRequestCollection(
     JSON.stringify({ log: { entries: [{ request: { method: 'GET' } }, harEntry()] } })

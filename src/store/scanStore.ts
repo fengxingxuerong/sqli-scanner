@@ -1,10 +1,13 @@
 import { create } from 'zustand';
 import type { ReportModel, ScanEvent, ScanStatus, HistoryRecord, EngineType, WafDetectedPayload } from '../shared/types';
+import { createBatchSlice, type BatchActions, type BatchState } from './scanBatchSlice';
 import { initialHistory, HISTORY_LIMIT, sanitizeHistoryReport } from './historyRecords';
 import { createHistoryPersistence } from './historyPersistence';
 
 // 扫描会话状态（zustand 单一数据源）
-interface ScanState {
+// [D403] 批量扫描的清单与队列运行态（BatchState / BatchActions）由 scanBatchSlice 提供：
+// 放在 store 里，界面只是它的投影 —— 用户切到别的页面队列照跑，回来还能看到进度与每条的报告入口。
+interface ScanState extends BatchState, BatchActions {
   scanId: string | null;
   // P0-1 新增：本次扫描「启动时」的引擎快照（与 scanId 同生命周期）。
   // 与 UI 选择字段 engine 分离：engine 反映用户在面板上的选择（可在未运行时切换），
@@ -76,6 +79,7 @@ export const useScanStore = create<ScanState>((set, get) => {
   wafSuggestion: null,
   formUrl: '',
   setFormUrl: (formUrl) => set({ formUrl }),
+  ...createBatchSlice(set),
   setScanId: (id) => set({ scanId: id }),
   setEngine: (e) => set({ engine: e }),
   setStatus: (s) => set({ status: s }),

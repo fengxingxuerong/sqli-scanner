@@ -7,7 +7,7 @@ import {
   Container, Stack, Box,
 } from '@mui/material';
 import ScanWizard from '../components/ScanWizard';
-import ScanSidebar from '../components/ScanSidebar';
+import ScanSideColumn from '../components/ScanSideColumn';
 import ScanConfirmDialogs from '../components/ScanConfirmDialogs';
 import ScanProgress from '../components/ScanProgress';
 import { useScanActivity } from '../hooks/useScanActivity';
@@ -179,8 +179,8 @@ export default function ScanPage() {
           )}
         </Stack>
 
-        <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
-          <ScanSidebar url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
+        <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 }, maxHeight: { md: 'calc(100vh - 104px)' }, overflowY: { md: 'auto' } }}>
+          <ScanSideColumn url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} config={config} />
         </Stack>
       </Box>
 

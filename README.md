@@ -290,6 +290,7 @@ npm run quality:all         # 全量质量校验
 | `/api/jobs` | GET | [D356] 任务账本（重启后可查；状态含 `interrupted`，即进程崩溃/租约过期后被收尾的任务）。[D356-4] 账本同时是跨进程全局额度：同一 `scanId` 只能被一个进程 claim |
 | `/api/jobs/:id` | GET | [D356] 单个任务状态（未知 id → 404） |
 | `/api/scan/start` | POST | 启动扫描（先 `claimJob` 占全局额度，再占进程内并发槽；目标先过 SSRF 与 scope 校验；body 可含 `redactPasswords: true` 开启报告凭据脱敏）。[D356-4] 全局 running 达 `MAX_SCAN_API_CONCURRENT` 时返回 `ENGINE_BUSY`，不会启动引擎 |
+| `/api/collection/parse` | POST | [D403] 集合解析（**只解析、不发包**，桌面端「批量扫描」导入用）：Burp XML / HAR / Postman / OpenAPI(Swagger) / 单个原始报文 → `{ format, total, truncated, items:[{ method, url, label, raw }], warnings }`。非 http(s) 目标与方法越界条目跳过并点名进 `warnings`；单次最多 500 条；本端点 body 上限 32mb（其余端点 2mb）；缺 `text` → 400 + `1003` |
 | `/api/scan/:id` | GET | 实时报告快照（含 `status`/`state` 运行态；上下文回收后回退台账并标 `source`） |
 | `/api/scan/:id/status` | GET | [D354] 轻量运行态（KB 级，不读报告正文；轮询/Agent 等待用；归档回退台账行） |
 | `/api/scan/:id/events` | GET | SSE 进度流（EventSource 无法设自定义头，token 可走 query；按 Last-Event-ID 回放） |

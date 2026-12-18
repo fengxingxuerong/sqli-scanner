@@ -12,16 +12,14 @@ import { useCallback } from 'react';
 import { apiClient } from '../shared/apiClient';
 import { ApiError } from '../shared/apiClient';
 import { useScanStore } from '../store/scanStore';
+import { startScanSession, type ScanStartPayload } from '../store/scanSession';
 import { getApiBase, getApiToken } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
-import { DEFAULT_CONFIG, DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
-import { buildStartConfig } from '../shared/scanConfig';
+import { DEFAULT_CONFIG } from '../shared/constants';
 import i18n from '../i18n';
 import type {
   ReportModel,
-  ScanConfig,
   EngineType,
-  SqlmapConfig,
   SqlmapReportData,
   SqlmapVulnEntry,
   MethodType,
@@ -122,94 +120,21 @@ export function useScan() {
   // [P0-FIX] 所有函数用 useCallback([]) 包裹：它们内部全部通过 useScanStore.getState()
   // 取值，不依赖闭包变量，空依赖数组安全。否则每次渲染产生新引用，导致 ScanWizard
   // 的 React.memo 失效，SSE 高频期间整棵表单子树无效重渲染。
-  const startScan = useCallback(async (payload: {
-    engine: EngineType;
-    url: string;
-    method: MethodType;
-    bodyParams?: Record<string, string>;
-    cookieParams?: Record<string, string>;
-    headerParams?: Record<string, string>;
-    config: ScanConfig;
-    sqlmapConfig?: SqlmapConfig;
-  }): Promise<string> => {
+  const startScan = useCallback(async (payload: ScanStartPayload): Promise<string> => {
     const st = useScanStore.getState();
     // 重复扫描守卫：正在运行时不允许再次启动（防止并发槽耗尽 + UI 混乱）
     if (st.status === 'running' && st.scanId) {
       throw new Error(i18n.t('common.scanRunning'));
     }
+    // [D403] 批量队列在跑时不允许再手工起一条：批量执行器自己保证串行，手工插入会
+    // 和它的下一条撞成并发会话（界面上还会互相覆盖）。
+    if (st.batchRunning) {
+      throw new Error(i18n.t('batch.errors.busy'));
+    }
     // 同步 UI 上的引擎选择（此时扫描尚未开始，scanEngine 仍为 null）
     st.setEngine(payload.engine);
-
-    try {
-      // ── 高级模式：后端 sqlmap ──
-      if (payload.engine === 'sqlmap') {
-        const target: Record<string, unknown> = {
-          url: payload.url,
-          method: payload.method,
-        };
-        if (
-          payload.method === 'POST' &&
-          payload.bodyParams &&
-          Object.keys(payload.bodyParams).length
-        ) {
-          target.data = new URLSearchParams(payload.bodyParams).toString();
-        }
-        const cookie = payload.config.auth?.cookie;
-        if (cookie) target.cookie = cookie;
-        // Basic Auth 透传：sqlmap --auth-type=basic + --auth-cred=user:pass（或走 header 注入）
-        const basic = payload.config.auth?.basic;
-        if (basic && basic.username) {
-          const cred = `${basic.username}:${basic.password ?? ''}`;
-          // sqlmap 识别 Authorization header 形态，直接拼入 target.headers
-          const existingHeaders = target.headers ? target.headers + '\n' : '';
-          target.headers = existingHeaders + `Authorization: Basic ${btoa(cred)}`;
-        }
-        const headers = payload.config.auth?.headers;
-        if (headers && Object.keys(headers).length) {
-          // [P1-FIX] 追加而非覆盖：原实现直接赋值会丢掉 Basic Auth 的 Authorization 头
-          const headerText = Object.entries(headers)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join('\n');
-          target.headers = target.headers ? `${target.headers}\n${headerText}` : headerText;
-        }
-        // P0-U2：透传 sqlmap 配置（含 proxy/timeoutMs/retry/randomUA）。
-        // 代理留空时复用内置面板「扫描配置」里的代理，避免 sqlmap 模式下该配置失效。
-        const sqlmap: SqlmapConfig = {
-          ...(payload.sqlmapConfig ?? DEFAULT_SQLMAP_CONFIG),
-          proxy: payload.sqlmapConfig?.proxy ?? payload.config.proxy ?? null,
-        };
-        // S11：ScanConfig 的 prefix/suffix（对标 sqlmap --prefix/--suffix）一并透传，
-        // 由后端 buildArgs 消费；空串省略。
-        const config: Record<string, unknown> = { sqlmap };
-        if (payload.config.prefix) config.prefix = payload.config.prefix;
-        if (payload.config.suffix) config.suffix = payload.config.suffix;
-        const data = await apiClient.post<{ scanId: string }>('/sqlmap/start', {
-          target,
-          config,
-        });
-        // P0-1：scanId 与启动时引擎快照原子写入（含 status=running）
-        st.startSession(data.scanId, 'sqlmap');
-        return data.scanId;
-      }
-
-      // ── 默认模式：自带引擎 ──
-      // [P0-FIX 2026-09-09] config 不再原样丢给后端，而是过 buildStartConfig：
-      //   ① 面板键逐键规范化落位（类型与后端 sanitizeStart 对齐、空串/undefined 省略）；
-      //   ② 前端未建模的键（历史回显里的 delay/reqRate/blindRobust 等）原样透传，不手抄字段表。
-      //   后端只认 KNOWN_CFG_KEYS，白名单外的键被静默丢弃，所以下游新增开关必须同步
-      //   src/shared/constants.ts 的 SCAN_CONFIG_KEYS（契约测试会抱）。
-      const { config: scanCfg, ...restPayload } = payload;
-      const data = await apiClient.post<{ scanId: string }>('/scan/start', {
-        ...restPayload,
-        config: buildStartConfig(scanCfg),
-      });
-      st.startSession(data.scanId, 'builtin');
-      return data.scanId;
-    } catch (e: unknown) {
-      // API 失败时设置错误状态，让 UI 能感知并展示
-      st.setStatus('error');
-      throw e;
-    }
+    // [D403] 组装请求体与发起会话的逻辑已提到 store/scanSession.ts，与批量执行器共用同一份
+    return startScanSession(payload);
   }, []);
 
   // 停止扫描（P0-1：按启动时引擎快照选端点，而非当前 UI 选择）

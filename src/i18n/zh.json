@@ -59,6 +59,52 @@
       "footnote": "扫描在本机执行；请确保已获得目标授权。"
     }
   },
+  "batch": {
+    "title": "批量扫描",
+    "titleCount": "批量扫描（{{count}}）",
+    "hint": "导入 Burp XML / HAR / Postman / OpenAPI 集合，或每行一个 URL；按勾选顺序逐个扫描（自带引擎，一次一个）。",
+    "importFile": "导入集合文件",
+    "paste": "粘贴 URL 列表",
+    "pasteTitle": "粘贴目标列表",
+    "pastePlaceholder": "每行一个 URL，例如：\nhttp://127.0.0.1:8140/search?q=1\nhttp://127.0.0.1:8140/item?id=2",
+    "pasteConfirm": "导入",
+    "clear": "清空清单",
+    "reset": "重置状态",
+    "empty": "尚未导入目标。",
+    "imported": "已导入 {{count}} 个目标（来源：{{source}}）",
+    "source": {
+      "file": "文件",
+      "paste": "粘贴"
+    },
+    "start": "开始批量扫描（{{count}}）",
+    "stop": "停止整批",
+    "progress": "已结束 {{done}} / {{total}}",
+    "stopEndsBatch": "提示：停止当前扫描会结束整批，其余目标标记为已跳过。",
+    "viewReport": "查看报告",
+    "itemMeta": "{{count}} 个参数",
+    "itemVulns": "{{count}} 个漏洞",
+    "status": {
+      "pending": "待扫描",
+      "running": "扫描中",
+      "completed": "已完成",
+      "failed": "失败",
+      "stopped": "已停止",
+      "skipped": "已跳过"
+    },
+    "blocked": {
+      "sqlmap": "批量扫描暂只支持自带引擎：请先在「高级设置」里把检测引擎切回自带引擎。",
+      "extract": "批量扫描不支持「拖库」：请先在扫描配置里关闭后再开始。"
+    },
+    "errors": {
+      "busy": "批量扫描进行中，请先停止整批",
+      "empty": "请至少勾选一个目标",
+      "tooMany": "单批最多 {{max}} 个目标，请减少勾选",
+      "noTargets": "未识别到可扫描的目标（需要 http(s) 地址或原始 HTTP 请求）",
+      "importFailed": "导入失败",
+      "startFailed": "启动扫描失败",
+      "scanFailed": "扫描未完成（服务端状态为失败）"
+    }
+  },
   "scan": {
     "intensity": "扫描强度",
     "intensityHint": "拿不准就选「标准扫描」—— 默认配置已调优，可直接开始",

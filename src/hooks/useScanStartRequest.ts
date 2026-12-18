@@ -3,33 +3,15 @@
 // 从 ScanPage 拆出：原页面函数体已超过复杂度基线（155 行），而启动链路自身包含
 // 引擎就绪检查、无参数自动发现配置、错误归因与单飞守卫，是独立的职责簇。
 import { useCallback, useState } from 'react';
-import { ApiError } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
 import { planBareTargetDiscovery } from '../shared/scanAutoDiscovery';
+import { resolveStartError } from '../shared/scanStartError';
 import { DEFAULT_CONFIG } from '../shared/constants';
-import { ErrorCode } from '../shared/types';
 import type { EngineType, MethodType, ScanConfig, ScanStatus, SqlmapConfig } from '../shared/types';
 import type { ScanPresetId } from '../shared/scanPresets';
 import { useSingleFlight } from './useSingleFlight';
 
 type Translate = (key: string) => string;
-
-// [D402] 目标 URL 非法时补一句可操作提示：服务端只回「目标 URL 格式非法」，
-// 用户不知道该改成什么样（真机实测：填 abc 直接报错，没有任何下一步指引）。
-function withUrlFormatHint(message: string, t: Translate): string {
-  return /URL/i.test(message) ? `${message}（${t('scan.errors.urlFormatHint')}）` : message;
-}
-
-function resolveStartError(e: unknown, t: Translate): string {
-  if (e instanceof ApiError) {
-    if (e.code === ErrorCode.ENGINE_BUSY) return t('scan.errors.engineBusy');
-    if (e.code === ErrorCode.RATE_LIMITED) return t('scan.errors.rateLimited');
-    const message = e.message || t('scan.errors.startFailed');
-    return e.code === ErrorCode.INVALID_PARAM ? withUrlFormatHint(message, t) : message;
-  }
-  if (e instanceof Error) return e.message || t('scan.errors.startFailed');
-  return t('scan.errors.startFailed');
-}
 
 interface StartRequestParams {
   engine: EngineType;

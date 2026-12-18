@@ -131,7 +131,7 @@ curl http://127.0.0.1:4567/api/health
 
 [D357] REST API 的 OpenAPI 3.1 清单（公开只读）。`servers` 给出 `/api` 与 `/` 两个前缀，
 `paths` 只保留一份规范路径（例如 `/scan/{id}/status`），不会把 Tauri 别名重复成两份 operationId。
-清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 40 条路径。
+清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 42 条路径。
 请求/响应字段仍以本文档为准，OpenAPI 只承诺方法、路径、路径参数、鉴权与响应类型，不编造字段级 schema。
 
 #### `GET /scans?limit=50`
@@ -392,6 +392,24 @@ SSRF 与 scope 是两条独立判据：`SSRF_ALLOW_PRIVATE=1`（打内网靶站�
 **参数级别与"给了没测"**：`cookieParams` 需 `level≥2`、`headerParams` 需 `level≥3`（或 `testHeaders:true`）
 才会被解析成注入点。低 level 下这些参数**不会**被测试，报告 `summary.constraints` 里必须出现
 "cookieParams 未被测试（收到 N 个…）"这类说明 —— 静默跳过比报错更贵，因为它产出的是一个看起来正常的阴性报告。
+
+#### `POST /collection/parse`
+
+[D403] 集合解析（**只解析、不发包**）：把 Burp XML / HAR / Postman Collection / OpenAPI(Swagger) / 单个原始 HTTP 报文
+归一成目标清单，供桌面端「批量扫描」导入。请求体 `{ "text": "<集合文件全文>" }`。
+
+```json
+{ "code": 0, "data": { "format": "har", "total": 1, "truncated": false,
+  "items": [ { "method": "GET", "url": "https://t.local/search?q=1", "label": "GET https://t.local/search?q=1",
+               "raw": "GET /search?q=1 HTTP/1.1\r\nHost: t.local\r\n\r\n" } ],
+  "warnings": [] }, "message": "ok" }
+```
+
+- `raw` 是归一化后的**原始报文**：客户端用自己的 `parseRequestFile` 还原 body / cookie / header 表单字段，
+  与「单个请求文件导入」保持同一套语义（服务端不再另写一套拆分逻辑）。
+- 非 http(s) 目标（按 `label` 里的原始 URL 判）与方法不在 `GET/POST/PUT/PATCH/DELETE` 内的条目会被跳过并点名进 `warnings`。
+- 单次最多返回 500 条（超出时 `truncated: true` 并在 `warnings` 里说明）；本端点 body 上限 32mb（HAR 动辄数 MB），其余端点仍是 2mb。
+- `text` 缺失 / 为空 / 非字符串 → HTTP 400 + `code 1003`。解析不出目标的文本**不抛错**：回 `items: []` + `warnings` 说明原因。
 
 #### `GET /scan/:id`
 
