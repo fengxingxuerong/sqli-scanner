@@ -237,7 +237,9 @@
       "confirmedInjection": "sqlmap confirmed injection",
       "confirmedBadge": "Confirmed injection (sqlmap)",
       "rawHitLine": "Raw hit line"
-    }
+    },
+    "overview": "Report overview",
+    "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page."
   },
   "history": {
     "title": "Scan History",

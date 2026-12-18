@@ -10,15 +10,18 @@ import {
   Box, Container, Paper, Button, Stack, Typography, Chip,
   Alert, Card, CardContent, Divider, LinearProgress, Tab, Tabs
 } from '@mui/material';
-import { ArrowBack, Refresh } from '@mui/icons-material';
+import { ArrowBack } from '@mui/icons-material';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import PageHeader from '../components/cyber/PageHeader';
 import { useScan } from '../hooks/useScan';
 import { useScanStore } from '../store/scanStore';
 import i18n from '../i18n';
-import ReportExport from '../components/ReportExport';
+import ReportExportBar from '../components/ReportExportBar';
+import ReportLoadError from '../components/ReportLoadError';
+import ReportHeaderActions from '../components/ReportHeaderActions';
 import VulnCard from '../components/VulnCard';
 import DbTree, { extractedDbModel } from '../components/DbTree';
 import ReportSummarySection from '../components/ReportSummarySection';
-import ReportResumeButton from '../components/ReportResumeButton';
 import ReportVerdictHint from '../components/ReportVerdictHint';
 import { resolveValidityMode } from '../components/ValidityBanner';
 import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
@@ -176,12 +179,9 @@ export default function ReportPage() {
   }
 
   if (error) {
-    return (
-      <Container maxWidth="md" className="py-6">
-        <Alert severity="error" className="mb-4">{error}</Alert>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')}>{t('report.backToHome')}</Button>
-      </Container>
-    );
+    // [D399] 失败页给「人话 + 下一步」：旧实现只甩一行英文 axios 报错，
+    // 中文用户看不出是本地引擎没起来，也没有重试入口（拆分见 ReportLoadError）。
+    return <ReportLoadError detail={error} />;
   }
 
   if (!report) {
@@ -212,22 +212,22 @@ export default function ReportPage() {
 
   return (
     <Container maxWidth="lg" className="py-6">
-      {/* 操作栏：返回 / 刷新 / 续跑 / 导出（D107：统一按钮外形，带图标与文字） */}
-      <Stack direction="row" spacing={2} className="mb-4" sx={{ alignItems: "center" }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">{t('report.back')}</Button>
-        <Button
-          startIcon={<Refresh />}
-          onClick={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
-          size="small"
-        >
-          {t('report.refresh')}
-        </Button>
-        {/* [D85] 续跑按钮拆至 ../ReportResumeButton（自包含会话续跑逻辑） */}
-        <ReportResumeButton report={report} onStarted={() => navigate('/scan')} />
-        <Box className="ml-auto">
-          <ReportExport />
-        </Box>
-      </Stack>
+      {/* [D399] 页头与操作分区：旧实现把「返回/刷新/续跑」和竖排的导出区块塞进同一个
+          flex 行，Stack 的间距样式压过了 ml-auto ⇒ 导出块贴在左半边、右侧一大片空白。
+          现在标题行只放导航动作，导出收成下方一条紧凑工具条。 */}
+      <PageHeader
+        icon={<AssessmentOutlinedIcon />}
+        title={t('report.title')}
+        actions={(
+          <ReportHeaderActions
+            report={report}
+            onRefresh={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
+          />
+        )}
+      />
+
+      {/* [D399] 导出 / AI 分析：一条横向工具条，替代原先竖排占掉半屏的按钮块 */}
+      <ReportExportBar />
 
       {/* [D85] 小白引导：报告判读速览（未检出≠没洞），常驻摘要区上方 */}
       <ReportVerdictHint />

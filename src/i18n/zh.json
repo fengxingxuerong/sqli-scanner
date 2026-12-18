@@ -237,7 +237,9 @@
       "confirmedInjection": "sqlmap 确认注入",
       "confirmedBadge": "已确认注入（sqlmap）",
       "rawHitLine": "原始命中行"
-    }
+    },
+    "overview": "报告概览",
+    "loadErrorHint": "如果桌面端刚启动，本地引擎可能需要几秒钟才就绪，稍等一下再点「重试」；仍失败可到「诊断」页查看引擎状态。"
   },
   "history": {
     "title": "扫描历史",

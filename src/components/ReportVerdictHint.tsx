@@ -10,7 +10,8 @@ export default function ReportVerdictHint() {
   const { t } = useTranslation();
   return (
     <Stack direction="row" className="mb-2" sx={{ alignItems: "center" }}>
-      <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>{t('report.title')}</Typography>
+      // [D399] 标签改「报告概览」：页头已占用「检测报告」，原样重复会在同一屏出现两个同名标题
+      <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>{t('report.overview')}</Typography>
       <InfoHint rich title={t('help.tabVerdict')} text={t('help.verdictCaveat')} />
     </Stack>
   );

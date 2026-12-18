@@ -19,6 +19,15 @@ export interface EventTimelineProps {
   running?: boolean;
 }
 
+// [D399] 单行预览截断：引擎原始事件会夹带整段 HTML/JSON（常见 3000+ 字符），
+// 原样铺进终端会把控制台撑成横向滚动的乱码墙 —— 普通用户根本读不下去。
+// 这里只渲染可读前缀，完整原文放在 title 里悬停可见，复制/下载日志仍拿全量。
+const MAX_LINE_PREVIEW = 320;
+
+function previewText(text: string): string {
+  return text.length <= MAX_LINE_PREVIEW ? text : `${text.slice(0, MAX_LINE_PREVIEW)}…`;
+}
+
 export default function EventTimeline({ events, running = false }: EventTimelineProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -88,16 +97,22 @@ export default function EventTimeline({ events, running = false }: EventTimeline
         {events.map((e) => {
           const style = getEventStyle(e.type);
           const stableKey = typeof e.seq === 'number' ? e.seq : `${e.ts}-${e.type}-${e.scanId ?? ''}`;
+          const line = String(renderPointActivityLine(e, t) ?? renderSecondary(e, t) ?? '');
           return (
             <Box key={stableKey} className="evt-row" sx={{ display: 'flex', gap: 1.5, alignItems: 'baseline' }}>
-              <Typography component="span" variant="caption" sx={{ color: 'text.disabled', flexShrink: 0 }}>
+              <Typography component="span" variant="caption" sx={{ color: 'var(--cy-text-dim)', flexShrink: 0 }}>
                 {e.ts}
               </Typography>
               <Typography component="span" variant="caption" sx={{ color: style.color, fontWeight: 700, flexShrink: 0, minWidth: 132 }}>
                 {e.type}
               </Typography>
-              <Typography component="span" variant="caption" sx={{ color: 'text.secondary', minWidth: 0 }}>
-                {renderPointActivityLine(e, t) ?? renderSecondary(e, t)}
+              <Typography
+                component="span"
+                variant="caption"
+                title={line.length > MAX_LINE_PREVIEW ? line : undefined}
+                sx={{ color: 'var(--cy-text)', minWidth: 0, wordBreak: 'break-word' }}
+              >
+                {previewText(line)}
               </Typography>
             </Box>
           );

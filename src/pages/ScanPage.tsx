@@ -1,6 +1,6 @@
 // ScanPage —— 骨架：组装扫描流程各组件，管理状态
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -93,6 +93,13 @@ export default function ScanPage() {
 
   // [D80] 扫描过程全可见：进度区滚入视口 + 全局扫描线（hook 见 useScanActivity）
   const progressRef = useScanActivity(scanId, running);
+  // [D399] 扫描收尾把结果卡滚进视口：完成瞬间内容变化大，用户不该再自己找「查看报告」
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (['completed', 'stopped'].includes(status)) {
+      resultRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  }, [status]);
 
   const handleConfigChange = useCallback((patch: Partial<ScanConfig>) =>
     setConfig((c) => ({ ...c, ...patch })), []);
@@ -157,15 +164,19 @@ export default function ScanPage() {
         </Stack>
       </Box>
 
+      {/* [D399] 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，
+          不用先滚过整块事件日志（日志噪音留给下方控制台） */}
+      <Box ref={resultRef}>
+        <ScanResult
+          report={report}
+          status={status}
+          navigate={navigate}
+        />
+      </Box>
+
       {scanId && (
         <ScanProgress ref={progressRef} running={running} />
       )}
-
-      <ScanResult
-        report={report}
-        status={status}
-        navigate={navigate}
-      />
 
       {/* 两类破坏性操作二次确认（D79 拆至 ../components/ScanConfirmDialogs） */}
       <ScanConfirmDialogs
