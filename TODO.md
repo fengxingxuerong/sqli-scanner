@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-19 批次 D405 · 安装 sqlmap 环境 + 桌面端默认路径/解释器解析修复
+
+- **安装**：把 sqlmap 1.10.12 装到 `server/tools/sqlmap`（FAQ 方式二默认回退目录，898 文件 / 14.5MB），`.gitignore` 增加 `server/tools/sqlmap/`（本机安装物不入库）；默认环境（不设 `SQLMAP_PATH` / `PYTHON_PATH`）下 `GET /api/sqlmap/status` → `available:true`。
+- **修默认路径解析**：`resolveSqlmapScript` 此前只算 `__dirname/../../tools/sqlmap`——桌面端 sidecar 是 SEA 单文件 exe（`__dirname` = exe 所在目录），算出来是 `src-tauri/target/tools/...` 永远不命中，装好 sqlmap 也报「未找到脚本」；现依次尝试源码形态（`server/src/engine` → `server/tools/sqlmap`）、`cwd` 为仓库根时的 `server/tools/sqlmap`（启动器 `Popen(cwd=仓库根)`）、exe 同目录 `tools/sqlmap`（打包预留）。
+- **修默认解释器**：`resolveInterpreter` Windows 默认由 `python3` 改为 `python`（官方安装无 `python3.exe`，启动器最小 PATH 只带进 pythonw 同目录的 `python.exe`）；非 Windows 仍 `python3`，显式 `PYTHON_PATH` / `SQLMAP_PYTHON` 仍最优先。
+- **顺带修缺陷**：`SqlmapBridge.start` 把 `buildArgs` 校验挪到建会话之前——此前非法输入（缺 url / 非 http(s)）会先建 scanId 再回 `code:0`，只因没装 sqlmap 时被「未找到脚本」提前挡住才没暴露（装上后 `sqlmapRoutes.test.js`「POST /sqlmap/start 无 url 时返回错误」立刻复现）。
+- **文档**：`docs/faq.md` 更新 sqlmap 定位顺序与 Windows 解释器默认值（并修正路径笔误 `engines` → `engine`）。
+- **验证**：新增 `server/tests/sqlmapBridge.resolve.test.js`（解释器 / 脚本路径 5 条）；sqlmap 相关 + 集合解析 / 接口清单 / 安全守卫 103 条服务端测试全过；重建 sidecar + 桌面端后以桌面快捷方式同款启动器（Python39 pythonw、默认环境）真机复核：`/api/sqlmap/status` → `available:true`、扫描页 sqlmap 模式不再出现「sqlmap 不可用」警告、单条扫描 `http://127.0.0.1:8140/product?id=1` 由 sqlmap 12.1s 跑完 →「扫描完成 风险 高危 命中注入点 1 个 日志 30 条」，报告页「1 个漏洞（sqlmap）/ 参数 id 已确认注入（sqlmap）/ SQLMAP 日志 (30)」。
+- **边界**：`server/tools/sqlmap` 不入库，换机器需按 FAQ 重新安装或设 `SQLMAP_PATH`；`facts:check` 仍为既有红未处理。
+
+---
+
 ## 2026-12-18 批次 D404 · 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认）
 
 - **能力**：批量扫描不再禁用 sqlmap 引擎与拖库等破坏性开关——整批共用当前选中的引擎（自带 / sqlmap）；带破坏性选项（自带 `enableExtract`，sqlmap `dump / osShell / fileRead`）时点「开始」先弹整批二次确认（`ScanBatchConfirmDialog`，取消不发请求，确认才启动）；清单区在 sqlmap 引擎下显示耗时提示、开启破坏性开关时显示整批警告。

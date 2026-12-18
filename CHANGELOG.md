@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 71 个批次（D321–D404，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
+**本段覆盖 72 个批次（D321–D405，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D405 | 12-19 | 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复 |
 | D404 | 12-18 | 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认） |
 | D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
 | D402 | 12-18 | 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名） |
@@ -86,6 +87,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D405 · 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复
+
+- **安装**：sqlmap 1.10.12 装到 `server/tools/sqlmap`（FAQ 方式二默认回退目录，898 文件 / 14.5MB），`.gitignore` 新增 `server/tools/sqlmap/`；默认环境（不设 `SQLMAP_PATH` / `PYTHON_PATH`）下 `GET /api/sqlmap/status` → `available:true`。
+- **服务端**（`server/src/engine/sqlmapBridge.js`）：新增导出 `resolveInterpreter(env, platform)`（显式 `PYTHON_PATH` / `SQLMAP_PYTHON` 优先；Windows 默认 `python` 而非 `python3`——官方安装无 `python3.exe`，启动器最小 PATH 只带进 pythonw 同目录的 python.exe；非 Windows 仍 `python3`）与 `resolveSqlmapScript(env, dirname, cwd)`（`SQLMAP_PATH` 优先；否则按「源码形态 `server/src/engine` → 仓库根 `server/tools/sqlmap`」「`<cwd>/server/tools/sqlmap`（启动器 Popen cwd=仓库根）」「`<exe 目录>/tools/sqlmap`（打包预留）」取首个存在者）。原因：桌面端 sidecar 是 Node SEA 单文件 exe（`__dirname` = exe 所在目录），旧代码只算 `__dirname/../../tools/sqlmap` → `src-tauri/target/tools/...` 永远不命中，装好 sqlmap 仍报「未找到脚本」。同时把 `start()` 的 `buildArgs` 校验提到建会话之前（顺带修缺陷：此前非法输入会先建 scanId 再回 `code:0`，只被「未找到脚本」错误掩盖；装上 sqlmap 后 `sqlmapRoutes.test.js`「无 url 返回错误」立即复现）。
+- **文档**：`docs/faq.md` 更新 sqlmap 定位顺序与 Windows 解释器默认值，修正 `engines` → `engine` 路径笔误。
+- **验证**：新增 `server/tests/sqlmapBridge.resolve.test.js`（5 条：解释器显式/平台默认、`SQLMAP_PATH` 优先、源码形态 / SEA 回退 cwd / exe 同目录兜底）；sqlmap 相关 + 集合解析 / 接口清单 / 安全守卫 103 条测试全绿；重建 sidecar + 桌面端，以快捷方式同款启动器（Python39 pythonw、默认环境）复核：`/api/sqlmap/status` → `available:true`，扫描页 sqlmap 模式无「不可用」警告，真机单扫 `http://127.0.0.1:8140/product?id=1` 12.1s 完成 →「扫描完成 风险 高危 命中注入点 1 个 日志 30 条」，报告页「1 个漏洞（sqlmap）/ 参数 id 已确认注入（sqlmap）/ SQLMAP 日志 (30)」。复杂度 / 嵌套 / 死代码 / 架构 / 错误契约 / 模块引用 / README / 版本门禁全过；`lint` 该文件通过。
+- **边界**：`server/tools/sqlmap` 不入库，换机器需按 FAQ 重新安装或设 `SQLMAP_PATH`；`facts:check` 仍为既有红未处理。
+
+---
 
 ### 2026-12-18 批次 D404 · 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认）
 

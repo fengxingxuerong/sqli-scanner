@@ -292,3 +292,6 @@ ai-report/
 # [D341 2026-11-30] 根级 output/ 是批次排障日志的临时落点（首例：D329 的 d329-*.log）。
 # 同 reports/、logs/ 策略：运行/排障产物不入库，磁盘文件保留；要留证的手工搬到 logs/test-evidence/ 或 docs/。
 /output/
+
+# [D405 2026-12-19] 本机安装的 sqlmap（FAQ 方式二：git clone 到 server/tools/sqlmap），体积大、版本自管，不入库
+server/tools/sqlmap/

@@ -45,13 +45,27 @@ const clampLen = (s, max) => (s.length > max ? s.slice(0, max) : s);
 // 头值拒绝 CR/LF（P2-13：防止经 sqlmap --headers 向目标注入额外请求头）
 const hasCrlf = (s) => /[\r\n]/.test(s);
 
-function resolveInterpreter() {
-  return process.env.PYTHON_PATH || process.env.SQLMAP_PYTHON || 'python3';
+// [D405] 解释器 / 脚本路径解析（参数化 env/platform/dirname/cwd 便于单测）
+export function resolveInterpreter(env = process.env, platform = process.platform) {
+  const explicit = env.PYTHON_PATH || env.SQLMAP_PYTHON;
+  if (explicit) return explicit;
+  // Windows 官方 Python 只有 python.exe（没有 python3.exe），桌面启动器的最小 PATH 也只带进
+  // pythonw 同目录的 python.exe；默认写死 python3 会让默认环境 spawn 直接 ENOENT。
+  return platform === 'win32' ? 'python' : 'python3';
 }
 
-function resolveSqlmapScript() {
-  if (process.env.SQLMAP_PATH) return process.env.SQLMAP_PATH;
-  return path.resolve(__dirname, '../../tools/sqlmap/sqlmap.py');
+export function resolveSqlmapScript(env = process.env, dirname = __dirname, cwd = process.cwd()) {
+  if (env.SQLMAP_PATH) return env.SQLMAP_PATH;
+  // 桌面端 sidecar 是 SEA 单文件 exe（__dirname = exe 所在目录），只算 ../../tools/sqlmap
+  // 会落到 src-tauri/target/tools/... 永远不命中 —— 装好 sqlmap 也报「未找到脚本」。
+  // 依次尝试：源码形态（server/src/engine → server/tools/sqlmap）、以仓库根为 cwd 启动的
+  // 桌面端（启动器把 cwd 设在仓库根）、exe 同目录 tools/sqlmap（打包预留）。
+  const candidates = [
+    path.resolve(dirname, '../../tools/sqlmap/sqlmap.py'),
+    path.resolve(cwd, 'server/tools/sqlmap/sqlmap.py'),
+    path.resolve(dirname, 'tools/sqlmap/sqlmap.py'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
 }
 
 function classify(line) {
@@ -392,6 +406,10 @@ export class SqlmapBridge {
     if (this._running >= this.maxConcurrent) {
       throw new Error(`sqlmap 并发已达上限（${this.maxConcurrent}），请先停止其它扫描或稍后再试。`);
     }
+    // [D405] 参数校验提前到建会话之前：非法输入（缺 url / 非 http(s)）直接抛错给路由回非零错误码，
+    // 不再先建 scanId 再回 code:0（此前只在没装 sqlmap 时被「未找到脚本」挡住，装了才暴露）。
+    const args = buildArgs(input);
+    const py = resolveInterpreter();
 
     const scanId = nanoid(12);
     const rec = { logs: [], vulns: [], state: 'running', child: null, startedAt: Date.now() };
@@ -403,17 +421,6 @@ export class SqlmapBridge {
       engine: 'sqlmap',
       target: { url: input.target && input.target.url },
     });
-
-    const py = resolveInterpreter();
-    let args;
-    try {
-      args = buildArgs(input);
-    } catch (e) {
-      eventBus.emit(scanId, 'scan_error', { message: e.message });
-      rec.state = 'error';
-      this.scans.delete(scanId);
-      return scanId;
-    }
 
     const outDir = path.join(os.tmpdir(), `sqli-scanner-sqlmap-${scanId}`);
     args.push('--output-dir', outDir);
