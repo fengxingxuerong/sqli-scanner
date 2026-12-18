@@ -97,7 +97,10 @@ test('ignoreRedirects: 未开启时仍跟随跳转（回归护栏：最多 5 跳
   let rawCalls = 0;
   client.instance.request = async () => {
     rawCalls++;
-    return { status: 302, headers: { location: 'http://example.com/next' }, data: '' };
+    // 跳转目标用公网 IP 字面量：跟随重定向的每跳 SSRF 校验会走真实 DNS（不经
+    // _assertEgressAllowed stub），域名在 Fake-IP/TUN 代理环境会解析到 198.18.0.0/15
+    // 被判「禁止访问的地址」而恒红；IP 字面量不解析、只判地址段，离线也稳定。
+    return { status: 302, headers: { location: 'http://93.184.216.34/next' }, data: '' };
   };
   await client.request({ method: 'GET', url: 'http://example.com/start', headers: {} });
   assert.equal(rawCalls, 6, '默认应跟随 5 跳（首跳 + 5 次跳转）');

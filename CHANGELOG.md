@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 72 个批次（D321–D405，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 73 个批次（D321–D406，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D406 | 12-19 | 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍） |
 | D405 | 12-19 | 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复 |
 | D404 | 12-18 | 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认） |
 | D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
@@ -87,6 +88,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D406 · 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍）
+
+- **清 3 条服务端单测红**（全量 4689 用例：4680 pass / 3 fail → **4683 pass / 0 fail / 6 skip**）：① `src/tests/useEvents.test.tsx` D402 夹具 3 处 `as any` 改为合法类型（`ScanEvent` 补 `ts` + `payload`、`wafSuggestion` 用 `WafDetectedPayload` 形状），castBudget 守卫 `src/tests` 94→91；② `docs/_complexity-baseline.json` 重生成（删 3 腐烂项 / 下调 11 / 新增 0，205 个函数），`complexityGuard.wiring.test.js` 形态-7 转绿；③ `server/tests/httpClient.protocol.test.js` 重定向 Location 改公网 IP 字面量 `93.184.216.34`（每跳 SSRF 走真实 DNS，本机 Fake-IP 下 example.com→198.18.2.17 被拦恒红；IP 字面量不解析、离线稳定）。
+- **`scripts/ui-layout-check.mjs`**：矩阵里去掉 D392 已移除的 `/exploit` 路由（无此路由 → 3 视口 × 双主题 6 条等 `#main-content` 超时，`test:layout` 长期红）；`--selftest` + `test:layout` 54 项全过。
+- **`facts:refresh`**：README 前端 723→774 / 服务端 4667→4689 / 覆盖率数字 / tests badge 5384→5457，`_facts.json`、`_facts.sources.json`、`docs/质量台账.md` 同步，`facts:check` 转绿。
+- **重测试实测**：`test:coverage:all` frontend exit 0（277.4s）+ server exit 0（312.2s）；`node e2e/run-all.mjs` 通过 28 / 跳过 9 / 失败 2 / 未跑 4（real-mysql-lab 被遗留 dedicated-lab 进程占用 8140、file-read MySQL 沙箱启动超时——均环境原因，停进程 / 单跑复验通过 → 可跑 30/30；未跑 4 缺 MSSQL/Oracle；跳过 9 需外部靶场或按设计）；`acceptance:desktop` 50/50；`acceptance:inject` corrupt-data + engine-crash 全过；`perf:gate` 3/3；`test:layout` 54 项、`test:history` 9 场景、`mutation:quick` PASS 无存活变异；`sqlmap-benchmark`（Python39 pip sqlmap 1.10.7→1.10.12 同版本）：11 场景双方均检中 8 / 仅引擎 3（orderby/time/stacked）/ 仅 sqlmap 0，请求 655 vs 688。新增证据 `e2e/vulnlab-lab/results/external-judge-2026-12-18-d156.md`。
+- **边界**：`acceptance:soak` 未跑；`check:all` 前序门禁全过、唯 `lint:rust` 因本机 cargo 无 `fmt` 子命令跑不了（`rustfmt --check` 单独通过）；sqlmap-benchmark 报告模板写死版本 1.10.7 与「347 vs 862」结论文字陈旧未改。
+
+---
 
 ### 2026-12-19 批次 D405 · 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复
 

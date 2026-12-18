@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5384%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5457%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -403,10 +403,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（723 个用例）
+# 前端测试（774 个用例）
 npm test
 
-# 服务端测试（4667 个用例）
+# 服务端测试（4689 个用例）
 cd server && npm test
 
 # 全部测试
@@ -418,8 +418,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 723/723 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
-- 服务端测试: 4667 用例（4661 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
+- 前端测试: 774/774 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
+- 服务端测试: 4689 用例（4683 pass / 0 fail / 6 skip，并发口径 2026-12-18 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

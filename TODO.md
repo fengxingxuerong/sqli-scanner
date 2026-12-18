@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-12-19 批次 D406 · 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍）
+
+- **修 3 条服务端全量单测红**（`cd server && npm test` 4680/4689 → **4683 pass / 0 fail / 6 skip**）：
+  - `src/tests/useEvents.test.tsx` 的 D402 夹具 3 处 `as any` 改成合法类型（`ScanEvent` 补 `ts` + `payload`，`wafSuggestion` 改 `WafDetectedPayload` 形状），castBudget 守卫 `src/tests` 94 → 91 回落到基线。
+  - `docs/_complexity-baseline.json` 重生成（`--fix-baseline`：删除 3 个腐烂项、下调 11 项、0 新增，205 个函数）；`complexityGuard.wiring.test.js` 形态-7 转绿（`reportAiRoutes.js::<arrow@41>` 等已测不到）。
+  - `server/tests/httpClient.protocol.test.js`「未开启 ignoreRedirects 仍跟随跳转」的跳转 `location` 改用公网 IP 字面量 `93.184.216.34`：每跳 SSRF 校验走真实 DNS（不经 `_assertEgressAllowed` stub），本机 Fake-IP（example.com → 198.18.2.17）下会被判禁止地址而恒红；IP 字面量只判地址段不解析，离线也稳定。
+- **`facts:refresh`**：README 数字刷新（前端 723→774、服务端 4667→4689、覆盖率前端 stmts 89.84 / branch 81.34 / func 86.81、服务端 lines 95.55 / branch 81.76 / func 90.49、tests badge 5384→5457），`docs/_facts.json` / `_facts.sources.json` / `docs/质量台账.md` 同步；`facts:check` 转绿。
+- **`scripts/ui-layout-check.mjs`**：D392 移除利用台前端入口后矩阵里仍留着 `/exploit`（`router.tsx` 无此路由 → 等 `#main-content` 30s 超时，390/768/1440 × 双主题 6 条恒红，`npm run test:layout` 一直红）；移除该路由项后 `--selftest` + `test:layout` 54 项全过。
+- **重测试实测（本轮真实退出码）**：
+  - 单测：前端 97 文件 / 774 全过；服务端 565 文件 / 4689 用例（4683 pass / 0 fail / 6 skip）。
+  - 覆盖率门禁 `test:coverage:all`：frontend exit 0（277.4s）、server exit 0（312.2s）。
+  - e2e `node e2e/run-all.mjs`：通过 28 / 跳过 9 / 失败 2 / 未跑 4。2 条失败均为环境原因并已单跑复验通过（→ 可跑 30/30）：real-mysql-lab 因早前 D405 真机验证遗留的 dedicated-lab 进程占着 8140 端口（停掉后重跑通过）；file-read 因 MySQL 沙箱启动 120s 超时（瞬态，重跑 11.0s 通过）。未跑 4 = MSSQL ×3 + Oracle ×1 缺依赖；跳过 9 = 需外部靶场/引擎（juice-shop、vampi、dvwa、benchmark、extract-proof）+ multi-engine ×3 / dialect-templates 按设计跳过。
+  - 桌面端验收：`acceptance:desktop` **50/50** 连续启停无异常；`acceptance:inject` corrupt-data + engine-crash 全过。
+  - 性能 `perf:gate` **3/3**（请求预算 121+35 持平；10MB 正则 7 条路径全过；导出 10MB / 320 段 p95 0.1ms）。
+  - UI 专项：`test:layout` 54 项全过、`test:history` 9 场景通过。变异 `mutation:quick`：**PASS 无存活变异**（200.0s）。
+  - `sqlmap-benchmark`（装机后首次可跑；先把 Python39 的 pip sqlmap 1.10.7 升到 1.10.12 与 `server/tools/sqlmap` 同版本，`Scripts` 在 PATH 里才可 spawn）：11 场景双方均检中 8、仅引擎 3（orderby / time / stacked）、仅 sqlmap 0；总请求引擎 655 vs sqlmap 688。**报告模板里版本写死 1.10.7、结论段写死「347 vs 862」已陈旧**（harness 模板未改，仅记）。
+  - 新增证据：`e2e/vulnlab-lab/results/external-judge-2026-12-18-d156.md`（VulnLab 三档：low/medium 检出、high 零修复误报，exit 0）。
+- **静态门禁 `check:all`**：lint / typecheck ×3 / defaults / 各守卫 / refs / modules / facts / readme / changelog-index / version / release:check:selftest 全过；唯 `lint:rust` 跑不了（本机 PATH 的 cargo 无 `fmt` 子命令，缺 `cargo-fmt.exe`）——单独用 `rustfmt --edition 2021 --check src-tauri/src/lib.rs src-tauri/src/main.rs` 通过（exit 0）。
+- **未做/边界**：`acceptance:soak`（8h 长稳）未跑；9 个需外部靶场 / ENGINE_JARS 的 e2e 仍跳过；sqlmap-benchmark 模板写死的版本与结论文字未修。
+
+---
+
 ## 2026-12-19 批次 D405 · 安装 sqlmap 环境 + 桌面端默认路径/解释器解析修复
 
 - **安装**：把 sqlmap 1.10.12 装到 `server/tools/sqlmap`（FAQ 方式二默认回退目录，898 文件 / 14.5MB），`.gitignore` 增加 `server/tools/sqlmap/`（本机安装物不入库）；默认环境（不设 `SQLMAP_PATH` / `PYTHON_PATH`）下 `GET /api/sqlmap/status` → `available:true`。

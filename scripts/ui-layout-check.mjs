@@ -154,7 +154,9 @@ async function main() {
     const results = [];
     // 标准视口覆盖全部路由；125%/150%/200% 缩放视口覆盖核心页面与诊断中心。
     const matrix = [
-      { widths: [390, 768, 1440], routes: ['/', '/scan', '/history', '/report/layout-fixture', '/exploit', '/diagnostics'] },
+      // [D406] 去掉 '/exploit'：D392 已移除利用台前端入口（router.tsx 无此路由），
+      // 留着只会等 #main-content 超时（390/768/1440 × 双主题 6 条恒红）。
+      { widths: [390, 768, 1440], routes: ['/', '/scan', '/history', '/report/layout-fixture', '/diagnostics'] },
       { widths: [600, 800, 960], routes: ['/', '/scan', '/history', '/diagnostics'] },
     ];
     for (const theme of ['dark', 'light']) {

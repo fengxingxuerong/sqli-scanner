@@ -296,15 +296,26 @@ describe('useEvents · D402 终态会话不再订阅', () => {
     act(() => {
       useScanStore.setState({
         status: 'completed',
-        events: [{ type: 'scan_completed', scanId: 's1' } as any],
-        wafSuggestion: { vendor: 'cloudflare' } as any,
+        events: [{
+          type: 'scan_completed',
+          scanId: 's1',
+          ts: '2026-01-01T00:00:30Z',
+          payload: {
+            scanId: 's1', engine: 'builtin', status: 'completed',
+            finishedAt: '2026-01-01T00:00:30Z', riskLevel: 'Low', vulnCount: 0,
+          },
+        }],
+        wafSuggestion: {
+          vendors: [{ vendor: 'cloudflare', confidence: 0.9, evidence: 'header: cf-ray' }],
+          suggestions: [{ vendor: 'cloudflare', plugins: [] }],
+        },
       });
     });
     renderHook(() => useEvents('s1'));
     expect(MockEventSource.instances).toHaveLength(0);
     const st = useScanStore.getState();
     expect(st.events).toHaveLength(1);
-    expect(st.wafSuggestion).toEqual({ vendor: 'cloudflare' });
+    expect(st.wafSuggestion?.vendors[0]?.vendor).toBe('cloudflare');
   });
 
   it('终态会话收到 SCAN_NOT_FOUND：作为订阅噪音丢弃，不入事件流（不污染错误计数与耗时）', async () => {
@@ -329,7 +340,14 @@ describe('useEvents · D402 终态会话不再订阅', () => {
 
   it('进行中的会话仍照常订阅（回归：不得把在跑的扫描也拦掉）', () => {
     startSessionBuiltin('s1');
-    act(() => useScanStore.setState({ events: [{ type: 'point_testing', scanId: 's1' } as any] }));
+    act(() => useScanStore.setState({
+      events: [{
+        type: 'point_testing',
+        scanId: 's1',
+        ts: '2026-01-01T00:00:10Z',
+        payload: { pointId: 'p1', technique: 'boolean' },
+      }],
+    }));
     renderHook(() => useEvents('s1'));
     expect(MockEventSource.instances).toHaveLength(1);
   });
