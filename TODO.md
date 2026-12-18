@@ -15,6 +15,82 @@
 
 ---
 
+## 2026-12-18 批次 D402 · 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名）
+
+- **终态会话不再重开 SSE**：回到扫描页时若会话已 `completed / stopped / error`，不再按 scanId 重订阅（服务端对已回收会话回推 `scan_error`「扫描不存在或已结束」，被当成真实错误追加进事件流——实测已完成扫描冒出「错误 2 个」、耗时被拉到 5m57s）；终态下收到的同类噪音不入事件流（`src/hooks/useEvents.ts`）。
+- **目标地址跨路由保留**：`formUrl` / `setFormUrl` 移入 `scanStore`（`reset()` 时清空），离开扫描页再回来输入框不再被清空、右栏摘要不再显示「尚未填写目标地址」。
+- **可操作提示**：启动扫描返回「目标 URL 格式非法」时追加 `scan.errors.urlFormatHint`（「请填写以 http:// 或 https:// 开头的完整地址…」）；新增 `ClosableAlert`，提示框关闭按钮 aria-label 跟随界面语言（中文界面不再出现英文 "Close"）。
+- **内部标记不进用户界面**：诊断页引擎版本不再透出 `versionSource`（如 `env:ENGINE_VERSION`）；`pocBuilder.js` 的 PoC 说明不再出现内部函数名 `buildInjectionRequest` 与配置键 `pocRedactAuth`。
+- **验证**：新增 `src/tests/useEvents.test.tsx`，`src/tests/scanPage.test.tsx` 补「离开再回来目标地址保留」。
+
+---
+
+## 2026-12-18 批次 D401 · 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明
+
+- **改动**：扫描页右栏「授权与扫描边界」「CI 门禁退出码」改为可折叠且默认收起（手风琴，一次只开一块，`aria-expanded` 与展开/收起 aria-label 跟随界面语言），空闲态右栏不再比左侧向导高出一截、左下方不再空出约 300px 白；`CyberPanel` 新增 `collapsed` 属性（只渲染头部）。报告页 AI 行右侧补 `reportExport.aiPipelineHint` 流水线说明。
+- **验证**：新增 `src/tests/scanSidebar.test.tsx`、`src/tests/aiReportSection.test.tsx`；zh/en 文案同步。
+
+---
+
+## 2026-12-18 批次 D400 · 真机验收修复（注释泄漏 / 事件行 [object Object] / 扫描页留白与滚动遮挡 / 英文单复数）
+
+- **改动**：① 报告页 `ReportVerdictHint` 里误写进 JSX 子节点的 `//` 注释会被原样显示到界面 → 移到函数外；② D399 的事件行截断用 `String(ReactNode)` 导致 `http_request` 行整屏变成 `[object Object]` → 改为 CSS 两行截断（`-webkit-line-clamp: 2`），完整原文放 `title`（最多 2000 字符），复制 / 下载日志仍走 `formatEvents` 全量；③ 结果卡 + 进度区收进左栏（修右栏 sticky 比左栏高约 300px 的留白），结果卡加 `scrollMarginTop: 96`，`scrollIntoView` 不再把「扫描完成」标题顶到固定导航栏底下；④ 拖库不可用提示 `dumpHint` 挪到拖库按钮后面同一行；⑤ 英文补 `_one` / `_other` 复数形态（`eventsCount` / `injectionPointCount` / `vulnCount` / `vulnCountSqlmap` / `history.subtitle` / `history.vulns`），`scan.builtinStatus` 改中性措辞。
+- **验证**：新增 `src/tests/eventTimelinePreview.test.tsx`、`src/tests/reportVerdictHint.test.tsx`。
+
+---
+
+## 2026-12-18 批次 D399 · 用户视角体验修复（结果卡前置 / 事件日志截断 / 报告工具栏与失败页）
+
+- **改动**：扫描完成 / 停止后结果卡自动滚入视口，并把结果卡挪到进度区之前（扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志）；事件时间线单行预览限制 320 字符（完整原文挂 `title`）；报告页改用 `PageHeader`，竖向三块按钮收成一层横向 `ReportExportBar`，页头动作拆成 `ReportHeaderActions`（返回 / 刷新 / 续跑）；加载失败改用 `ReportLoadError`（人话提示 + `report.loadErrorHint` 指引 + 重试 / 回首页），不再直接显示 axios 原文；`AiReportSection` 标题与按钮同排；新增 `report.overview`（「报告概览」，避免与页头「检测报告」重名）。
+- **验证**：浅色 / 暗色两版报告加载失败页截图目检。
+
+---
+
+## 2026-12-18 批次 D398 · 对标同类项目优化前端（Hero 工作流预览 / 强度卡片 / 扫描摘要 / 暗色报告对比度）
+
+- **改动**：首页 Hero 右侧新增终端风「本地扫描工作流」预览卡（`HeroPreview`：引擎 / 检测 / 报告 / 自动化四行 + 授权脚注，纯展示），Hero 改两栏网格；三档扫描强度预设加图标与短标签（`ScanWizardControls`，`fullWidth`，未选时按 `standard` 高亮）；扫描页右栏新增「本次扫描摘要」`ScanSummaryPanel`（目标地址 / 检测引擎 / 扫描强度 / 自动发现）；`PageHeader` 新增 `titleEnd` 属性（`ScanWizardHeader` 改用它并在标题旁放 `InfoHint`）；`VulnDetail` 的复制框与 PoC 块由固定 `#f5f5f5` / `#1e1e1e` 改走 `--cy-bg` / `--cy-text` 变量，`index.css` 把 `bg-gray-50` / `text-gray-700` 等旧 Tailwind 固定色类统一覆写为 `--cy-*`，`terminal-block` 补浅色样式。
+- **验证**：首页浅色、扫描页暗色截图目检。
+
+---
+
+## 2026-12-18 批次 D397 · AI 报告读取支持台账兜底，修复桌面端报「扫描任务不存在」
+
+- **问题**：桌面端 Worker 模式下扫描结束后内存镜像会按 TTL 回收，`POST /api/scan/:id/report/ai` 只查 `sm.scans`，导致已完成扫描仍回 404「扫描任务不存在」。
+- **实现**：`server/src/api/reportAiRoutes.js` 新增 `resolveReportForAi`（内存 `sm.getReport` 优先，未命中读台账 `readReport(scanId)` 并 `attachTriage`）；错误到 HTTP 状态映射拆成 `aiErrorStatus` / `respondAiError`（429 / 404 / 409 / 503 / 502）。
+- **验证**：新增 `server/tests/reportAiLedgerFallback.test.js`。
+
+---
+
+## 2026-12-18 批次 D396 · 前端视觉美化（环境光晕 / 玻璃顶栏 / 卡片层次 / 主题按钮）
+
+- **改动**：`index.css` 给 body 叠低饱和径向渐变（暗色偏青紫、浅色偏蓝紫）+ 顶部椭圆遮罩点阵；`TopBar` 改 `position: sticky` 半透明渐变玻璃（`backdrop-filter: blur(18px) saturate(160%)` + 底部投影，暗 / 浅两套）；`App.tsx` 的主题组件覆写按明暗拆成 `buildThemeComponents(dark)`（主按钮 / 输入框 / 卡片 / 进度条 / 滚动条分别取色）；`.glass` 改渐变玻璃 + 内高光；`CyberPanel` 头部、`CyberStat`、`PageHeader`、`HomeGuide`、`TopNav` 激活态、`HistoryRowCard` 悬停阴影、Hero `heroRootSx` / `ctaSx` 跟随主题取色；`LlmSettingsSection` 对缺失 `apiClient.llmSettings` 的测试 / 精简环境静默跳过。
+- **验证**：首页浅色、暗色两版截图目检。
+
+---
+
+## 2026-12-18 批次 D395 · 扫描页高级设置新增 LLM API 配置与热重载
+
+- **问题**：AI 报告此前只能通过 `AI_REPORT_*` 环境变量启用，桌面端用户没有可填入口。
+- **实现**：服务端新增 `server/src/services/llmSettings.js`——设置落盘 `<ledger>/llm-settings.json`（`SQLI_LLM_SETTINGS_FILE` 可覆盖），字段 `apiBase` / `apiKey` / `models{analyst,writer,reviewer}`；`maskApiKey` 只回 `****末4位`；`apiBase` 必须 http(s)，`apiKey` 留空沿用已保存 Key、`clearKey: true` 清除；启动时只补齐未设置的环境变量，保存时强制回写。新增 `server/src/api/settingsRoutes.js`：`GET /api/settings/llm`、`PUT /api/settings/llm`（保存后 `reloadAiConfig()` 立即生效，无需重启）；`loadEnv.js` 在业务模块求值前套用已存设置。前端新增 `LlmSettingsSection`（接口地址 / API Key / 三角色模型，挂进 `ScanConfigPanel` 高级设置）与 `apiClient.llmSettings.get/save`，zh/en 文案与 README 端点表、`docs/api.md` 同步。
+- **验证**：新增 `server/tests/llmSettings.test.js`、`src/tests/llmSettingsSection.test.tsx`；`server/tests/openapi.d357.test.js` 同步。
+
+---
+
+## 2026-12-18 批次 D394 · 修复白天 / 浅色主题多处低对比度与深底失配
+
+- **问题**：浅色主题下顶栏两支都是暗底、主色仍是霓虹青 `#00d4ff`（白底对比 < 2:1）、Hero `.glass` 写死暗底（深色标题落在深灰底上）、`InfoHint` Popover 固定深底上正文仍是深色——导航、链接、帮助图标发白看不清。
+- **实现**：`App.tsx` 色盘按 `DARK_PALETTE_EXTRA` / `LIGHT_PALETTE_EXTRA` 分流（浅色 primary `#0369a1`、secondary `#6d28d9`、error `#dc2626`、warning `#b45309`、success `#15803d`、info `#0369a1`）；`TopBar` 按实际生效主题取白底深字 / 暗底浅字；`TopNav` / `TopBarControls` / `MobileNavigation` / `HelpCenter` / `OnboardingTour` / `InfoHint` 的固定色改走 `--cy-*` 变量；`InfoHint` Popover 正文显式 `#e2e8f0`；`index.css` 补 `[data-theme='light'] .glass` 浅色玻璃。
+
+---
+
+## 2026-12-18 批次 D393 · 修复暗色 / 浅色主题低对比度文字看不清
+
+- **问题**：暗色 `text.secondary` `#64748b` 在 `#0a0e16` / `#111827` 上仅约 3.7:1；浅色 `text.disabled` 默认 `rgba(0,0,0,0.38)` 约 2.8:1；事件时间线与 sqlmap 日志写死 Material 旧色板（`#1565c0` / `#2e7d32` / `#374151` …），在暗色终端底 `#0b0d13` 上只有 2~3:1；报告风险等级文字（Low `#2e7d32`）在暗卡片上约 2.6:1。
+- **实现**：`App.tsx` 暗色 `text.secondary → #94a3b8`（≈6.4:1）、`disabled → #7d8ba1`（≈4.9:1），浅色 `disabled → #64748b`（≈4.8:1）；`progressUtils.tsx` 的 `EVENT_STYLE` / `LOG_COLOR` / `renderSecondary` 与 `ReportPage.tsx` 的 `SQLMAP_LOG_COLOR` 改走 `--cy-*` 变量；`cyber.css` 提亮 `--cy-text-faint`（`#64748b → #8494ab`）并新增 `--risk-text-critical/high/medium/low`（暗 / 浅两套）；`ReportSummarySection` 风险等级文字改用该变量。
+- **验证**：`src/tests/liveActivity.test.tsx`、`src/tests/progressUtils.test.tsx` 期望值同步。
+
+---
+
 ## 2026-12-18 批次 D392 · 移除利用台前端入口
 
 - **改动**：顶栏、路由、报告详情按钮不再暴露 `/exploit`；页面源码与后端 API 保留，以后需要再恢复。

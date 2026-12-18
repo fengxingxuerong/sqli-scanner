@@ -7,7 +7,7 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 60 个批次（D321–D403，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
+**本段覆盖 70 个批次（D321–D403，2026-11-25 → 2026-12-18）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
@@ -15,6 +15,16 @@
 | 批次 | 日期 | 主题 |
 |---|---|---|
 | D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
+| D402 | 12-18 | 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名） |
+| D401 | 12-18 | 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明 |
+| D400 | 12-18 | 真机验收修复（注释泄漏 / 事件行 [object Object] / 扫描页留白与滚动遮挡 / 英文单复数） |
+| D399 | 12-18 | 用户视角体验修复（结果卡前置 / 事件日志截断 / 报告工具栏与失败页） |
+| D398 | 12-18 | 对标同类项目优化前端（Hero 工作流预览 / 强度卡片 / 扫描摘要 / 暗色报告对比度） |
+| D397 | 12-18 | AI 报告读取支持台账兜底，修复桌面端报「扫描任务不存在」 |
+| D396 | 12-18 | 前端视觉美化（环境光晕 / 玻璃顶栏 / 卡片层次 / 主题按钮） |
+| D395 | 12-18 | 扫描页高级设置新增 LLM API 配置与热重载 |
+| D394 | 12-18 | 修复白天 / 浅色主题多处低对比度与深底失配 |
+| D393 | 12-18 | 修复暗色 / 浅色主题低对比度文字看不清 |
 | D392 | 12-18 | 移除利用台前端入口 |
 | D391 | 12-18 | 无参数目标自动发现：给一个根 URL 就能扫描 |
 | D390 | 12-18 | 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观 |
@@ -83,6 +93,95 @@
 - **真机实测发现并修复**：① 导入清单后右栏被 flex 压扁（`scrollHeight == clientHeight`），「开始批量扫描」被裁在窗口外且滚不动 → 两个面板改为自然高度、超出交给右栏滚动，导入成功后自动滚入可视区（含面板已展开时再导入）；② 顶栏呼吸灯在批量两条扫描交接的间隙熄灭 → 改为 `status === 'running' || batchRunning`；③ 英文界面「Batch scan（2）」全角括号与「1 params」→ 计数文案走 i18n、参数/漏洞计数改中性写法。
 - **验证**：真机（靶场 `127.0.0.1:8140`）粘贴 3 条串行得 2 / 3 / 0 漏洞、切到历史页不中断；5 条跑到第 4 条时「停止整批」→ 第 4 条已停止、第 5 条已跳过；HAR 经原生文件对话框导入；sqlmap 下禁用提示正常。前端 **97 文件 / 768 测试全绿**，服务端相关 42 条全绿；`typecheck:frontend` / `lint`（4 个既有 warning）/ 复杂度 / 嵌套 / 架构 / 重复代码门禁通过。
 - **边界**：首版不支持 sqlmap 引擎与拖库；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
+
+### 2026-12-18 批次 D402 · 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名）
+
+- **终态会话不再重开 SSE**（`src/hooks/useEvents.ts`）：回到扫描页时若当前会话已 `completed / stopped / error`，不再按 scanId 重订阅；终态下收到的「扫描不存在或已结束」型 `scan_error`（`SCAN_NOT_FOUND=2001`）视为订阅噪音不入事件流。真机实测旧行为会让已完成扫描冒出「错误 2 个」、总耗时从 11.2s 被拉到 5m57s。
+- **目标地址跨路由保留**：`formUrl` / `setFormUrl` 移入 `scanStore`（`reset()` 时清空），离开扫描页再回来输入框不再被清空。
+- **可操作提示**：启动扫描返回 `INVALID_PARAM` 且消息含 URL 时追加 `scan.errors.urlFormatHint`（「请填写以 http:// 或 https:// 开头的完整地址…」）；新增 `ClosableAlert`，提示框关闭按钮 aria-label 跟随界面语言（中文界面不再出现英文 "Close"）。
+- **内部标记不进用户界面**：诊断页引擎版本不再透出 `versionSource`（如 `env:ENGINE_VERSION`）；`server/src/engine/pocBuilder.js` 的 PoC 说明不再出现内部函数名 `buildInjectionRequest` 与配置键 `pocRedactAuth`（改为「由引擎按扫描时的实际请求还原」「凭据头（Cookie / Authorization 等）已脱敏」，note 为空时不留前导分号）。
+- **验证**：新增 `src/tests/useEvents.test.tsx`，`src/tests/scanPage.test.tsx` 补「离开再回来目标地址保留」。
+
+---
+
+### 2026-12-18 批次 D401 · 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明
+
+- **扫描页右栏**（`ScanSidebar` / `CyberPanel`）：`CyberPanel` 新增 `collapsed` 属性（只渲染头部）；「授权与扫描边界」「CI 门禁退出码」两块改为可折叠且默认收起，手风琴（一次只开一块，`aria-expanded` 与展开/收起 aria-label 跟随界面语言）。原因：空闲态右栏比左侧向导高出一大截，左下方空出约 300px 白。
+- **报告页 AI 行**（`AiReportSection`）：右侧补 `reportExport.aiPipelineHint` 流水线说明（原来右半边全空，用户不知道点了会得到什么）。
+- **验证**：新增 `src/tests/scanSidebar.test.tsx`、`src/tests/aiReportSection.test.tsx`；zh/en 文案同步。
+
+---
+
+### 2026-12-18 批次 D400 · 真机验收修复（注释泄漏 / 事件行 [object Object] / 扫描页留白与滚动遮挡 / 英文单复数）
+
+- **注释泄漏**：`ReportVerdictHint` 里一行 `// [D399] …` 写进了 JSX 子节点被当成页面文字渲染 → 移到函数外；标签沿用 `report.overview`（「报告概览」）。
+- **事件行 `[object Object]`**：D399 的 320 字符截断把 `ReactNode` 用 `String(...)` 转成字符串，`http_request` 行整屏变成 `[object Object]` → 改为 CSS 两行截断（`-webkit-line-clamp: 2`），完整原文放 `title`（最多 2000 字符），复制 / 下载日志仍走 `formatEvents` 全量。
+- **扫描页留白与滚动遮挡**：结果卡 + 进度区收进左栏（右栏 sticky 比左栏高约 300px 的留白消失）；结果卡 `scrollMarginTop: 96`，`scrollIntoView` 不再把「扫描完成」标题顶到固定导航栏底下。
+- **导出工具条**：拖库不可用提示 `dumpHint` 直接跟在拖库按钮后面，不再另起一行留白。
+- **英文单复数**：`eventsCount` / `injectionPointCount` / `vulnCount` / `vulnCountSqlmap` / `history.subtitle` / `history.vulns` 补 `_one` / `_other`；`scan.builtinStatus` 改写为中性措辞。
+- **验证**：新增 `src/tests/eventTimelinePreview.test.tsx`、`src/tests/reportVerdictHint.test.tsx`。
+
+---
+
+### 2026-12-18 批次 D399 · 用户视角体验修复（结果卡前置 / 事件日志截断 / 报告工具栏与失败页）
+
+- **扫描页**：结果卡移到进度区之前，并在 `completed / stopped` 时自动 `scrollIntoView`——扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
+- **事件时间线**：单行预览截断到 320 字符，完整原文放 `title` 悬停可见（引擎原始事件常夹带 3000+ 字符的 HTML / JSON）。
+- **报告页**：页头改用 `PageHeader`；竖向三块按钮收成一层横向工具条（`ReportExportBar`）；返回 / 刷新 / 续跑拆到 `ReportHeaderActions`；加载失败改用 `ReportLoadError`（人话提示 + `report.loadErrorHint` 指引 + 重试 / 回首页），不再直接显示 axios 原文；`AiReportSection` 标题与按钮同排；新增 `report.overview`（「报告概览」，避免与页头「检测报告」重名）。
+- **验证**：浅色 / 暗色两版报告加载失败页截图目检。
+
+---
+
+### 2026-12-18 批次 D398 · 对标同类项目优化前端（Hero 工作流预览 / 强度卡片 / 扫描摘要 / 暗色报告对比度）
+
+- **首页 Hero**：右侧新增终端风「本地扫描工作流」预览卡 `HeroPreview`（引擎 / 检测 / 报告 / 自动化四行 + 授权脚注，纯展示无副作用），Hero 改两栏网格填补右侧留白。
+- **扫描强度预设**：三档 `ToggleButton` 加图标与短标签（`scan.presetTagQuick/Standard/Deep`），`fullWidth`，未选时按 `standard` 高亮（`ScanWizardControls`）。
+- **扫描页右栏**：新增「本次扫描摘要」`ScanSummaryPanel`（目标地址 / 检测引擎 / 扫描强度 / 自动发现）；`ScanWizardHeader` 改用 `PageHeader`（新增 `titleEnd` 属性放 `InfoHint`）。
+- **报告对比度**：`VulnDetail` 的复制框与 PoC 块由固定 `#f5f5f5` / `#1e1e1e` 改为 `--cy-bg` / `--cy-text` 变量；`index.css` 把 `bg-gray-50` / `text-gray-700` 等旧 Tailwind 固定色类统一覆写为 `--cy-*` 变量，`terminal-block` 补浅色样式。
+- **验证**：首页浅色、扫描页暗色截图目检。
+
+---
+
+### 2026-12-18 批次 D397 · AI 报告读取支持台账兜底，修复桌面端报「扫描任务不存在」
+
+- **问题**：桌面端 Worker 模式下扫描结束后内存镜像会按 TTL 回收（`scans` 里已无该 id），`POST /api/scan/:id/report/ai` 只查 `sm.scans` ⇒ 已完成扫描也回 404「扫描任务不存在」。
+- **修法**：`server/src/api/reportAiRoutes.js` 新增 `resolveReportForAi`——内存 `sm.getReport` 优先，未命中读台账 `readReport(scanId)` 并 `attachTriage`；错误 → HTTP 状态映射拆成 `aiErrorStatus` / `respondAiError`（429 / 404 / 409 / 503 / 502）。
+- **验证**：新增 `server/tests/reportAiLedgerFallback.test.js`。
+
+---
+
+### 2026-12-18 批次 D396 · 前端视觉美化（环境光晕 / 玻璃顶栏 / 卡片层次 / 主题按钮）
+
+- **环境光晕与点阵**：`index.css` 给 body 叠低饱和径向渐变（暗色偏青紫、浅色偏蓝紫）+ 顶部椭圆遮罩点阵；`::selection`、滚动条、字体平滑同步。
+- **玻璃顶栏**：`TopBar` 改 `position: sticky` 半透明渐变 + `backdrop-filter: blur(18px) saturate(160%)` + 底部投影（暗 / 浅两套）。
+- **组件层次**：`App.tsx` 的主题覆写按明暗拆成 `buildThemeComponents(dark)`（主按钮 `PRIMARY_BTN_*`、输入框 `INPUT_FIELD_*`、卡片 `CARD_*`、进度条 / 滚动条分别取色）；`.glass` 改渐变玻璃 + 内高光；`CyberPanel` 头部、`CyberStat` 图标底、`PageHeader`、`HomeGuide`、`TopNav` 激活态渐变、`HistoryRowCard` 悬停阴影、Hero `heroRootSx` / `ctaSx` 跟随主题；`LlmSettingsSection` 对缺失 `apiClient.llmSettings` 的测试 / 精简环境静默跳过。
+- **验证**：首页浅色、暗色两版截图目检。
+
+---
+
+### 2026-12-18 批次 D395 · 扫描页高级设置新增 LLM API 配置与热重载
+
+- **背景**：AI 报告此前只能通过 `AI_REPORT_*` 环境变量启用，桌面端用户没有可填入口。
+- **服务端**：新增 `server/src/services/llmSettings.js`——设置落盘 `<ledger>/llm-settings.json`（`SQLI_LLM_SETTINGS_FILE` 可覆盖），字段 `apiBase` / `apiKey` / `models{analyst,writer,reviewer}`（默认模型与 ReportAI 历史默认一致）；`maskApiKey` 只回 `****末4位`；`saveLlmSettings` 校验 `apiBase` 必须 http(s)，`apiKey` 留空沿用已保存 Key、`clearKey: true` 清除；`applyLlmSettingsToEnv` 启动时只补齐未设置的环境变量、保存时强制回写。新增 `server/src/api/settingsRoutes.js`：`GET /api/settings/llm`、`PUT /api/settings/llm`（保存后 `reloadAiConfig()` 立即生效，无需重启）；`loadEnv.js` 在业务模块求值前套用已存设置。
+- **前端**：新增 `LlmSettingsSection`（接口地址 / API Key / 三角色模型，挂进 `ScanConfigPanel` 高级设置）；`apiClient.llmSettings.get()/save()`；zh/en 文案与 README 端点表、`docs/api.md` 同步。
+- **验证**：新增 `server/tests/llmSettings.test.js`、`src/tests/llmSettingsSection.test.tsx`；`server/tests/openapi.d357.test.js` 同步。
+
+---
+
+### 2026-12-18 批次 D394 · 修复白天 / 浅色主题多处低对比度与深底失配
+
+- **问题**：白天模式下顶栏两支都是暗底、主色仍是霓虹青 `#00d4ff`（白底上 < 2:1）、Hero `.glass` 写死暗底（深色标题落在深灰底上）、`InfoHint` Popover 固定深底上正文仍是深色，导航 / 链接 / 帮助图标发白看不清。
+- **修法**：`App.tsx` 色盘按模式分流 `DARK_PALETTE_EXTRA` / `LIGHT_PALETTE_EXTRA`（浅色 primary `#0369a1`、secondary `#6d28d9`、error `#dc2626`、warning `#b45309`、success `#15803d`、info `#0369a1`）；`TopBar` 按实际生效主题取白底深字 / 暗底浅字；`TopNav` / `TopBarControls` / `MobileNavigation` / `HelpCenter` / `OnboardingTour` / `InfoHint` 的固定色改走 `--cy-*` 变量；`InfoHint` Popover 正文显式 `#e2e8f0`；`index.css` 补 `[data-theme='light'] .glass` 浅色玻璃。
+
+---
+
+### 2026-12-18 批次 D393 · 修复暗色 / 浅色主题低对比度文字看不清
+
+- **问题**：暗色 `text.secondary` `#64748b` 在 `#0a0e16` / `#111827` 上约 3.7:1；浅色 `text.disabled` 默认 `rgba(0,0,0,0.38)` 约 2.8:1；事件时间线 / sqlmap 日志写死 Material 旧色板（`#1565c0` / `#2e7d32` / `#374151` …），在暗色终端底 `#0b0d13` 上只有 2~3:1；报告风险等级文字（Low `#2e7d32`）在暗卡片上约 2.6:1。
+- **修法**：`App.tsx` 暗色 `text.secondary → #94a3b8`（≈6.4:1）、`disabled → #7d8ba1`（≈4.9:1），浅色 `disabled → #64748b`（≈4.8:1）；`progressUtils.tsx` 的 `EVENT_STYLE` / `LOG_COLOR` / `renderSecondary` 与 `ReportPage.tsx` 的 `SQLMAP_LOG_COLOR` 改走 `--cy-*` 变量；`cyber.css` 提亮 `--cy-text-faint`（`#64748b → #8494ab`）并新增 `--risk-text-critical/high/medium/low`（暗 / 浅两套）；`ReportSummarySection` 风险等级文字改用该变量。
+- **验证**：`src/tests/liveActivity.test.tsx`、`src/tests/progressUtils.test.tsx` 期望值同步。
 
 ---
 
