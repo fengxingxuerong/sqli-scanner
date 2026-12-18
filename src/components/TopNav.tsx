@@ -16,10 +16,11 @@ import { useScanStore } from '../store/scanStore';
 import CyberLed from './cyber/CyberLed';
 import { runGuardedLeave } from '../shared/unsavedGuard';
 
+// [D394] 激活态走 CSS 变量：白天模式用深青（白底可读），暗色保留霓虹青
 const ACTIVE_SX = {
-  borderColor: 'rgba(0,212,255,0.4)',
-  color: '#00d4ff',
-  boxShadow: '0 0 12px rgba(0,212,255,0.15)',
+  borderColor: 'var(--cy-cyan-soft)',
+  color: 'var(--cy-cyan)',
+  boxShadow: '0 0 0 1px var(--cy-cyan-faint)',
 };
 
 export default function TopNav({ vertical = false, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {

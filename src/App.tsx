@@ -60,6 +60,35 @@ function EngineGate({ ready, error, onRetry, children }: { ready: boolean; error
   return <WaitingStatus startup />;
 }
 
+// [D394] 主题色盘按模式分流：浅色下 primary/info 若沿用霓虹青 #00d4ff，白底上对比度不足 2:1，
+// 文字按钮（如「查看全部」）、链接、帮助图标都会发白看不清；浅色换同色相深青 #0369a1。
+const DARK_PALETTE_EXTRA = {
+  primary: { main: '#00d4ff', light: '#33dfff', dark: '#0099cc', contrastText: '#0a0e16' },
+  secondary: { main: '#8b5cf6', light: '#a78bfa', dark: '#6d28d9' },
+  error: { main: '#ef4444' },
+  warning: { main: '#fbbf24' },
+  success: { main: '#22c55e' },
+  info: { main: '#00d4ff' },
+  background: { default: '#0a0e16', paper: '#111827' },
+  // [D393] 暗色辅助文字提亮：旧值 #64748b 在 #0a0e16/#111827 上仅约 3.7:1，小字发灰看不清；
+  // 次级文字 #94a3b8（≈6.4:1）、提示/禁用文字 #7d8ba1（≈4.9:1）均过 WCAG AA。
+  text: { primary: '#e2e8f0', secondary: '#94a3b8', disabled: '#7d8ba1' },
+};
+
+const LIGHT_PALETTE_EXTRA = {
+  primary: { main: '#0369a1', light: '#0284c7', dark: '#075985', contrastText: '#ffffff' },
+  secondary: { main: '#6d28d9', light: '#7c3aed', dark: '#5b21b6' },
+  // [D394] 浅色下语义色作为文字色（如 warning.main 的「结论不可信」、success.main 的退出码）
+  // 需压深到白底 AA：原 #fbbf24/#22c55e/#ef4444 在白底只有 1.9~3.7:1。
+  error: { main: '#dc2626' },
+  warning: { main: '#b45309' },
+  success: { main: '#15803d' },
+  info: { main: '#0369a1' },
+  background: { default: '#f0f4f8', paper: '#ffffff' },
+  // [D393] 浅色提示/禁用文字由默认 rgba(0,0,0,0.38)（≈2.8:1）改为 #64748b（≈4.8:1），说明类小字可读。
+  text: { primary: '#0f172a', secondary: '#475569', disabled: '#64748b' },
+};
+
 // 顶层主题 Provider：动态 createTheme，主题模式持久化到 localStorage
 function AppThemeProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -115,24 +144,7 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
   const theme = createTheme({
     palette: {
       mode: effectiveMode,
-      primary: { main: '#00d4ff', light: '#33dfff', dark: '#0099cc', contrastText: '#0a0e16' },
-      secondary: { main: '#8b5cf6', light: '#a78bfa', dark: '#6d28d9' },
-      error: { main: '#ef4444' },
-      warning: { main: '#fbbf24' },
-      success: { main: '#22c55e' },
-      info: { main: '#00d4ff' },
-      ...(effectiveMode === 'dark'
-        ? {
-            background: { default: '#0a0e16', paper: '#111827' },
-            // [D393] 暗色辅助文字提亮：旧值 #64748b 在 #0a0e16/#111827 上仅约 3.7:1，小字发灰看不清；
-            // 次级文字 #94a3b8（≈6.4:1）、提示/禁用文字 #7d8ba1（≈4.9:1）均过 WCAG AA。
-            text: { primary: '#e2e8f0', secondary: '#94a3b8', disabled: '#7d8ba1' },
-          }
-        : {
-            background: { default: '#f0f4f8', paper: '#ffffff' },
-            // [D393] 浅色提示/禁用文字由默认 rgba(0,0,0,0.38)（≈2.8:1）改为 #64748b（≈4.8:1），说明类小字可读。
-            text: { primary: '#0f172a', secondary: '#475569', disabled: '#64748b' },
-          }),
+      ...(effectiveMode === 'dark' ? DARK_PALETTE_EXTRA : LIGHT_PALETTE_EXTRA),
     },
     typography: {
       fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -189,7 +201,7 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
               '&:hover': { background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)', boxShadow: '0 0 30px rgba(0, 212, 255, 0.4)' },
             },
             '&.MuiButton-outlinedPrimary': {
-              borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(0, 212, 255, 0.5)',
+              borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(3, 105, 161, 0.4)',
               '&:hover': { borderColor: '#00d4ff', bgcolor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.08)' : 'rgba(0, 212, 255, 0.04)' },
             },
           },

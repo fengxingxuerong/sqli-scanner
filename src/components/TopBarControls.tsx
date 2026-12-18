@@ -15,7 +15,7 @@ export default function TopBarControls({ onHelp, compact = false }: { onHelp: ()
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
       <Tooltip title={t('topbar.helpTip')} placement="bottom" arrow>
         <IconButton size="small" aria-label={t('topbar.help')} onClick={onHelp}
-          sx={{ ...controlSx, color: compact ? 'text.primary' : 'primary.main', border: '1px solid rgba(0, 212, 255, 0.25)' }}>
+          sx={{ ...controlSx, color: compact ? 'text.primary' : 'var(--cy-cyan)', border: '1px solid var(--cy-line-strong)' }}>
           <HelpOutlineIcon fontSize="small" />
         </IconButton>
       </Tooltip>

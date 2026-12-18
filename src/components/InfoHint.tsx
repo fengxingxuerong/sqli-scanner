@@ -30,13 +30,13 @@ export default function InfoHint({ text, rich = false, title }: InfoHintProps) {
       sx={{
         p: 0.25,
         ml: 0.5,
-        color: 'rgba(0, 212, 255, 0.7)',
-        border: '1px solid rgba(0, 212, 255, 0.25)',
-        backgroundColor: 'rgba(0, 212, 255, 0.06)',
+        color: 'var(--cy-cyan)',
+        border: '1px solid var(--cy-line-strong)',
+        backgroundColor: 'var(--cy-cyan-faint)',
         '&:hover': {
-          color: '#00d4ff',
-          backgroundColor: 'rgba(0, 212, 255, 0.14)',
-          boxShadow: '0 0 10px rgba(0, 212, 255, 0.25)',
+          color: 'var(--cy-cyan)',
+          backgroundColor: 'var(--cy-cyan-faint)',
+          boxShadow: '0 0 0 1px var(--cy-cyan-soft)',
         },
         '& .MuiSvgIcon-root': { fontSize: 15 },
       }}
@@ -81,7 +81,9 @@ export default function InfoHint({ text, rich = false, title }: InfoHintProps) {
             {title}
           </Typography>
         )}
-        <Typography variant="body2" sx={{ lineHeight: 1.7 }}>
+        {/* Popover 纸面是固定深底（rgba(17,24,39,0.95)），正文必须显式用浅色，
+            否则浅色主题下默认 text.primary(#0f172a) 落在深底上看不清 */}
+        <Typography variant="body2" sx={{ lineHeight: 1.7, color: '#e2e8f0' }}>
           {text}
         </Typography>
       </Popover>

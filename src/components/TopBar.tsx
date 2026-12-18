@@ -34,7 +34,7 @@ function TopBarBrand({ compact }: { compact: boolean }) {
         </Box>
       </Box>
       {compact ? (
-        <Typography variant="h6" noWrap sx={{ color: '#e2e8f0', minWidth: 0 }}>{t(pageKey)}</Typography>
+        <Typography variant="h6" noWrap sx={{ color: 'text.primary', minWidth: 0 }}>{t(pageKey)}</Typography>
       ) : (
         <>
           <Typography variant="h6" component={RouterLink} to="/"
@@ -43,13 +43,13 @@ function TopBarBrand({ compact }: { compact: boolean }) {
               runGuardedLeave(t('common.unsavedConfirm'), () => navigate('/'));
             }}
             sx={{ fontWeight: 700, textDecoration: 'none',
-            color: '#e2e8f0', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>{t('app.title')}</Typography>
+            color: 'text.primary', letterSpacing: '-0.01em', whiteSpace: 'nowrap' }}>{t('app.title')}</Typography>
           <Tooltip
             arrow
             placement="bottom"
             title={`${t('common.buildInfoShort')}: ${formatBuildTime(APP_BUILD_TIME) || '—'} · ${APP_SOURCE_REV}`}
           >
-            <Typography variant="caption" className="mono" sx={{ color: 'rgba(0, 212, 255, 0.55)', fontWeight: 600, cursor: 'default' }}>
+            <Typography variant="caption" className="mono" sx={{ color: 'var(--cy-cyan)', fontWeight: 600, cursor: 'default' }}>
               v{APP_VERSION}
             </Typography>
           </Tooltip>
@@ -60,7 +60,8 @@ function TopBarBrand({ compact }: { compact: boolean }) {
 }
 
 export default function TopBar() {
-  const { mode } = useThemeMode();
+  const { effectiveMode } = useThemeMode();
+  const dark = effectiveMode === 'dark';
   // The full title, navigation and settings need more room than the tablet viewport provides.
   const compact = useMediaQuery('(max-width:1199.95px)');
   const [helpOpen, setHelpOpen] = useState(false);
@@ -68,10 +69,14 @@ export default function TopBar() {
 
   return (
     <AppBar position="static" elevation={0} sx={{
-      background: mode === 'dark'
+      // [D394] 顶栏按「实际生效主题」取色：旧实现按 mode 判断且两支都是暗底，
+      // 白天模式下黑底配深色文字，导航与右上角按钮几乎看不见。浅色改为白底深字。
+      background: dark
         ? 'linear-gradient(90deg, #0a0e16 0%, #111827 100%)'
-        : 'linear-gradient(90deg, #0a0e16 0%, #1a1a2e 100%)',
-      borderBottom: '1px solid rgba(0, 212, 255, 0.15)', backdropFilter: 'blur(8px)',
+        : 'linear-gradient(90deg, #ffffff 0%, #f1f5f9 100%)',
+      color: dark ? '#e2e8f0' : '#0f172a',
+      borderBottom: dark ? '1px solid rgba(0, 212, 255, 0.15)' : '1px solid rgba(3, 105, 161, 0.16)',
+      backdropFilter: 'blur(8px)',
     }}>
       <Toolbar sx={{ minHeight: '56px !important', gap: 1 }}>
         <TopBarBrand compact={compact} />
