@@ -160,6 +160,27 @@ function stopLabs() {
 // 「已供应在旧位置的机器怎么搬」没做——本组函数补上：规划（纯函数）+ 应用（copy→校验→才删源）。
 
 /**
+ * [D407 2026-12-19] 递归目录复制（mkdir + readdir + copyFile），**不用 `fs.cpSync`**。
+ * 为什么：本机实测（Node 22.23.x / Windows / 用户目录含中文「（无密码）」）——
+ * `fs.cpSync` 的任一参数只要带非 ASCII 分量，进程直接 `0xC0000409` 崩掉或报
+ * `EIO Access denied`：`labs --selftest` 的迁移用例在 `%TEMP%` 下必失败（gate:close 的
+ * `labs:selftest` 是必过项）。同路径下 mkdir/readdir/copyFile 实测正常。
+ * @param {string} src 源路径（文件或目录）
+ * @param {string} dest 目标路径
+ */
+function copyTree(src, dest) {
+  if (fs.statSync(src).isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const e of fs.readdirSync(src, { withFileTypes: true })) {
+      copyTree(path.join(src, e.name), path.join(dest, e.name));
+    }
+    return;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+}
+
+/**
  * 规划迁移：旧目录里的每个条目，仓内没有 ⇒ move；两边都有 ⇒ keep-both
  * （解析顺序 env > 仓内 > TEMP，仓内副本优先，旧件不动也不删）。
  * @param {{sourceDir: string, destDir: string}} dirs 源（旧默认 %TEMP%\verify-labs）与目标（仓内 .verify-labs）
@@ -256,7 +277,7 @@ function selftest(labs) {
     const caseMove = plan.entries.find((e) => e.entry === 'VAmPI-master')?.action === 'move';
     const caseMissing = planMigration({ sourceDir: path.join(tmpRoot, 'nope'), destDir: dst }, io).sourceMissing === true;
     const { moved, failed } = applyMigration({ sourceDir: src, destDir: dst }, plan.entries, {
-      copy: (a, b) => fs.cpSync(a, b, { recursive: true }),
+      copy: copyTree,
       rm: (p) => fs.rmSync(p, { recursive: true, force: true }),
       pathExists: (p) => fs.existsSync(p),
       join: path.join,
@@ -294,7 +315,7 @@ function runMigration(argv) {
     return;
   }
   const { moved, failed } = applyMigration({ sourceDir, destDir }, plan.entries, {
-    copy: (a, b) => fs.cpSync(a, b, { recursive: true }),
+    copy: copyTree,
     rm: (p) => fs.rmSync(p, { recursive: true, force: true }),
     pathExists: (p) => fs.existsSync(p),
     join: path.join,

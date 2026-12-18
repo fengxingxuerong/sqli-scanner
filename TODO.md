@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-19 批次 D407 · 外部靶场补齐（Benchmark / 多引擎 ×3 / 方言模板 / Oracle 真机）+ labs 配方与自检两处修复
+
+- **Benchmark-lab 转绿（根因：webapps 空壳目录）**：上一轮把 `HSQL_JAR` 指到 `target/tomcat9x/webapps/benchmark/WEB-INF/lib/hsqldb-2.7.4.jar`，先建出 `webapps/benchmark` 且只有一个 jar（还被 HSQLDB 进程锁着）。Tomcat 启动时见「已解压目录」就按目录部署（无 class / web.xml），`/benchmark/*` 全 404，而 `cargo.log` 仍写「部署完成 441ms」、`labs:check` 只看 8443 端口 → 整条链假绿。修：`HSQL_JAR` 回到默认 `~/.m2/.../hsqldb-2.7.4.jar`，删掉空壳目录重启 `benchmark-db` / `benchmark-app` → 用例 URL HTTP 200 → `benchmark-lab` ✅ 22.6s（官方真值全检出含 `{call}`、安全用例零误报）。坑写进 `scripts/lib/labs.mjs` 注释。
+- **多引擎 ×3 + dialect-templates 转绿**：按 `run-all.mjs` 默认路径补齐 `D:\engines\jars\{h2,hsqldb,derby,derbyshared}.jar`（H2 2.2.224 / Derby 10.16.1.1 + derbyshared / HSQLDB 2.7.4 拷自 `.m2`，Maven Central 下载）；`multi-engine-lab` ✅ 8.8s、`-no-waf` ✅ 5.3s（9/9、定库基线）、`-crs-pl1` ✅ 6.8s、`dialect-templates` ✅ 1.5s（PASS 16/16）。
+- **Oracle 真机转绿**：本机 `OracleServiceFREE` / `OracleOraDB23Home1TNSListener`（Manual）停着 → `sc start` 拉起（当前账户有权限），1521 起来后首跑仍 SKIP：PDB `FREEPDB1` 还在打开（监听器未注册），等 `lsnrctl status` 显示 `freepdb1` READY 后重跑 → `oracle-lab` ✅ 2.0s（union/error/boolean + 拖库正确性）。
+- **waf-lab 端口冲突**：全量 run 时本机 DVWA 靶场占着 8099 → `waf-lab` EADDRINUSE 失败；`WAF_LAB_PORT=8199` 重跑 ✅ 31.6s（tamper 绕过 WAF 成立）。
+- **MSSQL ×3 仍缺依赖**：`MSSQL$SQLI` 服务存在但当前账户无启动权限（`sc start` → `OpenService FAILED 5 Access denied`；WMI `StartService` ReturnValue=2；`MSSQL16.SQLI\MSSQL\DATA` 不可读）→ 需管理员启动服务，3 个套件保持「未跑」。
+- **全量 `node e2e/run-all.mjs`**：通过 39 / 跳过 0 / 失败 1（waf-lab 8099 冲突，换端口复验通过）/ 未跑 3（MSSQL ×3）→ 可跑 40/40（D406 时是 28/9/2/4）。
+- **修 `scripts/lib/labs.mjs` 的 benchmark-app 配方**：D299 只给 `ci-benchmark.mjs` 注入了 `-Dtomcat.url`（pin 9.0.122 在 downloads.apache.org 已 404），本机配方还是裸 `cargo:run -Pdeploy …`，缓存过 `target/cargo/installs` 的机器看不出，干净机器 8443 永不就绪。新增导出常量 `BENCHMARK_TOMCAT_URL`（默认 archive 的 9.0.122，env `BENCHMARK_TOMCAT_URL` 可覆盖）并注入参数；`server/tests/ciBenchmarkWiring.guard.test.js` 加 D407-1/2（正向 + 反例自证，守卫 9/9）。
+- **修 `scripts/labs.mjs` 迁移自检在本机必挂**：`labs --selftest` 的迁移用例用 `fs.cpSync` 在 `%TEMP%` 下复制，本机用户目录带非 ASCII（`Admin（无密码）`）→ Node 22 Windows 下 `fs.cpSync` 源/目标带非 ASCII 分量直接 `0xC0000409` 崩进程或 `EIO Access denied`（最小复现确认，跨盘同崩）。新增 `copyTree`（mkdir + readdir + copyFile，同路径实测正常）替换两处 `cpSync`（自检 + `--migrate --apply`）；`labs --selftest` 全过（13 + 4 条判据）。这是 `gate:close` 的 `labs:selftest` 必过项。
+- **facts 刷新**：`facts:refresh:fast` → 服务端 4689 → **4691 用例（4685 pass / 0 fail / 6 skip）**、测试徽章 5457 → 5459、README / `_facts.json` / `_facts.sources.json` / `docs/质量台账.md` 同步。
+- **边界**：`acceptance:soak` 仍未跑；MSSQL ×3 需管理员启动服务；`D:\engines\jars` 为本机供应物（不在仓库内，换机器需重新下载）；e2e 重跑改写的时间戳/随机结果文件已还原不入库。
+
+---
+
 ## 2026-12-19 批次 D406 · 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍）
 
 - **修 3 条服务端全量单测红**（`cd server && npm test` 4680/4689 → **4683 pass / 0 fail / 6 skip**）：

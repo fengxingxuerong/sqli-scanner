@@ -18,6 +18,13 @@ import path from 'node:path';
 /** 前置项（文件或目录）——`hint` 是「缺了要设哪个环境变量」的提示 */
 const need = (kind, filePath, hint) => ({ kind, path: filePath, ...(hint ? { hint } : {}) });
 
+// [D407 2026-12-19] Benchmark 的 Tomcat 下载底座：pin 版本 9.0.122 已被 downloads.apache.org 撤下
+// （D299 实测 404）⇒ 干净机器上 `cargo:run` 不注入 `-Dtomcat.url` 就下不到 Tomcat，8443 永不就绪。
+// 与 scripts/ci-benchmark.mjs 的 TOMCAT_URL 同一口径（archive 的 9.0.122，env 可覆盖）。
+const BENCHMARK_TOMCAT_URL =
+  process.env.BENCHMARK_TOMCAT_URL ||
+  'https://archive.apache.org/dist/tomcat/tomcat-9/v9.0.122/bin/apache-tomcat-9.0.122.zip';
+
 /** 宿主 MariaDB：验收的 MySQL 依赖（本机 datadir 里已有 dvwa/sqli_lab/redteam_lab/param*-lab 等库） */
 function mariadbSpec(p, repoRoot) {
   const home = p('MARIADB_HOME', 'D:/tools/mariadb/mariadb-10.11.19-winx64');
@@ -111,7 +118,13 @@ function juiceSpec(p, home, verifyLabs) {
   };
 }
 
-/** Benchmark 数据源：HSQLDB 必须常驻（官方 antrun 的 fork 子进程会随 mvn 退出被回收） */
+/**
+ * Benchmark 数据源：HSQLDB 必须常驻（官方 antrun 的 fork 子进程会随 mvn 退出被回收）
+ * ⚠ [D407 实测踩坑] HSQL_JAR 必须指在 `webapps` 之外（默认 .m2 路径即可）：一旦指到
+ *   `target/tomcat9x/webapps/benchmark/WEB-INF/lib/hsqldb-*.jar`，`webapps/benchmark` 目录会先被
+ *   建出来且只有一个 jar —— Tomcat 启动时见「已解压目录」就直接按目录部署（无 class/web.xml），
+ *   `/benchmark/*` 全 404，而 `cargo.log` 里仍写着「部署完成」。
+ */
 function benchmarkDbSpec(p, home, repoRoot) {
   const dir = p('BENCHMARK_DIR', path.join(repoRoot, '.box-agent-scratch', 'BenchmarkJava-master'));
   const jar = p('HSQL_JAR', path.join(home, '.m2', 'repository', 'org', 'hsqldb', 'hsqldb', '2.7.4', 'hsqldb-2.7.4.jar'));
@@ -142,7 +155,9 @@ function benchmarkAppSpec(p, repoRoot) {
       need('dir', path.join(dir, 'target'), 'BENCHMARK_DIR'),
     ],
     cmd: p('MAVEN_CMD', 'D:/tools/maven/apache-maven-3.9.11/bin/mvn.cmd'),
-    args: ['cargo:run', '-Pdeploy', '-Dspotless.apply.skip=true'],
+    // [D407] 补 -Dtomcat.url=${BENCHMARK_TOMCAT_URL}：原先只有 ci-benchmark.mjs 注入，本机配方漏了；
+    //   缓存过 target/cargo/installs 的机器看不出问题，干净机器 8443 永不就绪（见文件上方常量注释）。
+    args: ['cargo:run', '-Pdeploy', '-Dspotless.apply.skip=true', `-Dtomcat.url=${BENCHMARK_TOMCAT_URL}`],
     cwd: dir,
     env: { JAVA_HOME: p('JAVA_HOME', 'D:/tools/jdk/jdk-17.0.2') },
     // Maven/Tomcat 冷启动明显慢于其它靶场（本机实测 ~80s），45s 会把它判成失败。

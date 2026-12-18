@@ -94,6 +94,40 @@ test('D299-3) 反例自证：把 archive 换成 downloads（已 404）必须判�
   assert.throws(() => assertTomcatArchiveOverride(wrong), /archive/);
 });
 
+// ============================================================================
+// [D407 2026-12-19] 本机 labs 配方的同类缺口：D299 只修了 ci-benchmark.mjs，
+// scripts/lib/labs.mjs 的 benchmark-app 仍是裸 `cargo:run -Pdeploy …`。缓存过
+// target/cargo/installs 的机器看不出问题；干净机器上 9.0.122 在 downloads 已 404 ⇒ 8443 永不就绪。
+// 本守卫只认指令代码（剥注释），与 D299 同口径。
+// ============================================================================
+const LABS = readFileSync(join(REPO, 'scripts', 'lib', 'labs.mjs'), 'utf8');
+
+/** 去掉整行注释后的 labs.mjs 代码（防注释里的字样假绿） */
+function labsCode(src) {
+  return src.split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l)).join('\n');
+}
+
+function assertLabsTomcatOverride(src) {
+  const code = labsCode(src);
+  assert.match(code, /BENCHMARK_TOMCAT_URL[\s\S]{0,240}archive\.apache\.org\/dist\/tomcat\/tomcat-9\/v9\.0\.122/,
+    'labs 配方的 BENCHMARK_TOMCAT_URL 未指向 archive 的 9.0.122（downloads 已 404）');
+  assert.match(code, /'cargo:run'[\s\S]{0,160}-Dtomcat\.url=\$\{BENCHMARK_TOMCAT_URL\}/,
+    'labs 配方的 benchmark-app cargo:run 缺 -Dtomcat.url 覆盖（干净机器 8443 永不就绪）');
+  assert.ok(!/tomcat\.url=[^\n`]*downloads\.apache\.org/.test(code),
+    'labs 配方的 tomcat.url 指回 downloads.apache.org（9.0.122 已 404）');
+}
+
+test('D407-1) 本机 labs 配方的 benchmark-app 必须带 -Dtomcat.url（archive 9.0.122）', () => {
+  assertLabsTomcatOverride(LABS);
+});
+
+test('D407-2) 反例自证：删掉 labs 配方的 -Dtomcat.url 必须判红', () => {
+  const oneGone = LABS.replace(', `-Dtomcat.url=${BENCHMARK_TOMCAT_URL}`', '');
+  assert.throws(() => assertLabsTomcatOverride(oneGone), /缺 -Dtomcat\.url/);
+  const wrong = LABS.replace('https://archive.apache.org/dist/tomcat', 'https://downloads.apache.org/tomcat');
+  assert.throws(() => assertLabsTomcatOverride(wrong), /archive/);
+});
+
 /** 拒绝「起靶场失败被吞」：ci.yml 的 Benchmark 步骤不得带 continue-on-error 或 || true。 */
 function assertWiringContainsNoSwallow(yaml) {
   const block = yaml.split(/\r?\n/);

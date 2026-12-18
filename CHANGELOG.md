@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 73 个批次（D321–D406，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 74 个批次（D321–D407，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D407 | 12-19 | 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复 |
 | D406 | 12-19 | 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍） |
 | D405 | 12-19 | 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复 |
 | D404 | 12-18 | 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认） |
@@ -88,6 +89,18 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D407 · 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复
+
+- **Benchmark-lab**：根因是上一轮 `HSQL_JAR` 指进 `tomcat9x/webapps/benchmark/WEB-INF/lib/`，先把 `webapps/benchmark` 空壳目录造出来且只含一个 jar → Tomcat 把已存在目录当已解压应用部署（无 class/web.xml），`/benchmark/*` 全 404 而 cargo.log 仍写部署完成。恢复默认 `.m2` 的 HSQLDB jar、清空壳目录重启两服务 → HTTP 200 → `benchmark-lab` ✅ 22.6s。
+- **多引擎 / 方言模板**：补齐 `D:\engines\jars`（H2 2.2.224、Derby 10.16.1.1、derbyshared、HSQLDB 2.7.4）→ `multi-engine-lab` ✅、`-no-waf` ✅（9/9 + 定库基线）、`-crs-pl1` ✅、`dialect-templates` ✅。
+- **Oracle 真机**：拉起本机停着的 `OracleServiceFREE` + 监听 → 等 PDB `freepdb1` 在监听器注册 READY 后 `oracle-lab` ✅（检测 + 拖库）。**MSSQL ×3** 仍因当前账户无权启动 `MSSQL$SQLI` 服务（Access denied）保持未跑。
+- **全量 e2e**：通过 39 / 跳过 0 / 失败 1（waf-lab 与 DVWA 抢 8099；`WAF_LAB_PORT=8199` 重跑 ✅）/ 未跑 3。
+- **`scripts/lib/labs.mjs`**：benchmark-app 配方补 `-Dtomcat.url=${BENCHMARK_TOMCAT_URL}`（archive 9.0.122，env 可覆盖；与 ci-benchmark.mjs 同口径），补注释说明 HSQL_JAR 不能指进 webapps；`ciBenchmarkWiring.guard.test.js` 加 D407-1/2。
+- **`scripts/labs.mjs`**：`fs.cpSync` → `copyTree`（mkdir+readdir+copyFile）：本机 `%TEMP%` 路径含非 ASCII，Node 22 Windows 下 cpSync 直接崩溃 / EIO，`labs --selftest`（gate:close 必过项）必挂；修后 13+4 条判据全过。
+- **facts**：服务端 4691 用例（4685 pass / 0 fail / 6 skip）、徽章 5459；README / `_facts.json` / 台账同步。
+
+---
 
 ### 2026-12-19 批次 D406 · 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍）
 
