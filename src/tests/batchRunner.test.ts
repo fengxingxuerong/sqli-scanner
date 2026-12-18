@@ -221,8 +221,8 @@ describe('startBatchScan · sqlmap 引擎', () => {
     }));
     expect(getMock.mock.calls.some(([p]) => p === '/scan/sm1/status')).toBe(false);
     const saved = st.history[0];
-    expect(saved.report.engine).toBe('sqlmap');
-    expect(saved.report.sqlmap?.vulns).toHaveLength(2);
+    expect(saved.report?.engine).toBe('sqlmap');
+    expect(saved.report?.sqlmap?.vulns).toHaveLength(2);
     expect(saved.target).toBe('http://t.local/a?id=1');
   });
 

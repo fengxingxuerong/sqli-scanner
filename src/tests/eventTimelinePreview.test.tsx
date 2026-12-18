@@ -25,7 +25,7 @@ describe('EventTimeline 行预览', () => {
   it('超长 payload 有 title 全文，正文只占有限行数', () => {
     const big = `<html>${'x'.repeat(3000)}</html>`;
     const { container } = render(
-      <EventTimeline events={[ev({ type: 'unknown_event', payload: { body: big } })]} />,
+      <EventTimeline events={[ev({ type: 'scan_phase', payload: { phase: 'x', message: big } })]} />,
     );
     const cell = container.querySelector('[title]');
     expect(cell).toBeTruthy();
