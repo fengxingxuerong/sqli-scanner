@@ -10,7 +10,7 @@ import TopBarControls from './TopBarControls';
 import MobileNavigation from './MobileNavigation';
 import { APP_BUILD_TIME, APP_SOURCE_REV, APP_VERSION, formatBuildTime } from '../shared/appMeta';
 import { runGuardedLeave } from '../shared/unsavedGuard';
-const PAGE_KEYS: Record<string, string> = { scan: 'nav.scan', history: 'nav.history', report: 'report.title', exploit: 'nav.exploit' };
+const PAGE_KEYS: Record<string, string> = { scan: 'nav.scan', history: 'nav.history', report: 'report.title' };
 
 function TopBarBrand({ compact }: { compact: boolean }) {
   const { t } = useTranslation();

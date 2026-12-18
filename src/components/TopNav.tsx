@@ -10,7 +10,6 @@ import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import HomeIcon from '@mui/icons-material/Home';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import HistoryIcon from '@mui/icons-material/History';
-import TerminalIcon from '@mui/icons-material/Terminal';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import { useTranslation } from 'react-i18next';
 import { useScanStore } from '../store/scanStore';
@@ -34,7 +33,6 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
     { to: '/', key: 'nav.home', icon: <HomeIcon fontSize="small" /> },
     { to: '/scan', key: 'nav.scan', icon: <TravelExploreIcon fontSize="small" /> },
     { to: '/history', key: 'nav.history', icon: <HistoryIcon fontSize="small" /> },
-    { to: '/exploit', key: 'nav.exploit', icon: <TerminalIcon fontSize="small" /> },
     { to: '/diagnostics', key: 'nav.diagnostics', icon: <MonitorHeartIcon fontSize="small" /> },
   ];
 
