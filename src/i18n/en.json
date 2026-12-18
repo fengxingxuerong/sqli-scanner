@@ -114,6 +114,8 @@
     },
     "sidebar": {
       "scopeDesc": "Read before scanning: what gets hit, what gets blocked",
+      "expand": "Expand details",
+      "collapse": "Collapse details",
       "exitDesc": "For CI: the exit code decides whether the pipeline is blocked",
       "scopeTitle": "Authorization & Scan Boundary",
       "scopeSameOrigin": "No extra engagement allowlist is active when scope is empty; declare domains, CIDRs, or URL prefixes to reject out-of-scope requests before they are sent",
@@ -893,6 +895,7 @@
     "aiTitle": "AI Vulnerability Analysis Report",
     "aiGenerating": "Generating...",
     "aiAnalyze": "AI Analyze",
+    "aiPipelineHint": "Fixed 3-role pipeline: analyst → writer → reviewer; verify the conclusion manually",
     "aiModelLabel": "AI Model: {{model}}",
     "aiFailed": "AI report generation failed",
     "aiPartialWarning": "This AI report is incomplete or was not fully reviewed (see review status below); do not cite it as a complete report.",

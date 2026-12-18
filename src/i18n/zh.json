@@ -114,6 +114,8 @@
     },
     "sidebar": {
       "scopeDesc": "扫描前先看清楚：哪些地址会打、哪些会被拦",
+      "expand": "展开详情",
+      "collapse": "收起详情",
       "exitDesc": "接 CI 时用：按退出码判定本次扫描是否阻塞流水线",
       "scopeTitle": "授权与扫描边界",
       "scopeSameOrigin": "未填写 scope 时不启用额外授权白名单；建议显式填写域名、CIDR 或 URL 前缀，越界请求会在发出前被拒",
@@ -893,6 +895,7 @@
     "aiTitle": "AI 漏洞分析报告",
     "aiGenerating": "生成中...",
     "aiAnalyze": "AI 分析",
+    "aiPipelineHint": "固定三审流水线：分析 → 撰写 → 复核，结论需人工确认",
     "aiModelLabel": "AI 模型: {{model}}",
     "aiFailed": "AI 报告生成失败",
     "aiPartialWarning": "本次 AI 报告不完整或未经全文审阅（见下方审阅状态）；不得当作完整报告对外引用。",
