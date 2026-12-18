@@ -162,7 +162,9 @@ export function buildPocRequest(target, point, payload) {
     if (qs) url += (url.includes('?') ? '&' : '?') + qs;
   }
 
-  if (notes.length === 0) notes.push('由引擎 buildInjectionRequest 还原，与扫描时实际请求同构');
+  // [D402] 面向用户的说明：不暴露内部函数名（buildInjectionRequest）——报告页与导出报告里
+  // 原先直接写着函数名，普通用户读不懂（真机实测）。
+  if (notes.length === 0) notes.push('由引擎按扫描时的实际请求还原');
   return { method, url, headers, body, note: notes.join('；') };
 }
 
@@ -279,7 +281,10 @@ export function buildPocEvidence(target, point, payload, opts = {}) {
     payload: payload == null ? '' : String(payload),
     curl: toCurl(safeReq),
     raw: toRawRequest(safeReq),
-    note: opts.redactAuth === true ? `${safeReq.note || ''}；凭据头已按 pocRedactAuth 脱敏`.trim() : safeReq.note || '',
+    // [D402] 不暴露内部配置键名（pocRedactAuth）；note 为空时不留前导分号
+    note: opts.redactAuth === true
+      ? [safeReq.note, '凭据头（Cookie / Authorization 等）已脱敏'].filter(Boolean).join('；')
+      : safeReq.note || '',
     generatedAt: new Date().toISOString(),
   };
 }
