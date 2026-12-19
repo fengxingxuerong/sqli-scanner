@@ -93,6 +93,32 @@ test('§A 空索引文件与缺失索引', () => {
   });
 });
 
+// ── §A2 [D413] offset 分页：与「全量新→旧列表 slice(offset, offset+limit)」等价 ──
+test('§A2 [D413] offset 分页等价于全量切窗；负/NaN offset 按 0；非正 limit 仍走旧语义', () => {
+  const lines = Array.from({ length: 10 }, (_, i) => row(i)).join('\n') + '\n';
+  withLedger(lines, () => {
+    const full = oldListScans(0); // 全量新→旧（旧 oracle）
+    for (const [limit, offset] of [[3, 0], [3, 3], [3, 9], [3, 20], [50, 2], [1, 7]]) {
+      assert.deepEqual(listScans(limit, offset), full.slice(offset, offset + limit), `limit=${limit} offset=${offset}`);
+    }
+    // 负 offset / NaN / 缺省都按 0 处理 ⇒ 与旧实现逐条一致
+    for (const bad of [-1, -8, NaN, undefined, null, 'abc']) {
+      assert.deepEqual(listScans(4, bad), oldListScans(4), `offset=${String(bad)}`);
+    }
+    // limit 非正时 offset 不改变旧实现的 slice(-limit) 语义
+    assert.deepEqual(listScans(0, 3), oldListScans(0));
+    assert.deepEqual(listScans(-2, 3), oldListScans(-2));
+  });
+});
+
+test('§A2 [D413] offset 跨块边界（§F 的超大块语料同样不重不漏）', () => {
+  const pad = 'x'.repeat(4000);
+  const lines = Array.from({ length: 600 }, (_, i) => JSON.stringify({ scanId: `s${i}`, pad })).join('\n') + '\n';
+  withLedger(lines, () => {
+    assert.deepEqual(listScans(50, 120).map((r) => r.scanId), Array.from({ length: 50 }, (_, i) => `s${599 - 120 - i}`));
+  });
+});
+
 // ── §B 脏行形态（旧实现靠 filter(Boolean) 丢弃 / catch 跳过） ───────────────
 test('§B 空行 / 坏 JSON / null / 0 / false 行：跳过且不中断', () => {
   const lines = [

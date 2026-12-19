@@ -35,6 +35,8 @@ export default function HomePage() {
   // 服务端清单 ∪ 本地历史（去重规则见 historyMerge.ts，与 HistoryPage 同一入口）
   const rows = useMemo(() => mergeHistory(server.rows, history), [server.rows, history]);
   const recent = useMemo(() => rows.slice(0, 5), [rows]); // 最近 5 次
+  // [D413] 「总扫描次数」用服务端全量去重条数（已加载行 + 仅本地记录取较大值）
+  const totalScans = Math.max(rows.length, server.total || 0);
 
   return (
     <Container maxWidth="lg" className="py-6">
@@ -46,7 +48,7 @@ export default function HomePage() {
         <HomeGuide />
 
         {/* ── 快速统计 ── */}
-        <HomeStats rows={rows} />
+        <HomeStats rows={rows} totalScans={totalScans} />
 
         {/* ── 最近扫描（5 条）── */}
         <HomeRecent

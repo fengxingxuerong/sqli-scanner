@@ -530,26 +530,73 @@ function fullScanRows(idx, limit) {
   return rows.slice(-limit).reverse();
 }
 
-/** 台账检索：列出全部登记（取最新的 limit 条，新→旧） */
-export function listScans(limit = 50) {
+/**
+ * 台账检索：列出全部登记（取最新的 limit 条，新→旧）。
+ * [D413] 可选 offset（默认 0）：跳过最新的前 offset 条，实现分页；不传 / ≤0 时
+ * 与旧实现逐字等价（含非正 limit 的 `slice(-limit)` 语义不变 —— 见 §C 守卫用例）。
+ * @param {number} [limit]
+ * @param {number} [offset]
+ * @returns {object[]}
+ */
+export function listScans(limit = 50, offset = 0) {
   const idx = join(ledgerDir(), 'index.jsonl');
   if (!existsSync(idx)) return [];
   // limit 非正时保持**旧路径**：`rows.slice(-limit)` 对 0/负数的语义反直觉
   // （`slice(-0)` === `slice(0)` ⇒ 全量；`limit=-5` ⇒ 从第 5 条起），
   // 这里不动它，避免悄悄改变调用方看到的结果。
   if (!(Number(limit) > 0)) return fullScanRows(idx, limit);
+  const lim = Math.floor(Number(limit));
+  const skip = Number.isFinite(Number(offset)) ? Math.max(0, Math.floor(Number(offset))) : 0;
+  // 预取 skip+lim 条再切片：与新→旧全量列表 slice(skip, skip+lim) 等价（守卫用例钉住）
+  const want = lim + skip;
   // [D231] 只读尾部字节块：旧实现把整个索引（本机实测 5.8MB / 15605 行）读进来
   // 再 split + 逐行 JSON.parse，每次历史列表 API 同步阻塞 30~40ms，且随台账线性恶化。
-  // 现按块从尾部读，凑够 limit 条即停；块不够就按 TAIL_GROW 扩容，最坏退化为全量读。
+  // 现按块从尾部读，凑够 want 条即停；块不够就按 TAIL_GROW 扩容，最坏退化为全量读。
   let chunk = TAIL_CHUNK_BYTES;
   for (;;) {
     const { text, atHead } = readTailChunk(idx, chunk);
-    const rows = parseTailRows(text, atHead, limit);
-    if (rows.length >= limit || atHead) return rows;
+    const rows = parseTailRows(text, atHead, want);
+    if (rows.length >= want || atHead) return skip > 0 ? rows.slice(skip, skip + lim) : rows;
     const next = chunk * TAIL_GROW;
     // 防御：块不再增长（倍率配错 / 数值溢出）时退化全量读 —— 绝不在原地空转
-    if (!(next > chunk)) return fullScanRows(idx, limit);
+    if (!(next > chunk)) {
+      const all = fullScanRows(idx, want);
+      return skip > 0 ? all.slice(skip, skip + lim) : all;
+    }
     chunk = next;
+  }
+}
+
+/** [D413] 有效登记条数缓存：按索引文件路径 + size + mtimeMs 失效（台账只追加，换文件/追加都会变） */
+let _countCache = { key: '', entries: 0 };
+
+/**
+ * [D413] 台账全量有效登记条数（按 scanId 去重；坏行不计入，与 ledgerSummary().entries 同口径）。
+ * `GET /api/scans` 的 `total` 需要全量计数，但 D231 之后列表只读尾部 —— 不能为了一个
+ * 数字每请求把 5.8MB 索引全量 JSON.parse 一遍，故按文件 stat 缓存结果。
+ * 索引缺失 / 不可读返回 0（不抛，监控看到的是 0 而不是接口 500）。
+ * @returns {number}
+ */
+export function countScans() {
+  try {
+    const idx = join(ledgerDir(), INDEX_FILE);
+    if (!existsSync(idx)) return 0;
+    const st = statSync(idx);
+    const key = `${idx}|${st.size}|${st.mtimeMs}`;
+    if (_countCache.key === key) return _countCache.entries;
+    const seen = new Set();
+    for (const line of readFileSync(idx, 'utf-8').split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const row = JSON.parse(line);
+        const id = String(row?.scanId ?? '');
+        if (id) seen.add(id);
+      } catch { /* 坏行不计入，与 ledgerSummary 同口径 */ }
+    }
+    _countCache = { key, entries: seen.size };
+    return seen.size;
+  } catch {
+    return 0;
   }
 }
 
@@ -905,4 +952,4 @@ function consoleWarn(msg) {
   }
 }
 
-export default { recordScan, listScans, getScan, readReport, ledgerRoot, ledgerSummary, pruneLedger, retentionPolicy, highestRisk };
+export default { recordScan, listScans, countScans, getScan, readReport, ledgerRoot, ledgerSummary, pruneLedger, retentionPolicy, highestRisk };

@@ -6,7 +6,8 @@
 //   ① 台账按时间新→旧返回，limit 生效（默认 50）；
 //   ② 坏行 / 尾部半行跳过，不影响同文件里的有效登记；
 //   ③ 内存中的在途扫描覆盖台账同名条目（source=live），且未落盘的 live-only 也进清单；
-//   ④ 设了 reportToken 时未带 token → 401，带上才 200。
+//   ④ 设了 reportToken 时未带 token → 401，带上才 200；
+//   ⑤ [D413] offset 分页与全量 total：limit 不改变 total，翻页不重不漏，非法 offset 按 0。
 // ============================================================================
 import { test, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,7 +83,10 @@ test('① 台账清单：新→旧排序，limit 生效，riskLevel 取 highestR
 
   const one = await fetchScans(sm, '?limit=1');
   assert.deepEqual(one.body.data.scans.map((r) => r.scanId), ['s3']);
-  assert.equal(one.body.data.total, 1);
+  // [D413] total 改为全量去重条数：limit=1 只收窄本页行数，不再把 total 截成 1
+  assert.equal(one.body.data.total, 3);
+  assert.equal(one.body.data.offset, 0);
+  assert.equal(one.body.data.limit, 1);
 });
 
 test('② 坏行与尾部半行跳过，不影响有效登记', async () => {
@@ -147,4 +151,58 @@ test('④ 设了 reportToken：未带 token → 401，带 x-api-token → 200', 
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test('⑤ [D413] offset 分页：翻页不重不漏，total 恒为全量去重条数，非法 offset 按 0', async () => {
+  const times = ['01', '02', '03', '04', '05'];
+  writeLedgerLines(times.map((t) => ledgerRow(`p${t}`, `2026-12-18T${t}:00:00.000Z`)));
+  const sm = { scans: new Map() };
+  const ids = (r) => r.body.data.scans.map((x) => x.scanId);
+
+  const p1 = await fetchScans(sm, '?limit=2');
+  assert.deepEqual(ids(p1), ['p05', 'p04']);
+  assert.equal(p1.body.data.total, 5);
+  assert.equal(p1.body.data.offset, 0);
+
+  const p2 = await fetchScans(sm, '?limit=2&offset=2');
+  assert.deepEqual(ids(p2), ['p03', 'p02']);
+  assert.equal(p2.body.data.total, 5);
+  assert.equal(p2.body.data.offset, 2);
+  assert.equal(p2.body.data.limit, 2);
+
+  const p3 = await fetchScans(sm, '?limit=2&offset=4');
+  assert.deepEqual(ids(p3), ['p01']);
+  assert.equal(p3.body.data.total, 5);
+
+  const beyond = await fetchScans(sm, '?limit=2&offset=99');
+  assert.deepEqual(ids(beyond), []);
+  assert.equal(beyond.body.data.total, 5);
+
+  const neg = await fetchScans(sm, '?limit=2&offset=-3');
+  assert.deepEqual(ids(neg), ['p05', 'p04']);
+  assert.equal(neg.body.data.offset, 0);
+
+  const nan = await fetchScans(sm, '?limit=2&offset=abc');
+  assert.deepEqual(ids(nan), ['p05', 'p04']);
+  assert.equal(nan.body.data.offset, 0);
+});
+
+test('⑥ [D413] 分页与 live 合并：在途扫描插到最前，翻页页界仍不重不漏，total 含 live-only', async () => {
+  writeLedgerLines([
+    ledgerRow('l1', '2026-12-18T01:00:00.000Z'),
+    ledgerRow('l2', '2026-12-18T02:00:00.000Z'),
+    ledgerRow('l3', '2026-12-18T03:00:00.000Z'),
+  ]);
+  const sm = {
+    scans: new Map([
+      ['live-new', { status: 'running', report: { target: { url: 'http://live/new' }, startedAt: '2026-12-18T09:00:00.000Z' } }],
+    ]),
+  };
+  const ids = (r) => r.body.data.scans.map((x) => x.scanId);
+  const a = await fetchScans(sm, '?limit=2');
+  assert.deepEqual(ids(a), ['live-new', 'l3']);
+  assert.equal(a.body.data.total, 4);
+  const b = await fetchScans(sm, '?limit=2&offset=2');
+  assert.deepEqual(ids(b), ['l2', 'l1']);
+  assert.equal(b.body.data.total, 4);
 });

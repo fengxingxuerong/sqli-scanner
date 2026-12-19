@@ -24,10 +24,12 @@ interface StatDef {
   tone: CyberStatTone;
 }
 
-export default function HomeStats({ rows }: { rows: MergedHistoryRow[] }) {
+export default function HomeStats({ rows, totalScans: totalScansProp }: { rows: MergedHistoryRow[]; totalScans?: number }) {
   const { t } = useTranslation();
 
-  const totalScans = rows.length;
+  // [D413] 总扫描次数取服务端全量去重条数（rows 只是已加载的前 50 条），没传时退回已加载行数；
+  // 其余三张卡仍按已加载行计算（口径见 TODO D413 边界）。
+  const totalScans = Math.max(rows.length, totalScansProp || 0);
   const totalVulns = rows.reduce((acc, r) => acc + (r.vulns ?? 0), 0);
   const highRiskScans = rows.filter((r) => r.riskLevel === 'Critical' || r.riskLevel === 'High').length;
   const targetCount = new Set(rows.map((r) => r.target).filter(Boolean)).size;

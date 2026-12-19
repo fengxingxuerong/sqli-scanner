@@ -136,9 +136,14 @@ export interface ServerScanRow {
 }
 
 export interface ServerScanList {
+  /** [D413] 全量去重条数（台账 + 仅内存）；旧服务端语义是「本页返回行数」 */
   total: number;
   scans: ServerScanRow[];
   ledgerRoot: string;
+  /** [D413] 本页分页起点（旧服务端可能不回） */
+  offset?: number;
+  /** [D413] 本页页长（旧服务端可能不回） */
+  limit?: number;
 }
 
 /** [D395] LLM API 设置（后端 GET /api/settings/llm；Key 只回掩码） */
@@ -159,7 +164,9 @@ export interface LlmSettingsSave {
 // 业务封装：自动解包 data
 export const apiClient = {
   // 服务端历史清单（History 页的事实源：换机器/清缓存都能看到同一份）
-  scans: (limit = 50) => apiClient.get<ServerScanList>(`/scans?limit=${limit}`),
+  // [D413] offset 分页：total 为全量去重条数，「加载更多」按 offset 续拉；offset=0 时 URL 不带该参数
+  scans: (limit = 50, offset = 0) =>
+    apiClient.get<ServerScanList>(`/scans?limit=${limit}${offset > 0 ? `&offset=${offset}` : ''}`),
   async get<T>(url: string, config?: object): Promise<T> {
     const res = await http.get<ApiResponse<T>>(url, config);
     return res.data.data as T;

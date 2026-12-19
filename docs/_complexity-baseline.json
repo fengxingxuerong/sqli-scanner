@@ -242,12 +242,6 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/api/scanRoutes.js::<arrow@1041>": {
-      "lines": 27,
-      "complexity": 26,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
     "server/src/api/scanRoutes.js::createReportGuard": {
       "lines": 20,
       "complexity": 16,
@@ -255,8 +249,8 @@
       "limitComplexity": 15
     },
     "server/src/api/scanRoutes.js::createRoutes": {
-      "lines": 229,
-      "complexity": 86,
+      "lines": 220,
+      "complexity": 64,
       "limitLines": 100,
       "limitComplexity": 15
     },

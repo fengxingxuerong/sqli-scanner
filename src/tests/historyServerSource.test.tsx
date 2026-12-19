@@ -8,13 +8,18 @@
 //   ② 服务端拿不到时不能白屏，要退回本地并如实告知
 // ============================================================================
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const hookState = vi.hoisted(() => ({
   rows: [] as Array<Record<string, unknown>>,
   loading: false,
   error: '',
+  total: 0,
+  hasMore: false,
+  loadingMore: false,
+  loadMoreError: '',
+  loadMore: () => {},
 }));
 
 vi.mock('../hooks/useServerHistory', () => ({
@@ -46,6 +51,11 @@ beforeEach(() => {
   hookState.rows = [];
   hookState.loading = false;
   hookState.error = '';
+  hookState.total = 0;
+  hookState.hasMore = false;
+  hookState.loadingMore = false;
+  hookState.loadMoreError = '';
+  hookState.loadMore = () => {};
   useScanStore.setState({ history: [], report: null, status: 'pending' });
 });
 
@@ -131,5 +141,42 @@ describe('HistoryPage 数据源', () => {
     render(<MemoryRouter><HistoryPage /></MemoryRouter>);
     expect(screen.getByText('还没有扫描记录')).toBeTruthy();
     expect(screen.getAllByRole('button', { name: /开始第一次扫描/ }).length).toBe(1);
+  });
+});
+
+describe('HistoryPage 分页（D413）', () => {
+  const serverRow = {
+    scanId: 'server-1', target: 'http://from-server', method: 'GET',
+    startedAt: null, finishedAt: '2026-12-18T00:00:00.000Z', points: 1, vulns: 0,
+    riskLevel: 'Low', dbms: null, verdict: null, source: 'ledger' as const,
+  };
+
+  it('[D413] 服务端 total 大于已加载行数：副标题说真实总数，点「加载更多」回调 loadMore', () => {
+    hookState.rows = [{ ...serverRow }];
+    hookState.total = 120;
+    hookState.hasMore = true;
+    const loadMore = vi.fn();
+    hookState.loadMore = loadMore;
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.getByText(/共 120 条记录/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /加载更多（已显示 1 \/ 共 120 条）/ }));
+    expect(loadMore).toHaveBeenCalledTimes(1);
+  });
+
+  it('[D413] 服务端已全部加载（hasMore=false）时不渲染「加载更多」按钮', () => {
+    hookState.rows = [{ ...serverRow }];
+    hookState.total = 1;
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.queryByRole('button', { name: /加载更多/ })).toBeNull();
+  });
+
+  it('[D413] 加载更多失败：按钮下方如实显示错误，不隐藏已有列表', () => {
+    hookState.rows = [{ ...serverRow }];
+    hookState.total = 120;
+    hookState.hasMore = true;
+    hookState.loadMoreError = '请求超时';
+    render(<MemoryRouter><HistoryPage /></MemoryRouter>);
+    expect(screen.getByText('加载更多失败：请求超时')).toBeTruthy();
+    expect(screen.getByText('http://from-server')).toBeTruthy();
   });
 });

@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-19 批次 D413 · 历史清单分页 + 全量 total（GET /api/scans offset / 历史页加载更多）
+
+- **背景**：D408 边界——`GET /api/scans` 默认只取最近 50 条（上限 500），且 `data.total` 等于本页返回行数而非全量台账条数：台账超过 50 条时历史页永远只列 50 条、副标题永远「共 50 条」，首页「总扫描次数」也只是已加载前 50 条里的行数。
+- **后端**（`server/src/services/scanLedger.js`、`server/src/api/scanRoutes.js`）：`listScans(limit, offset)` 支持 offset（按尾部块预取 `limit+offset` 条再切片，与「全量新→旧列表 slice(offset, offset+limit)」等价；offset 缺省/负/NaN 按 0，非正 limit 保持旧语义）；新增 `countScans()`：台账全量有效登记数（按 scanId 去重、坏行不计，与 `ledgerSummary().entries` 同口径），按索引文件（路径+size+mtimeMs）缓存，避免每请求全量解析 5.8MB 索引；`GET /scans` 支持 `limit`/`offset`（offset 上限 100000），响应回显 `offset`/`limit`，`total` = `countScans()` + 内存中尚未落账的 live 条数；先取候选台账行合并内存行并排序后再切 `[offset, offset+limit)`，翻页不重不漏。合并/计数逻辑抽成 `mergeScanListRows` / `countMergedScans` 等模块级 helper（createRoutes 圈复杂度 86→64、行数 229→220；`docs/_complexity-baseline.json` 重生成：下调 createRoutes、删除已不超软上限的 `<arrow@1041>`，基线函数 205→204）。
+- **前端**（`src/shared/apiClient.ts`、`src/hooks/useServerHistory.ts`、新增 `src/components/HistoryLoadMore.tsx`、`src/pages/HistoryPage.tsx`、`src/components/home/HomeStats.tsx`、`src/pages/HomePage.tsx`、`src/i18n/zh.json` + `en.json`）：`useServerHistory` 新增 `total / hasMore / loadingMore / loadMoreError / loadMore()`（offset = 已拉到的服务端行数，按 scanId 去重追加；失败保留已有 rows 并写 `loadMoreError`，可再次点击重试）；历史页副标题/筛选计数口径用真实总数 `max(rows.length, server.total)`，列表下方按 `hasMore` 显示「加载更多（已显示 X / 共 N 条）」；首页「总扫描次数」改用服务端全量 total；新增 i18n `history.loadMore / loadingMore / loadMoreFailed`（加载更多条拆成 `HistoryLoadMore` 压 HistoryPage 圈复杂度 19→≤15）。
+- **测试**：新增/更新 13 例——`server/tests/scanRoutes.list.test.js` 4→6（limit 不再截 total、offset 翻页不重不漏/越界/负数/NaN、分页×live 合并）；`server/tests/scanLedger.listTail.guard.test.js` +2（offset 与全量切窗等价、跨块边界）；新增 `server/tests/scanLedger.count.test.js` 4（缺失/坏行/去重与 ledgerSummary 同口径/追加失效/切目录）；`src/tests/useServerHistory.test.ts` 4→6（total/hasMore + loadMore 去重追加、失败可重试）；`src/tests/historyServerSource.test.tsx` 7→10（加载更多按钮 / 无更多不显示 / 失败提示）。
+- **文档**：`docs/api.md`（GET /scans 分页与计数口径 + 响应示例）、`README.md` 端点表 `/api/scans` 行。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 792、服务端 **4734 用例（4728 pass / 0 fail / 6 skip）**、徽章 5520，README / `_facts.json` / `_facts.sources.json`（672 文件，指纹 adef703e0ed380db）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 642.0s）
+- **边界**：首页其余三张统计卡（发现漏洞 / 高危风险 / 已检测目标）仍按已加载的前 50 条计算；sqlmap 扫描不进 `/api/scans` 清单（维持 D408 口径）；`countScans()` 首次调用仍要全量读一遍索引（之后命中缓存）；offset 深翻页按 `limit+offset` 读尾部块，超过 100000 上限被夹回。
+
+---
+
 ## 2026-12-19 批次 D412 · sqlmap 报告快照持久化 + AI 分析接入（历史页导出不再断链 / 报告页 AI 对 sqlmap 可用）
 
 - **背景**：D409 边界两条——sqlmap 桥记录只在内存留 60s（RECORD_TTL_MS），过期后 `/report`、`/report/export`、`/status`、`/diff` 全 `SCAN_NOT_FOUND`，从历史页再点开旧 sqlmap 报告导出就断链；报告页「AI 分析」只认 ScanManager 内存 + 台账里的内置引擎报告，对 sqlmap 报告恒 404。

@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5507%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5520%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -287,7 +287,7 @@ npm run quality:all         # 全量质量校验
 | `/api/health` | GET | 健康检查（版本与 package.json 同源，另回显鉴权/利用开关与 Node 版本；含 `egressPolicy`：`{ level, allowCidrs, cloudMetadataBlocked }` 出站策略态；[D354] 含 `requests`：请求级在飞水位 `{ globalLimit, inFlight, peakInFlight, queued, scans }`，只放计数） |
 | `/api/mcp/tools` | GET | [D357] MCP 工具清单 + `inputSchema`（公开只读，与 stdio `tools/list` 同源；不启动扫描、不含目标/凭据） |
 | `/api/openapi.json` | GET | [D357] REST API 的 OpenAPI 3.1 清单（公开只读，从真实 Express 路由表生成；`servers` 含 `/api` 与 `/` 双前缀） |
-| `/api/scans` | GET | 服务端历史清单：台账 + 在途扫描合并（需 token，含目标 URL） |
+| `/api/scans` | GET | 服务端历史清单：台账 + 在途扫描合并（需 token，含目标 URL）。[D413] 支持 `limit`/`offset` 分页（默认 limit=50、上限 500）；`total` 为全量去重条数（台账唯一 scanId + 仅内存在途），不再等于本页行数 |
 | `/api/jobs` | GET | [D356] 任务账本（重启后可查；状态含 `interrupted`，即进程崩溃/租约过期后被收尾的任务）。[D356-4] 账本同时是跨进程全局额度：同一 `scanId` 只能被一个进程 claim |
 | `/api/jobs/:id` | GET | [D356] 单个任务状态（未知 id → 404） |
 | `/api/scan/start` | POST | 启动扫描（先 `claimJob` 占全局额度，再占进程内并发槽；目标先过 SSRF 与 scope 校验；body 可含 `redactPasswords: true` 开启报告凭据脱敏）。[D356-4] 全局 running 达 `MAX_SCAN_API_CONCURRENT` 时返回 `ENGINE_BUSY`，不会启动引擎 |
@@ -404,10 +404,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（787 个用例）
+# 前端测试（792 个用例）
 npm test
 
-# 服务端测试（4726 个用例）
+# 服务端测试（4734 个用例）
 cd server && npm test
 
 # 全部测试
@@ -419,8 +419,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 787/787 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4726 用例（4720 pass / 0 fail / 6 skip，并发口径 2026-12-19 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 前端测试: 792/792 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
+- 服务端测试: 4734 用例（4728 pass / 0 fail / 6 skip，并发口径 2026-12-19 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

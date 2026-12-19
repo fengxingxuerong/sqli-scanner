@@ -134,18 +134,28 @@ curl http://127.0.0.1:4567/api/health
 清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 42 条路径。
 请求/响应字段仍以本文档为准，OpenAPI 只承诺方法、路径、路径参数、鉴权与响应类型，不编造字段级 schema。
 
-#### `GET /scans?limit=50`
+#### `GET /scans?limit=50&offset=0`
 
 服务端历史清单（**需要 token**：清单含目标 URL 与结论）。数据来自两处合并，同名以内存为准：
 
 - 台账 `data/ledger/`（每次 API 扫描完成/停止时自动登记，`SCAN_LEDGER=0` 关闭）
 - 引擎内存里在途/刚结束的扫描
 
+[D413] 分页与计数口径：
+
+- `limit`：本页行数，默认 50，夹在 1..500；`offset`：跳过最新的前 N 条，默认 0（负值/非数字按 0，
+  上限 100000）。响应回显 `offset` / `limit`。
+- `total`：**全量去重条数** = 台账全量（按 scanId 去重、坏行不计，与 `ledgerSummary().entries` 同口径）
+  + 内存中尚未落账的在途扫描数。此前 `total` 等于本页返回行数（台账超 50 条时永远只说 50）。
+- 页界按「合并内存行并按时间新→旧排序后」切 `[offset, offset+limit)`，翻页不重不漏。
+
 ```json
 {
   "code": 0,
   "data": {
-    "total": 2,
+    "total": 120,
+    "offset": 0,
+    "limit": 50,
     "scans": [
       { "scanId": "…", "target": "http://…/item?id=1", "startedAt": "…", "finishedAt": "…",
         "points": 1, "vulns": 1, "dbms": "MySQL", "verdict": "vulnerability_detected",

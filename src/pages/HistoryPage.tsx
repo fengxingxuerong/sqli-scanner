@@ -18,6 +18,7 @@ import { useServerHistory } from '../hooks/useServerHistory';
 import { mergeHistory } from '../shared/historyMerge';
 import HistoryEmpty from '../components/HistoryEmpty';
 import HistoryList from '../components/HistoryList';
+import HistoryLoadMore from '../components/HistoryLoadMore';
 import HistoryToolbar from '../components/HistoryToolbar';
 import HistoryDeleteDialog from '../components/HistoryDeleteDialog';
 import OperationFeedback from '../components/OperationFeedback';
@@ -25,6 +26,11 @@ import PageHeader from '../components/cyber/PageHeader';
 import { useHistoryFilters } from '../hooks/useHistoryFilters';
 import { useHistoryActions } from '../hooks/useHistoryActions';
 import { useOperationFeedback } from '../hooks/useOperationFeedback';
+
+/** [D413] 「共 N 条」口径：已加载行（含本地兜底）与服务端全量去重条数取较大值（hook mock 无 total 时退回已加载行数） */
+function historyTotalCount(loaded: number, serverTotal: number | undefined): number {
+  return Math.max(loaded, serverTotal || 0);
+}
 
 export default function HistoryPage() {
   const { t } = useTranslation();
@@ -38,12 +44,15 @@ export default function HistoryPage() {
   const { filter, patch, reset, filtered, active, filterKey } = useHistoryFilters(rows);
   const actions = useHistoryActions(rows, notify);
   const goto = (scanId: string) => navigate(`/report/${scanId}`);
+  // [D413] 服务端 total 是全量去重条数（可能大于已加载的 rows）；本地兜底行可能不在服务端，
+  // 取两者较大值作为「共 N 条」的真实口径。分支细节挪进 helpers，避免顶高页面圈复杂度。
+  const totalCount = historyTotalCount(rows.length, server.total);
   const loadingFirst = server.loading && rows.length === 0;
   const subtitle = loadingFirst
     ? t('history.loading')
     : active
-      ? t('history.subtitleFiltered', { matched: filtered.length, total: rows.length })
-      : t('history.subtitle', { count: rows.length });
+      ? t('history.subtitleFiltered', { matched: filtered.length, total: totalCount })
+      : t('history.subtitle', { count: totalCount });
 
   return (
     <Container maxWidth="md" className="py-6">
@@ -102,6 +111,17 @@ export default function HistoryPage() {
           filterKey={filterKey}
         />
       )}
+
+      {/* [D413] 台账超过首页 limit 条时给「加载更多」续拉下一页（服务端 total > 已加载行数） */}
+      <HistoryLoadMore
+        hasMore={Boolean(server.hasMore)}
+        loadingFirst={loadingFirst}
+        loadingMore={Boolean(server.loadingMore)}
+        error={server.loadMoreError}
+        shown={rows.length}
+        total={totalCount}
+        onLoadMore={server.loadMore}
+      />
 
       <HistoryDeleteDialog
         target={actions.pendingDelete?.target ?? ''}

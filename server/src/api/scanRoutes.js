@@ -39,7 +39,7 @@ import { buildGuardedConfig } from './scanConfigGuard.js';
 // [D101 2026-10-18] 注入点 × auth 同名夹击去重（与 CLI 共用同一实现，取代 D92 的本地副本）
 import { applyDropInjectionOverlap } from '../core/authInjectionOverlap.js';
 // 报告回退与历史列表的数据源（引擎上下文完成后 30s 回收，台账才是服务端那一份）
-import { readReport, listScans, ledgerRoot, highestRisk } from '../services/scanLedger.js';
+import { readReport, listScans, countScans, ledgerRoot, highestRisk } from '../services/scanLedger.js';
 // [D356] 任务账本（重启后可查、崩溃收尾 interrupted）
 // [D356-4] claimJob：预生成 scanId 后原子认领 + 全局并发判定
 import { listJobs, getJob, claimJob, recordJobFinish } from '../services/jobStore.js';
@@ -753,6 +753,68 @@ async function prepareRetest(base, pointId, body) {
   return { payload, merged, point };
 }
 
+/** [D413] live 扫描行的目标地址（从 /scans 路由箭头与合并循环抽出，压复杂度） */
+function liveScanTarget(rep) {
+  return rep.target?.baseUrl || rep.target?.url || '-';
+}
+
+/** [D413] 内存扫描 → 清单行（形状与台账行对齐；status/source 标 live） */
+function liveScanRow(scanId, s) {
+  const rep = s.report || {};
+  return {
+    scanId,
+    target: liveScanTarget(rep),
+    method: rep.target?.method || 'GET',
+    startedAt: rep.startedAt || null,
+    finishedAt: rep.finishedAt || null,
+    points: (rep.points || []).length,
+    vulns: (rep.vulns || []).length,
+    dbms: rep.dbms || null,
+    verdict: rep.summary?.verdict || null,
+    // 与 ledger 行走同一个 highestRisk，避免一份列表两种算法、色标随 source 跳变。
+    riskLevel: highestRisk(rep.vulns || []),
+    status: s.status,
+    source: 'live',
+  };
+}
+
+/** [D413] 清单排序：按 startedAt（缺则 finishedAt）新→旧 */
+function byScanTimeDesc(a, b) {
+  return String(b.startedAt || b.finishedAt || '').localeCompare(String(a.startedAt || a.finishedAt || ''));
+}
+
+/**
+ * [D413] 把台账行 + 内存 live 扫描合并成统一清单行（同名以内存为准），按时间新→旧排序。
+ * 从 /scans 路由箭头抽出：加 offset 分页后箭头超复杂度基线（只许持平或下降）。
+ * @param {Map<string, any>} liveScans ScanManager.scans
+ * @param {object[]} ledgerRows listScans 返回的台账行
+ * @returns {object[]}
+ */
+function mergeScanListRows(liveScans, ledgerRows) {
+  const byId = new Map();
+  for (const row of ledgerRows) {
+    if (row && row.scanId) byId.set(row.scanId, { ...row, source: 'ledger', riskLevel: row.highestRisk ?? null });
+  }
+  // 内存里的在途/刚结束扫描覆盖台账同名条目（状态更新）
+  for (const [scanId, s] of liveScans.entries()) byId.set(scanId, liveScanRow(scanId, s));
+  return [...byId.values()].sort(byScanTimeDesc);
+}
+
+/**
+ * [D413] 清单全量去重条数 = 台账全量（countScans 按 scanId 去重）+ 内存中尚未落账的 live。
+ * live 都是刚发生的扫描（startedAt 最新）⇒ 已在账的 live id 必然出现在候选台账行里。
+ * @param {Map<string, any>} liveScans
+ * @param {object[]} ledgerRows
+ * @returns {number}
+ */
+function countMergedScans(liveScans, ledgerRows) {
+  const ledgerIds = new Set();
+  for (const row of ledgerRows) if (row && row.scanId) ledgerIds.add(row.scanId);
+  let liveOnly = 0;
+  for (const scanId of liveScans.keys()) if (!ledgerIds.has(scanId)) liveOnly += 1;
+  return countScans() + liveOnly;
+}
+
 /**
  * 创建扫描相关路由。
  * @param {object} [opts]
@@ -1037,35 +1099,28 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
   // 报告就取不到，History 页显示的是浏览器 localStorage（换机器/清缓存/服务重启即丢）。
   // 台账（CLI 早就在写）第一次被接口暴露出来。注意它不在 PUBLIC_READONLY 里：
   // 清单含目标 URL 与结论，属扫描数据，必须带 token。
-  /** GET /scans —— 历史扫描列表。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  // [D413] 支持 `offset` 分页；`total` 改为全量去重条数（旧实现 = 本页返回行数，
+  //   台账超过 limit 条时首页/历史页永远只能说「共 50 条」）。
+  /** GET /scans —— 历史扫描列表（分页：limit/offset；total=全量去重条数）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   router.get('/scans', requireReport, (req, res) => {
-    const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 500);
-    const byId = new Map();
-    for (const row of listScans(limit)) {
-      if (!row || !row.scanId) continue;
-      byId.set(row.scanId, { ...row, source: 'ledger', riskLevel: row.highestRisk ?? null });
-    }
-    // 内存里的在途/刚结束扫描覆盖台账同名条目（状态更新）
-    for (const [scanId, s] of sm.scans.entries()) {
-      const rep = s.report || {};
-      byId.set(scanId, {
-        scanId,
-        target: rep.target?.baseUrl || rep.target?.url || '-',
-        method: rep.target?.method || 'GET',
-        startedAt: rep.startedAt || null,
-        finishedAt: rep.finishedAt || null,
-        points: (rep.points || []).length,
-        vulns: (rep.vulns || []).length,
-        dbms: rep.dbms || null,
-        verdict: rep.summary?.verdict || null,
-        // 与 ledger 行走同一个 highestRisk，避免一份列表两种算法、色标随 source 跳变。
-        riskLevel: highestRisk(rep.vulns || []),
-        status: s.status,
-        source: 'live',
-      });
-    }
-    const rows = [...byId.values()].sort((a, b) => String(b.startedAt || b.finishedAt || '').localeCompare(String(a.startedAt || a.finishedAt || '')));
-    res.json({ code: 0, data: { total: rows.length, scans: rows.slice(0, limit), ledgerRoot: ledgerRoot() }, message: 'ok' });
+    const limit = Math.min(Math.max(Math.floor(Number(req.query.limit)) || 50, 1), 500);
+    const rawOffset = Number(req.query.offset);
+    const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? Math.min(Math.floor(rawOffset), 100000) : 0;
+    // [D413] 取「前 offset+limit 条」候选再合并排序切片：只取一段的话，内存里的在途扫描
+    // 插进排序后会把页界挤错位。offset 上限 100000 防深翻页把索引读穿。
+    const ledgerRows = listScans(limit + offset);
+    const rows = mergeScanListRows(sm.scans, ledgerRows);
+    res.json({
+      code: 0,
+      data: {
+        total: countMergedScans(sm.scans, ledgerRows),
+        offset,
+        limit,
+        scans: rows.slice(offset, offset + limit),
+        ledgerRoot: ledgerRoot(),
+      },
+      message: 'ok',
+    });
   });
 
   // GET /api/payloads?dbms=&technique= —— 只读查看 Payload 模板
