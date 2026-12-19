@@ -21,38 +21,41 @@ export const STATUS_COLOR: Record<ScanStatus, 'default' | 'info' | 'success' | '
 // [P1-FIX] 修正事件样式表：删除不存在于 EventType 的幽灵 key（detection_not_found），
 // 补齐 extraction_progress / scan_stopped / scan_paused / scan_resumed（此前静默走灰色默认，
 // 暂停/停止在时间线上无视觉区分）。
+// [D393] 事件/日志配色统一走 CSS 变量（--cy-*，见 cyber.css）：旧实现写死 Material 旧色板
+// （#1565c0 / #2e7d32 / #374151 ...），在暗色终端底 #0b0d13 上对比度只有 2~3:1，时间线文字发黑看不清；
+// 变量在暗/浅两套主题下都按 AA 选取，且随 data-theme 自动切换。
 const EVENT_STYLE: Record<string, { icon: ReactNode; color: string }> = {
-  scan_started: { icon: <InfoIcon fontSize="small" />, color: '#1565c0' },
-  scan_phase: { icon: <InfoIcon fontSize="small" />, color: '#1565c0' },
-  http_request: { icon: <InfoIcon fontSize="small" />, color: '#475569' },
-  point_discovered: { icon: <BugReportIcon fontSize="small" />, color: '#7c3aed' },
-  point_stage: { icon: <HourglassBottomIcon fontSize="small" />, color: '#0891b2' },
-  point_testing: { icon: <SecurityIcon fontSize="small" />, color: '#ed6c02' },
-  detection_found: { icon: <CheckCircleIcon fontSize="small" />, color: '#2e7d32' },
-  extraction_progress: { icon: <BugReportIcon fontSize="small" />, color: '#7c3aed' },
-  point_skipped: { icon: <WarningIcon fontSize="small" />, color: '#f59e0b' },
-  scan_completed: { icon: <CheckCircleIcon fontSize="small" />, color: '#2e7d32' },
-  scan_stopped: { icon: <WarningIcon fontSize="small" />, color: '#f59e0b' },
-  scan_paused: { icon: <WarningIcon fontSize="small" />, color: '#f59e0b' },
-  scan_resumed: { icon: <InfoIcon fontSize="small" />, color: '#1565c0' },
-  scan_error: { icon: <ErrorIcon fontSize="small" />, color: '#d32f2f' },
-  waf_detected: { icon: <WarningIcon fontSize="small" />, color: '#dc2626' },
+  scan_started: { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-cyan)' },
+  scan_phase: { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-cyan)' },
+  http_request: { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-text-dim)' },
+  point_discovered: { icon: <BugReportIcon fontSize="small" />, color: 'var(--cy-violet)' },
+  point_stage: { icon: <HourglassBottomIcon fontSize="small" />, color: 'var(--cy-cyan)' },
+  point_testing: { icon: <SecurityIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  detection_found: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' },
+  extraction_progress: { icon: <BugReportIcon fontSize="small" />, color: 'var(--cy-violet)' },
+  point_skipped: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  scan_completed: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' },
+  scan_stopped: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  scan_paused: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  scan_resumed: { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-cyan)' },
+  scan_error: { icon: <ErrorIcon fontSize="small" />, color: 'var(--cy-magenta)' },
+  waf_detected: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-magenta)' },
   // [P0-FIX 2026-09-09] 结论可信度守卫事件：扫描中实时看到「已被封/目标挂了/会话失效」
-  scan_validity: { icon: <WarningIcon fontSize="small" />, color: '#f59e0b' },
-  scan_validity_abort: { icon: <GppBadIcon fontSize="small" />, color: '#d32f2f' },
-  waf_block_policy: { icon: <HourglassBottomIcon fontSize="small" />, color: '#ed6c02' },
-  sqlmap_log: { icon: <InfoIcon fontSize="small" />, color: '#374151' },
-  sqlmap_vuln: { icon: <CheckCircleIcon fontSize="small" />, color: '#2e7d32' },
+  scan_validity: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  scan_validity_abort: { icon: <GppBadIcon fontSize="small" />, color: 'var(--cy-magenta)' },
+  waf_block_policy: { icon: <HourglassBottomIcon fontSize="small" />, color: 'var(--cy-amber)' },
+  sqlmap_log: { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-text-dim)' },
+  sqlmap_vuln: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' },
 };
 
 export function getEventStyle(type: string) {
-  return EVENT_STYLE[type] || { icon: <InfoIcon fontSize="small" />, color: '#757575' };
+  return EVENT_STYLE[type] || { icon: <InfoIcon fontSize="small" />, color: 'var(--cy-text-dim)' };
 }
 
-// sqlmap 日志颜色
+// sqlmap 日志颜色（同走 CSS 变量，随主题自适应）
 const LOG_COLOR: Record<string, string> = {
-  success: '#2e7d32', error: '#d32f2f', info: '#1565c0',
-  warn: '#ed6c02', debug: '#9e9e9e', output: '#374151',
+  success: 'var(--cy-lime)', error: 'var(--cy-magenta)', info: 'var(--cy-cyan)',
+  warn: 'var(--cy-amber)', debug: 'var(--cy-text-dim)', output: 'var(--cy-text)',
 };
 
 type TFunc = ReturnType<typeof useTranslation>['t'];
@@ -97,14 +100,14 @@ export function renderSecondary(e: ScanEvent, t: TFunc) {
   if (e.type === 'http_request') {
     const p = e.payload as { method?: string; url?: string; status?: number; ms?: number };
     return (
-      <span style={{ color: '#475569', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
+      <span style={{ color: 'var(--cy-text-dim)', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
         {p.method} {p.url} → {p.status}{p.ms != null ? ` (${p.ms}ms)` : ''}
       </span>
     );
   }
   if (e.type === 'sqlmap_log') {
     const p = e.payload as { level?: string; text?: string };
-    const color = LOG_COLOR[p.level ?? 'output'] || '#374151';
+    const color = LOG_COLOR[p.level ?? 'output'] || 'var(--cy-text)';
     return (
       <span style={{ color, fontFamily: 'monospace', fontSize: 12, whiteSpace: 'pre-wrap' }}>
         {p.text}

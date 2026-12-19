@@ -60,6 +60,159 @@ function EngineGate({ ready, error, onRetry, children }: { ready: boolean; error
   return <WaitingStatus startup />;
 }
 
+// [D394] 主题色盘按模式分流：浅色下 primary/info 若沿用霓虹青 #00d4ff，白底上对比度不足 2:1，
+// 文字按钮（如「查看全部」）、链接、帮助图标都会发白看不清；浅色换同色相深青 #0369a1。
+const DARK_PALETTE_EXTRA = {
+  primary: { main: '#00d4ff', light: '#33dfff', dark: '#0099cc', contrastText: '#0a0e16' },
+  secondary: { main: '#8b5cf6', light: '#a78bfa', dark: '#6d28d9' },
+  error: { main: '#ef4444' },
+  warning: { main: '#fbbf24' },
+  success: { main: '#22c55e' },
+  info: { main: '#00d4ff' },
+  background: { default: '#0a0e16', paper: '#111827' },
+  // [D393] 暗色辅助文字提亮：旧值 #64748b 在 #0a0e16/#111827 上仅约 3.7:1，小字发灰看不清；
+  // 次级文字 #94a3b8（≈6.4:1）、提示/禁用文字 #7d8ba1（≈4.9:1）均过 WCAG AA。
+  text: { primary: '#e2e8f0', secondary: '#94a3b8', disabled: '#7d8ba1' },
+};
+
+const LIGHT_PALETTE_EXTRA = {
+  primary: { main: '#0369a1', light: '#0284c7', dark: '#075985', contrastText: '#ffffff' },
+  secondary: { main: '#6d28d9', light: '#7c3aed', dark: '#5b21b6' },
+  // [D394] 浅色下语义色作为文字色（如 warning.main 的「结论不可信」、success.main 的退出码）
+  // 需压深到白底 AA：原 #fbbf24/#22c55e/#ef4444 在白底只有 1.9~3.7:1。
+  error: { main: '#dc2626' },
+  warning: { main: '#b45309' },
+  success: { main: '#15803d' },
+  info: { main: '#0369a1' },
+  background: { default: '#f0f4f8', paper: '#ffffff' },
+  // [D393] 浅色提示/禁用文字由默认 rgba(0,0,0,0.38)（≈2.8:1）改为 #64748b（≈4.8:1），说明类小字可读。
+  text: { primary: '#0f172a', secondary: '#475569', disabled: '#64748b' },
+};
+
+const BASE_TYPOGRAPHY = {
+  fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+  h3: { fontWeight: 800, letterSpacing: '-0.03em' },
+  h4: { fontWeight: 800, letterSpacing: '-0.02em' },
+  h5: { fontWeight: 700, letterSpacing: '-0.01em' },
+  h6: { fontWeight: 700 },
+  subtitle1: { fontWeight: 700 },
+  subtitle2: { fontWeight: 600 },
+  button: { fontWeight: 600 },
+};
+
+const PRIMARY_BTN_DARK = {
+  background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)',
+  color: '#0a0e16',
+  boxShadow: '0 10px 24px -12px rgba(0, 212, 255, 0.65)',
+  '&:hover': {
+    background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)',
+    boxShadow: '0 14px 28px -12px rgba(0, 212, 255, 0.75)',
+    transform: 'translateY(-1px)',
+  },
+};
+
+const PRIMARY_BTN_LIGHT = {
+  background: 'linear-gradient(135deg, #0369a1 0%, #6d28d9 100%)',
+  color: '#ffffff',
+  boxShadow: '0 10px 24px -14px rgba(3, 105, 161, 0.65)',
+  '&:hover': {
+    background: 'linear-gradient(135deg, #0284c7 0%, #7c3aed 100%)',
+    boxShadow: '0 14px 28px -14px rgba(109, 40, 217, 0.55)',
+    transform: 'translateY(-1px)',
+  },
+};
+
+const INPUT_FIELD_DARK = {
+  borderRadius: 10,
+  backgroundColor: 'rgba(0, 212, 255, 0.025)',
+  transition: 'box-shadow 0.2s ease, background-color 0.2s ease',
+  '& fieldset': { borderColor: 'rgba(0, 212, 255, 0.16)' },
+  '&:hover fieldset': { borderColor: 'rgba(0, 212, 255, 0.34)' },
+  '&.Mui-focused': { boxShadow: '0 0 0 3px rgba(0, 212, 255, 0.12)' },
+  '&.Mui-focused fieldset': { borderColor: '#00d4ff' },
+};
+
+const INPUT_FIELD_LIGHT = {
+  borderRadius: 10,
+  backgroundColor: '#ffffff',
+  transition: 'box-shadow 0.2s ease, background-color 0.2s ease',
+  '& fieldset': { borderColor: 'rgba(3, 105, 161, 0.2)' },
+  '&:hover fieldset': { borderColor: 'rgba(3, 105, 161, 0.4)' },
+  '&.Mui-focused': { boxShadow: '0 0 0 3px rgba(3, 105, 161, 0.12)' },
+  '&.Mui-focused fieldset': { borderColor: '#0369a1' },
+};
+
+const CARD_DARK = {
+  borderRadius: 12,
+  boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.06), 0 4px 24px rgba(0,0,0,0.4)',
+  border: '1px solid rgba(0, 212, 255, 0.08)',
+  backgroundColor: 'rgba(17, 24, 39, 0.8)',
+  backdropFilter: 'blur(8px)',
+  transition: 'border-color 0.2s, box-shadow 0.2s',
+  '&:hover': {
+    borderColor: 'rgba(0, 212, 255, 0.25)',
+    boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.15), 0 4px 24px rgba(0,0,0,0.5)',
+  },
+};
+
+const CARD_LIGHT = {
+  borderRadius: 12,
+  boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.05), 0 12px 32px -24px rgba(15, 23, 42, 0.35), 0 1px 2px rgba(15, 23, 42, 0.04)',
+  transition: 'border-color 0.2s, box-shadow 0.2s',
+  '&:hover': {
+    boxShadow: '0 0 0 1px rgba(3, 105, 161, 0.12), 0 16px 36px -24px rgba(15, 23, 42, 0.35)',
+  },
+};
+
+function buttonStyleOverrides(dark: boolean) {
+  return {
+    root: {
+      borderRadius: 10,
+      textTransform: 'none',
+      fontWeight: 600,
+      transition: 'box-shadow 0.2s ease, transform 0.18s ease, background 0.2s ease',
+      '&.MuiButton-containedPrimary': dark ? PRIMARY_BTN_DARK : PRIMARY_BTN_LIGHT,
+      '&.MuiButton-outlinedPrimary': {
+        borderColor: dark ? 'rgba(0, 212, 255, 0.3)' : 'rgba(3, 105, 161, 0.35)',
+        '&:hover': {
+          borderColor: dark ? '#00d4ff' : '#0369a1',
+          bgcolor: dark ? 'rgba(0, 212, 255, 0.08)' : 'rgba(3, 105, 161, 0.06)',
+        },
+      },
+    },
+  };
+}
+
+function buildThemeComponents(dark: boolean) {
+  return {
+    MuiCssBaseline: {
+      styleOverrides: {
+        body: {
+          scrollbarColor: dark ? '#1e293b #0a0e16' : '#cbd5e1 #f0f4f8',
+          '&::-webkit-scrollbar': { width: '8px', height: '8px' },
+          '&::-webkit-scrollbar-thumb': { borderRadius: 4, background: dark ? '#1e293b' : '#cbd5e1' },
+        },
+      },
+    },
+    MuiCard: { styleOverrides: { root: dark ? CARD_DARK : CARD_LIGHT } },
+    MuiPaper: { styleOverrides: { root: { borderRadius: 12 } } },
+    MuiButton: { styleOverrides: buttonStyleOverrides(dark) },
+    MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 500 } } },
+    MuiLinearProgress: {
+      styleOverrides: {
+        root: { borderRadius: 4, height: 6, backgroundColor: dark ? 'rgba(0, 212, 255, 0.1)' : undefined },
+        bar: { borderRadius: 4, background: 'linear-gradient(90deg, #00d4ff, #8b5cf6)' },
+      },
+    },
+    MuiTextField: {
+      styleOverrides: {
+        root: { '& .MuiOutlinedInput-root': dark ? INPUT_FIELD_DARK : INPUT_FIELD_LIGHT },
+      },
+    },
+    MuiAppBar: { styleOverrides: { root: { boxShadow: 'none' } } },
+  };
+}
+
 // 顶层主题 Provider：动态 createTheme，主题模式持久化到 localStorage
 function AppThemeProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -115,103 +268,11 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
   const theme = createTheme({
     palette: {
       mode: effectiveMode,
-      primary: { main: '#00d4ff', light: '#33dfff', dark: '#0099cc', contrastText: '#0a0e16' },
-      secondary: { main: '#8b5cf6', light: '#a78bfa', dark: '#6d28d9' },
-      error: { main: '#ef4444' },
-      warning: { main: '#fbbf24' },
-      success: { main: '#22c55e' },
-      info: { main: '#00d4ff' },
-      ...(effectiveMode === 'dark'
-        ? {
-            background: { default: '#0a0e16', paper: '#111827' },
-            text: { primary: '#e2e8f0', secondary: '#64748b' },
-          }
-        : {
-            background: { default: '#f0f4f8', paper: '#ffffff' },
-            text: { primary: '#0f172a', secondary: '#475569' },
-          }),
+      ...(effectiveMode === 'dark' ? DARK_PALETTE_EXTRA : LIGHT_PALETTE_EXTRA),
     },
-    typography: {
-      fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-      h3: { fontWeight: 800, letterSpacing: '-0.03em' },
-      h4: { fontWeight: 800, letterSpacing: '-0.02em' },
-      h5: { fontWeight: 700, letterSpacing: '-0.01em' },
-      h6: { fontWeight: 700 },
-      subtitle1: { fontWeight: 700 },
-      subtitle2: { fontWeight: 600 },
-      button: { fontWeight: 600 },
-    },
+    typography: BASE_TYPOGRAPHY,
     shape: { borderRadius: 10 },
-    components: {
-      MuiCssBaseline: {
-        styleOverrides: {
-          body: {
-            scrollbarColor: effectiveMode === 'dark' ? '#1e293b #0a0e16' : '#cbd5e1 #f0f4f8',
-            '&::-webkit-scrollbar': { width: '8px', height: '8px' },
-            '&::-webkit-scrollbar-thumb': {
-              borderRadius: 4,
-              background: effectiveMode === 'dark' ? '#1e293b' : '#cbd5e1',
-            },
-          },
-        },
-      },
-      MuiCard: {
-        styleOverrides: {
-          root: {
-            borderRadius: 12,
-            boxShadow: effectiveMode === 'dark'
-              ? '0 0 0 1px rgba(0, 212, 255, 0.06), 0 4px 24px rgba(0,0,0,0.4)'
-              : '0 0 0 1px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.04)',
-            ...(effectiveMode === 'dark' && {
-              border: '1px solid rgba(0, 212, 255, 0.08)',
-              backgroundColor: 'rgba(17, 24, 39, 0.8)',
-              backdropFilter: 'blur(8px)',
-            }),
-            transition: 'border-color 0.2s, box-shadow 0.2s',
-            '&:hover': effectiveMode === 'dark'
-              ? { borderColor: 'rgba(0, 212, 255, 0.25)', boxShadow: '0 0 0 1px rgba(0, 212, 255, 0.15), 0 4px 24px rgba(0,0,0,0.5)' }
-              : { boxShadow: '0 0 0 1px rgba(0,0,0,0.08), 0 4px 16px rgba(0,0,0,0.06)' },
-          },
-        },
-      },
-      MuiPaper: { styleOverrides: { root: { borderRadius: 12 } } },
-      MuiButton: {
-        styleOverrides: {
-          root: {
-            borderRadius: 8,
-            textTransform: 'none',
-            fontWeight: 600,
-            '&.MuiButton-containedPrimary': {
-              background: 'linear-gradient(135deg, #00d4ff 0%, #8b5cf6 100%)', color: '#0a0e16', boxShadow: '0 0 20px rgba(0, 212, 255, 0.25)',
-              '&:hover': { background: 'linear-gradient(135deg, #33dfff 0%, #a78bfa 100%)', boxShadow: '0 0 30px rgba(0, 212, 255, 0.4)' },
-            },
-            '&.MuiButton-outlinedPrimary': {
-              borderColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.3)' : 'rgba(0, 212, 255, 0.5)',
-              '&:hover': { borderColor: '#00d4ff', bgcolor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.08)' : 'rgba(0, 212, 255, 0.04)' },
-            },
-          },
-        },
-      },
-      MuiChip: { styleOverrides: { root: { borderRadius: 6, fontWeight: 500 } } },
-      MuiLinearProgress: {
-        styleOverrides: {
-          root: { borderRadius: 4, height: 6, backgroundColor: effectiveMode === 'dark' ? 'rgba(0, 212, 255, 0.1)' : undefined },
-          bar: { borderRadius: 4, background: 'linear-gradient(90deg, #00d4ff, #8b5cf6)' },
-        },
-      },
-      MuiTextField: {
-        styleOverrides: {
-          root: {
-            '& .MuiOutlinedInput-root': effectiveMode === 'dark' ? {
-              '& fieldset': { borderColor: 'rgba(0, 212, 255, 0.15)' },
-              '&:hover fieldset': { borderColor: 'rgba(0, 212, 255, 0.3)' },
-              '&.Mui-focused fieldset': { borderColor: '#00d4ff' },
-            } : undefined,
-          },
-        },
-      },
-      MuiAppBar: { styleOverrides: { root: { boxShadow: 'none' } } },
-    },
+    components: buildThemeComponents(effectiveMode === 'dark'),
   });
 
   return (

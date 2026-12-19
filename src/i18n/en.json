@@ -21,7 +21,7 @@
     "hero": "Start Your Security Audit",
     "startScan": "Start Scan",
     "stats": {
-      "totalScansHint": "Total scan tasks saved on this machine",
+      "totalScansHint": "Total scans across local history and the server ledger",
       "vulnsFoundHint": "Total confirmed injection points across reports",
       "highRiskHint": "Scans rated Critical / High",
       "targetsHint": "Unique sites after de-duplicating by target URL",
@@ -31,9 +31,10 @@
       "targets": "Targets Scanned"
     },
     "recentScans": "Recent Scans",
-  "recentScansDesc": "Recent scans and their risk verdicts on this machine",
+    "recentScansDesc": "Recent scans and risk verdicts from local history and the server ledger",
     "viewAll": "View All",
     "empty": "No scan records yet. Click \"Start Scan\" above to begin your first scan!",
+    "loadingRecent": "Loading scan records…",
     "firstScan": "Start Your First Scan",
     "unknownTarget": "(Unknown)",
     "guide": {
@@ -45,6 +46,73 @@
       "step2Desc": "Click \"Start Scan\" and the tool will automatically detect SQL injection vulnerabilities",
       "step3": "View Report",
       "step3Desc": "After scanning, the visual report shows risk levels and vulnerability details"
+    },
+    "preview": {
+      "title": "LOCAL SCAN WORKFLOW",
+      "engineLabel": "ENGINE",
+      "engineValue": "Built-in · optional sqlmap deep mode",
+      "techLabel": "CHECKS",
+      "techValue": "UNION / ERROR / BOOLEAN / TIME / STACKED",
+      "reportLabel": "REPORT",
+      "reportValue": "AI review · HTML / SARIF / CSV / Markdown",
+      "autoLabel": "AUTO",
+      "autoValue": "MCP · REST API · CI exit codes · history diff",
+      "footnote": "Scans run locally; only test targets you are authorized to assess."
+    }
+  },
+  "batch": {
+    "title": "Batch scan",
+    "titleCount": "Batch scan ({{count}})",
+    "hint": "Import a Burp XML / HAR / Postman / OpenAPI collection, or one URL per line; targets run one at a time in the order ticked.",
+    "importFile": "Import collection file",
+    "paste": "Paste URL list",
+    "pasteTitle": "Paste target list",
+    "pastePlaceholder": "One URL per line, e.g.\nhttp://127.0.0.1:8140/search?q=1\nhttp://127.0.0.1:8140/item?id=2",
+    "pasteConfirm": "Import",
+    "clear": "Clear list",
+    "reset": "Reset status",
+    "empty": "No targets imported yet.",
+    "imported": "Targets imported: {{count}} (source: {{source}})",
+    "source": {
+      "file": "file",
+      "paste": "paste"
+    },
+    "start": "Start batch scan ({{count}})",
+    "stop": "Stop batch",
+    "progress": "Finished {{done}} / {{total}}",
+    "stopEndsBatch": "Note: stopping the current scan ends the whole batch; the remaining targets are marked as skipped.",
+    "viewReport": "View report",
+    "itemMeta": "Params: {{count}}",
+    "itemVulns": "Vulns: {{count}}",
+    "status": {
+      "pending": "Pending",
+      "running": "Scanning",
+      "completed": "Done",
+      "failed": "Failed",
+      "stopped": "Stopped",
+      "skipped": "Skipped"
+    },
+    "engineSqlmapNote": "Engine: sqlmap deep scan (graphical). Each target is scanned by sqlmap in turn and takes longer than the built-in engine.",
+    "destructive": {
+      "extract": "Data extraction is on: every target in this batch will attempt extraction; you will be asked to confirm before it starts.",
+      "sqlmap": "Destructive sqlmap options are on (dump / OS Shell / file read): every target in this batch will run them; you will be asked to confirm before it starts."
+    },
+    "confirm": {
+      "extractTitle": "Enable data extraction for the whole batch?",
+      "extractBody": "Data extraction is on: all {{count}} ticked targets will each try to extract databases, tables, columns and data. Only continue in an authorized environment.",
+      "sqlmapTitle": "Run destructive sqlmap operations on the whole batch?",
+      "sqlmapBody": "Dump / OS Shell / file read is on: sqlmap will perform write/read/command operations on all {{count}} ticked targets. Only continue on authorized targets.",
+      "confirm": "I Understand, Continue",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "busy": "A batch scan is running; stop the batch first",
+      "empty": "Tick at least one target",
+      "tooMany": "At most {{max}} targets per batch; tick fewer",
+      "noTargets": "No scannable target found (need an http(s) URL or a raw HTTP request)",
+      "importFailed": "Import failed",
+      "startFailed": "Failed to start the scan",
+      "scanFailed": "Scan did not complete (server reported a failure)"
     }
   },
   "scan": {
@@ -57,6 +125,8 @@
     "urlHelper": "Supports pasting raw HTTP requests or curl commands - auto-detects method / Cookie / Header",
     "autoDetected": "Auto-detected: {{method}} {{url}} (expand \"Advanced Settings\" to adjust)",
     "autoDetectFailed": "Could not auto-detect: missing Host header or incomplete URL. Please try again.",
+    "autoDiscoverLabel": "Auto-discover on parameterless targets (crawl links & forms)",
+    "autoDiscoveryHint": "No parameters entered: scanning will auto-discover same-site links and forms from the homepage. Explicit parameters or Quick Scan preset disable this.",
     "startBtn": "Start Scan",
     "starting": "Starting...",
     "stopBtn": "Stop Scan",
@@ -65,8 +135,11 @@
     "advanced": "Advanced Settings",
     "advancedHint": "Default config works for most cases, no adjustments needed",
     "engine": "Engine",
-    "engineBuiltin": "Built-in (Educational/Compliant)",
-    "engineSqlmap": "sqlmap Advanced Mode",
+    "engineBuiltin": "Built-in (Fast)",
+    "engineSqlmap": "sqlmap Deep Scan",
+    "engineBuiltinHint": "Zero dependencies and results in seconds — good for a quick first check; full report and advanced options are available after the scan.",
+    "engineSqlmapHint": "Graphical sqlmap: just enter the target and click Start Scan — no command line needed, and a vulnerability report is generated automatically.",
+    "engineSqlmapReady": "sqlmap is ready: one click with default options produces a report; fine-tune options under Advanced Settings below.",
     "sqlmapUnavailable": "sqlmap is unavailable: sqlmap script or Python interpreter not found. Set SQLMAP_PATH or clone sqlmap to server/tools/sqlmap.",
     "progress": "Scan Progress",
     "pointsProcessed": "Processed {{processed}}/{{total}} injection points ({{pct}}%)",
@@ -76,13 +149,16 @@
     "copyLogs": "Copy Logs",
     "downloadLogs": "Download Logs",
     "eventsCount": "{{count}} events",
+    "eventsCount_one": "{{count}} event",
+    "eventsCount_other": "{{count}} events",
     "errors": {
       "emptyUrl": "Please enter a target URL",
       "invalidJson": "Body / Cookie / Header must be valid JSON",
       "startFailed": "Failed to start scan",
       "parseFailed": "Parameter parsing failed",
       "engineBusy": "Scan engine is busy, please retry shortly",
-      "rateLimited": "Too many requests, please try again later"
+      "rateLimited": "Too many requests, please try again later",
+      "urlFormatHint": "Enter a full address starting with http:// or https://, e.g. http://127.0.0.1:8140/search?q=1"
     },
     "confirmExtract": {
       "title": "Confirm Data Extraction?",
@@ -98,6 +174,8 @@
     },
     "sidebar": {
       "scopeDesc": "Read before scanning: what gets hit, what gets blocked",
+      "expand": "Expand details",
+      "collapse": "Collapse details",
       "exitDesc": "For CI: the exit code decides whether the pipeline is blocked",
       "scopeTitle": "Authorization & Scan Boundary",
       "scopeSameOrigin": "No extra engagement allowlist is active when scope is empty; declare domains, CIDRs, or URL prefixes to reject out-of-scope requests before they are sent",
@@ -107,8 +185,21 @@
       "exit0": "0 — no high-risk finding",
       "exit2": "2 — Critical / High found",
       "exit1": "1 — execution failed or verdict not trustworthy",
-      "exitDiff": "With --diff-base auto, only new findings fail the gate; existing ones never block a PR"
-    }
+      "exitDiff": "With --diff-base auto, only new findings fail the gate; existing ones never block a PR",
+      "summaryTitle": "Scan Summary",
+      "summaryDesc": "Confirm the active engine and parameters before starting",
+      "summaryTarget": "Target URL",
+      "summaryEngine": "Engine",
+      "summaryIntensity": "Intensity",
+      "summaryAutoDiscover": "Auto-discover",
+      "summaryEmpty": "No target URL yet",
+      "summaryOn": "On",
+      "summaryOff": "Off",
+      "summaryHint": "Fine-tune more options under Advanced on the left"
+    },
+    "presetTagQuick": "2 fast checks · no crawl",
+    "presetTagStandard": "5 techniques · recommended",
+    "presetTagDeep": "All techniques · crawl + forms"
   },
   "scanResult": {
     "completed": "Scan Complete",
@@ -116,7 +207,7 @@
     "risk": "Risk {{level}}",
     "viewReport": "View Report →",
     "sqlmapStatus": "Status: {{status}}, {{vulns}} injection points, {{logs}} log entries",
-    "builtinStatus": "{{vulns}} vulnerabilities found, {{points}} injection points tested",
+    "builtinStatus": "Vulnerabilities found: {{vulns}} · Injection points tested: {{points}}",
     "engineSqlmap": "sqlmap",
     "engineBuiltin": "Built-in Engine"
   },
@@ -169,8 +260,14 @@
     "unknownTarget": "Unknown target",
     "unknownDbms": "Unknown database",
     "injectionPointCount": "{{count}} injection points",
+    "injectionPointCount_one": "{{count}} injection point",
+    "injectionPointCount_other": "{{count}} injection points",
     "vulnCount": "{{count}} vulnerabilities",
+    "vulnCount_one": "{{count}} vulnerability",
+    "vulnCount_other": "{{count}} vulnerabilities",
     "vulnCountSqlmap": "{{count}} vulnerabilities (sqlmap)",
+    "vulnCountSqlmap_one": "{{count}} vulnerability (sqlmap)",
+    "vulnCountSqlmap_other": "{{count}} vulnerabilities (sqlmap)",
     "vulnListTab": "Vulnerabilities ({{count}})",
     "extractedDataTab": "Extracted Data ({{count}} DBs)",
     "sqlmapLogsTab": "sqlmap Logs ({{count}})",
@@ -197,6 +294,7 @@
     "charts": {
       "title": "Distribution view",
       "desc": "Break down findings by technique and risk level",
+      "sqlmapDesc": "Confirmed injection techniques reported by sqlmap (sqlmap does not grade risk, so no risk ring chart)",
       "techniqueDistribution": "Technique Distribution",
       "riskDistribution": "Risk Distribution",
       "noData": "No vulnerability data to display charts",
@@ -209,28 +307,55 @@
       "unknownParam": "Unknown parameter",
       "confirmedInjection": "sqlmap confirmed injection",
       "confirmedBadge": "Confirmed injection (sqlmap)",
-      "rawHitLine": "Raw hit line"
-    }
+      "rawHitLine": "Raw hit line",
+      "showRaw": "Show raw hit line",
+      "hideRaw": "Hide raw hit line",
+      "unknownTechnique": "Unknown (sqlmap printed no summary)",
+      "legacyTechnique": "Not recorded (older scan)",
+      "what": "What this means: parameter {{param}} is SQL-injectable, so an attacker could read, tamper with, or even delete database data.",
+      "whatUnknown": "What this means: the target is SQL-injectable, so an attacker could read, tamper with, or even delete database data.",
+      "technique": "Technique: {{technique}}",
+      "fixTitle": "How to fix",
+      "fix": "Use parameterized queries (prepared statements or ORM-bound parameters) instead of concatenating user input into SQL; grant the database account least privilege and validate input at the entry point.",
+      "tech": {
+        "boolean": "Boolean-based blind",
+        "error": "Error-based",
+        "union": "UNION query",
+        "stacked": "Stacked queries",
+        "time": "Time-based blind",
+        "inline": "Inline query",
+        "oob": "Out-of-band"
+      }
+    },
+    "overview": "Report overview",
+    "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page."
   },
   "history": {
     "title": "Scan History",
+    "loading": "Loading scan history…",
     "subtitle": "{{count}} records. Click to view report details.",
+    "subtitle_one": "{{count}} record. Click to view report details.",
+    "subtitle_other": "{{count}} records. Click to view report details.",
     "empty": "No scan records yet",
     "emptyHint": "Scans are kept in the local ledger (deletable at any time); every report carries vuln type / CVSS / affected parameter / PoC / remediation — delivery-ready",
     "firstScan": "Start Your First Scan",
+    "newScan": "New Scan",
     "resume": "Resume",
     "resumeFailed": "Resume failed",
     "delete": "Delete",
     "view": "View",
     "risk": "Risk {{level}}",
     "vulns": "{{count}} vulnerabilities",
+    "vulns_one": "{{count}} vulnerability",
+    "vulns_other": "{{count}} vulnerabilities",
     "noVulns": "No vulnerabilities",
     "inconclusive": "Inconclusive (detection incomplete)",
     "riskUnknown": "Risk unknown",
     "sourceServer": "Server",
     "sourceLive": "Running",
     "sourceLocal": "Local only",
-    "serverUnavailable": "Could not load the server-side list; showing local history only: {{message}}",
+    "serverUnavailable": "Local engine is not responding — showing locally saved history only",
+    "serverUnavailableHint": "If the desktop app just started, the engine may take a few seconds to get ready. Reopen this page later, or check the engine status on the Diagnostics page.",
     "storageFailed": "Local history could not be saved: {{message}}. The current records remain in memory.",
     "retryStorage": "Retry save",
     "pagination": "History pages",
@@ -602,7 +727,25 @@
     "timeProbeSleepSecLabel": "Probe-phase sleep (sec)",
     "timeExtractSleepSecLabel": "Extraction-phase sleep (sec)",
     "timeSleepOverridePh": "blank = reuse sleep above",
-    "timeSleepOverrideHint": "Per-phase overrides: blank reuses the unified sleep value. Larger extraction sleep is steadier but much slower."
+    "timeSleepOverrideHint": "Per-phase overrides: blank reuses the unified sleep value. Larger extraction sleep is steadier but much slower.",
+    "llmTitle": "AI Report · LLM API",
+    "llmHint": "Configure an OpenAI-compatible LLM gateway to generate AI analysis in scan reports. The API key is stored only on this machine and never shown in full.",
+    "llmApiBase": "API URL (full chat/completions endpoint)",
+    "llmApiBasePlaceholder": "https://api.example.com/v1/chat/completions",
+    "llmApiKey": "API Key",
+    "llmApiKeyPlaceholder": "Paste API Key",
+    "llmKeySaved": "Saved: {{masked}} (leave blank to keep)",
+    "llmClearKey": "Clear saved key",
+    "llmModelsHint": "Models (by role; leave blank for defaults)",
+    "llmModelAnalyst": "Analyst (vuln analysis)",
+    "llmModelWriter": "Writer (report & PoC)",
+    "llmModelReviewer": "Reviewer (security audit)",
+    "llmSave": "Save LLM settings",
+    "llmSaving": "Saving…",
+    "llmSaved": "Saved and applied",
+    "llmLoading": "Loading LLM settings",
+    "llmStatusOn": "AI report enabled",
+    "llmStatusOff": "AI report disabled (need URL + key)"
   },
   "waf": {
     "detected": "WAF Detected: {{vendors}}",
@@ -834,6 +977,7 @@
     "aiTitle": "AI Vulnerability Analysis Report",
     "aiGenerating": "Generating...",
     "aiAnalyze": "AI Analyze",
+    "aiPipelineHint": "Fixed 3-role pipeline: analyst → writer → reviewer; verify the conclusion manually",
     "aiModelLabel": "AI Model: {{model}}",
     "aiFailed": "AI report generation failed",
     "aiPartialWarning": "This AI report is incomplete or was not fully reviewed (see review status below); do not cite it as a complete report.",
@@ -933,55 +1077,166 @@
     "guideIntro": "Four steps to your first scan — defaults work out of the box:",
     "guideAuth": "Legal prerequisite: only scan targets you have written authorization for. Unauthorized scanning may violate computer-misuse laws.",
     "guideSteps": [
-      { "title": "1. Get authorization", "desc": "Make sure you have written authorization for the target (your own lab, an authorized engagement, or a CTF environment)." },
-      { "title": "2. Paste the target", "desc": "Enter a URL with parameters, or paste a raw HTTP request / curl command — method and cookies are auto-detected." },
-      { "title": "3. One-click scan", "desc": "Hit \"Start Scan\". Defaults are tuned; no advanced options needed. Live progress and event log included." },
-      { "title": "4. Read the report", "desc": "Check the verdict and risk level first, then evidence per finding. Export as JSON / HTML / Markdown / SARIF." }
+      {
+        "title": "1. Get authorization",
+        "desc": "Make sure you have written authorization for the target (your own lab, an authorized engagement, or a CTF environment)."
+      },
+      {
+        "title": "2. Paste the target",
+        "desc": "Enter a URL with parameters, or paste a raw HTTP request / curl command — method and cookies are auto-detected."
+      },
+      {
+        "title": "3. One-click scan",
+        "desc": "Hit \"Start Scan\". Defaults are tuned; no advanced options needed. Live progress and event log included."
+      },
+      {
+        "title": "4. Read the report",
+        "desc": "Check the verdict and risk level first, then evidence per finding. Export as JSON / HTML / Markdown / SARIF."
+      }
     ],
     "glossaryIntro": "Every technical term in reports and config, in one line:",
     "glossary": [
-      { "term": "SQL injection", "def": "Attacker-supplied SQL smuggled into an input parameter, making the database run commands it should never run (dump passwords, alter data, even take over the server)." },
-      { "term": "Injection point", "def": "The parameter whose value flows into a database query, e.g. the id in ?id=1. The tool enumerates all candidates automatically." },
-      { "term": "UNION-based injection", "def": "Attacker query results are merged into the normal page output, directly exposing sensitive data." },
-      { "term": "Error-based injection", "def": "Deliberately trigger database errors and read secrets out of the error message." },
-      { "term": "Blind · Boolean", "def": "No data is echoed, but true/false conditions render differently — data is guessed one bit at a time." },
-      { "term": "Blind · Time-based", "def": "The page looks identical either way; a deliberate 5-second sleep (or its absence) carries one bit. Slow but reliable." },
-      { "term": "OOB (out-of-band)", "def": "When the target neither echoes nor times, the database is induced to call the attacker's server (DNS / HTTP) and leak data out-of-band." },
-      { "term": "Second-order injection", "def": "Malicious SQL is stored first and only triggers when later concatenated into another query — it may not fire during the scan itself." },
-      { "term": "WAF (web firewall)", "def": "The \"security checkpoint\" in front of a site that identifies and blocks suspicious requests. The tool probes it with tamper transforms." },
-      { "term": "tamper plugins", "def": "\"Disguises\" for payloads: case swaps, comment injection, encoding tricks — invisible to the WAF, still valid SQL to the database." },
-      { "term": "Data extraction (dumping)", "def": "After confirmed injection, reading database / table / column names and rows. Destructive — requires confirmation, authorized targets only." },
-      { "term": "False positive / false negative", "def": "False positive = reported but not real; false negative = real but missed. Reports include an evidence chain — verify before finalizing." },
-      { "term": "verdict", "def": "no_vulnerability_detected = ran to completion with current config, no hits; inconclusive = session died / request rejected, NOT equivalent to \"no vulnerability\"." },
-      { "term": "CWE & CVSS", "def": "CWE is the weakness catalog ID (e.g. CWE-89 SQL injection); CVSS is the 0-10 severity score — higher is deadlier." },
-      { "term": "Built-in engine vs sqlmap", "def": "Built-in: zero dependencies, ideal for teaching / compliance. sqlmap: most complete, but needs Python and sqlmap installed locally." },
-      { "term": "Scope", "def": "An empty scope means no extra engagement allowlist; once declared, the target and every redirect hop must stay inside it. Layered SSRF protection is independent and is not an engagement-scope declaration." },
-      { "term": "Sidecar & one-time token", "def": "The desktop engine runs as a separate process: each start picks a random port and issues a one-time token, so no other local program can hijack your scan engine." },
-      { "term": "Request script (--request-script)", "def": "Rewrites requests before they go out (signing, encoding, passing challenges) so they look legitimate — fixes \"cannot send a valid request\"." },
-      { "term": "Response script (--postprocess)", "def": "Decrypts / decodes response bodies before detection — prevents ciphertext from flattening true/false differences into a silent \"scan never finished\" false negative." },
-      { "term": "Scan presets", "def": "One-click Quick Sweep / Standard / Deep Audit (ZAP Attack Strength style): beginners just pick a preset instead of tuning every control." },
-      { "term": "Resume from checkpoint", "def": "With a saved session, an interrupted scan resumes without re-testing parameters already done — fewer requests, less noise on the target." },
-      { "term": "WAF fingerprinting", "def": "Identifies the WAF vendor from response traits with zero extra requests, and offers a recommended tamper combo in one click." },
-      { "term": "Live events (SSE)", "def": "Scan progress and events stream in real time; the connection auto-reconnects, and full logs can be copied or downloaded anytime." }
+      {
+        "term": "SQL injection",
+        "def": "Attacker-supplied SQL smuggled into an input parameter, making the database run commands it should never run (dump passwords, alter data, even take over the server)."
+      },
+      {
+        "term": "Injection point",
+        "def": "The parameter whose value flows into a database query, e.g. the id in ?id=1. The tool enumerates all candidates automatically."
+      },
+      {
+        "term": "UNION-based injection",
+        "def": "Attacker query results are merged into the normal page output, directly exposing sensitive data."
+      },
+      {
+        "term": "Error-based injection",
+        "def": "Deliberately trigger database errors and read secrets out of the error message."
+      },
+      {
+        "term": "Blind · Boolean",
+        "def": "No data is echoed, but true/false conditions render differently — data is guessed one bit at a time."
+      },
+      {
+        "term": "Blind · Time-based",
+        "def": "The page looks identical either way; a deliberate 5-second sleep (or its absence) carries one bit. Slow but reliable."
+      },
+      {
+        "term": "OOB (out-of-band)",
+        "def": "When the target neither echoes nor times, the database is induced to call the attacker's server (DNS / HTTP) and leak data out-of-band."
+      },
+      {
+        "term": "Second-order injection",
+        "def": "Malicious SQL is stored first and only triggers when later concatenated into another query — it may not fire during the scan itself."
+      },
+      {
+        "term": "WAF (web firewall)",
+        "def": "The \"security checkpoint\" in front of a site that identifies and blocks suspicious requests. The tool probes it with tamper transforms."
+      },
+      {
+        "term": "tamper plugins",
+        "def": "\"Disguises\" for payloads: case swaps, comment injection, encoding tricks — invisible to the WAF, still valid SQL to the database."
+      },
+      {
+        "term": "Data extraction (dumping)",
+        "def": "After confirmed injection, reading database / table / column names and rows. Destructive — requires confirmation, authorized targets only."
+      },
+      {
+        "term": "False positive / false negative",
+        "def": "False positive = reported but not real; false negative = real but missed. Reports include an evidence chain — verify before finalizing."
+      },
+      {
+        "term": "verdict",
+        "def": "no_vulnerability_detected = ran to completion with current config, no hits; inconclusive = session died / request rejected, NOT equivalent to \"no vulnerability\"."
+      },
+      {
+        "term": "CWE & CVSS",
+        "def": "CWE is the weakness catalog ID (e.g. CWE-89 SQL injection); CVSS is the 0-10 severity score — higher is deadlier."
+      },
+      {
+        "term": "Built-in engine vs sqlmap",
+        "def": "Built-in: zero dependencies, ideal for teaching / compliance. sqlmap: most complete, but needs Python and sqlmap installed locally."
+      },
+      {
+        "term": "Scope",
+        "def": "An empty scope means no extra engagement allowlist; once declared, the target and every redirect hop must stay inside it. Layered SSRF protection is independent and is not an engagement-scope declaration."
+      },
+      {
+        "term": "Sidecar & one-time token",
+        "def": "The desktop engine runs as a separate process: each start picks a random port and issues a one-time token, so no other local program can hijack your scan engine."
+      },
+      {
+        "term": "Request script (--request-script)",
+        "def": "Rewrites requests before they go out (signing, encoding, passing challenges) so they look legitimate — fixes \"cannot send a valid request\"."
+      },
+      {
+        "term": "Response script (--postprocess)",
+        "def": "Decrypts / decodes response bodies before detection — prevents ciphertext from flattening true/false differences into a silent \"scan never finished\" false negative."
+      },
+      {
+        "term": "Scan presets",
+        "def": "One-click Quick Sweep / Standard / Deep Audit (ZAP Attack Strength style): beginners just pick a preset instead of tuning every control."
+      },
+      {
+        "term": "Resume from checkpoint",
+        "def": "With a saved session, an interrupted scan resumes without re-testing parameters already done — fewer requests, less noise on the target."
+      },
+      {
+        "term": "WAF fingerprinting",
+        "def": "Identifies the WAF vendor from response traits with zero extra requests, and offers a recommended tamper combo in one click."
+      },
+      {
+        "term": "Live events (SSE)",
+        "def": "Scan progress and events stream in real time; the connection auto-reconnects, and full logs can be copied or downloaded anytime."
+      }
     ],
     "verdictExitTitle": "Exit codes (CI gates)",
     "verdictExit": [
-      { "code": "0", "desc": "No high-risk vulnerability found" },
-      { "code": "2", "desc": "Critical / High vulnerability found" },
-      { "code": "1", "desc": "Execution failed, or verdict untrustworthy (NOT \"no vulnerability\")" }
+      {
+        "code": "0",
+        "desc": "No high-risk vulnerability found"
+      },
+      {
+        "code": "2",
+        "desc": "Critical / High vulnerability found"
+      },
+      {
+        "code": "1",
+        "desc": "Execution failed, or verdict untrustworthy (NOT \"no vulnerability\")"
+      }
     ],
     "verdictStatusTitle": "How to read the verdict",
     "verdictStatus": [
-      { "code": "no_vulnerability_detected", "desc": "Ran to completion with the current config and no hits. If the target needs login, configure auth first." },
-      { "code": "inconclusive", "desc": "Session expired mid-scan, requests rejected by signing / encryption, etc. — the scan did not finish; never report as \"no vulnerability\"." },
-      { "code": "session_expired", "desc": "Login state expired, invalidating the second half. Fix auth and rescan." }
+      {
+        "code": "no_vulnerability_detected",
+        "desc": "Ran to completion with the current config and no hits. If the target needs login, configure auth first."
+      },
+      {
+        "code": "inconclusive",
+        "desc": "Session expired mid-scan, requests rejected by signing / encryption, etc. — the scan did not finish; never report as \"no vulnerability\"."
+      },
+      {
+        "code": "session_expired",
+        "desc": "Login state expired, invalidating the second half. Fix auth and rescan."
+      }
     ],
     "verdictRiskTitle": "Risk levels",
     "verdictRisk": [
-      { "code": "Critical", "desc": "Direct data dumping / privilege gain — fix immediately and escalate" },
-      { "code": "High", "desc": "Reliable sensitive-data read — fix ASAP" },
-      { "code": "Medium", "desc": "Conditionally exploitable — schedule a fix" },
-      { "code": "Low", "desc": "Limited impact — log and monitor" }
+      {
+        "code": "Critical",
+        "desc": "Direct data dumping / privilege gain — fix immediately and escalate"
+      },
+      {
+        "code": "High",
+        "desc": "Reliable sensitive-data read — fix ASAP"
+      },
+      {
+        "code": "Medium",
+        "desc": "Conditionally exploitable — schedule a fix"
+      },
+      {
+        "code": "Low",
+        "desc": "Limited impact — log and monitor"
+      }
     ],
     "verdictCaveat": "\"No findings\" ≠ \"no vulnerabilities\": missing auth, encrypted responses, or a too-narrow scope all cause misses. When in doubt, run a deeper scan with authentication."
   },
@@ -1006,7 +1261,7 @@
   "configHints": {
     "intensity": "Presets only touch detection-intensity keys (level / risk / techniques / crawler / prefilter). Your proxy, auth and scope settings are left untouched.",
     "wizard": "Paste a target URL to start; defaults are already tuned — beginners can leave them untouched.",
-    "enginePick": "Built-in: zero dependencies, first choice for teaching / compliance. sqlmap: more complete, but requires local Python and sqlmap.",
+    "enginePick": "The built-in engine has zero dependencies and is fast — good for a quick first check. sqlmap deep scan runs sqlmap for you through the GUI: default options produce a full vulnerability report with one click, no command line needed.",
     "detectionIntensity": "Detection intensity: higher level tries more payloads — slower but broader. Default 3 balances speed and coverage; use the \"Quick Sweep\" preset when in a hurry.",
     "safetyGuard": "Safety rails: rate limits, timeouts, retries — keeps you from knocking the target over; also gates destructive payloads.",
     "injectionScope": "Injection scope: which parameter positions to test (query string / form / headers, etc.). All by default; exclude noisy params later.",
@@ -1051,7 +1306,7 @@
       "dataDir": "Data Directory",
       "disk": "Disk Space",
       "config": "Local Config",
-      "history": "History Data",
+      "history": "Local History",
       "ledger": "Ledger Data",
       "mcp": "MCP Health Service",
       "logs": "Log Files"
@@ -1067,6 +1322,7 @@
     "engineUp": "Running",
     "engineDown": "Unresponsive",
     "engineDownAdvice": "Click \"Restart Engine\" in the top banner, or restart the desktop app",
+    "engineDownAdviceWeb": "Make sure the local engine is running (default port 4567), then click \"Re-check\"; browser mode does not start the engine automatically",
     "shellEngineError": "Shell record",
     "webviewUnavailable": "Not applicable in browser",
     "webviewUnknown": "Unable to detect WebView2 version",
@@ -1089,7 +1345,7 @@
     "configUnavailable": "Local config storage unavailable",
     "configUnavailableAdvice": "Check browser or WebView2 storage permissions",
     "historyOk": "{{count}} record(s), format OK",
-    "historyBad": "{{count}} record(s) found, {{bad}} abnormal",
+    "historyBad": "{{bad}} abnormal record(s) out of {{count}}",
     "historyBadAdvice": "Corrupt records are skipped automatically; delete them on the History page",
     "historyUnavailable": "Local history store temporarily unavailable",
     "historyUnavailableAdvice": "Scanning and report export are unaffected; try again later",
@@ -1102,6 +1358,7 @@
     "ledgerBackup": "backup present",
     "ledgerQueueFailed": "write failures/drops",
     "ledgerDamagedAdvice": "Corrupt lines are skipped automatically; keep index.jsonl.bak for recovery",
+    "ledgerDuplicateAdvice": "The same scan was recorded more than once; lists de-duplicate by scan ID automatically, so no action is needed",
     "mcpConnected": "Connected ({{count}} tools)",
     "mcpUnavailable": "MCP tools endpoint unavailable",
     "mcpAdvice": "Make sure the detection engine is running, then re-check",

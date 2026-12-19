@@ -4,7 +4,30 @@
 /* 字体改由 index.html <link> 预连接加载（CSS @import 位置违规产生构建警告，且串行阻塞 CSS 解析） */
 
 html, body, #root { height: 100%; }
-body { margin: 0; }
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  background-attachment: fixed;
+}
+/* 环境光晕：给纯色底叠一层低饱和径向渐变，暗色偏青紫、浅色偏蓝紫，页面不再是一块平板 */
+[data-theme='dark'] body {
+  background-image:
+    radial-gradient(1100px 520px at 8% -8%, rgba(0, 212, 255, 0.09), transparent 62%),
+    radial-gradient(960px 500px at 96% 0%, rgba(139, 92, 246, 0.11), transparent 64%),
+    radial-gradient(1000px 460px at 50% 112%, rgba(0, 212, 255, 0.05), transparent 72%);
+  background-repeat: no-repeat;
+}
+[data-theme='light'] body {
+  background-image:
+    radial-gradient(1000px 480px at 6% -8%, rgba(3, 105, 161, 0.10), transparent 62%),
+    radial-gradient(940px 500px at 96% 0%, rgba(109, 40, 217, 0.08), transparent 64%),
+    radial-gradient(960px 440px at 50% 112%, rgba(3, 105, 161, 0.05), transparent 72%);
+  background-repeat: no-repeat;
+}
+::selection { background: rgba(0, 212, 255, 0.26); }
+[data-theme='light'] ::selection { background: rgba(3, 105, 161, 0.2); }
 
 /* ── 等宽字体 ── */
 pre.payload, .mono, .terminal {
@@ -21,10 +44,11 @@ pre.payload, .mono, .terminal {
 
 /* ── 毛玻璃通用 ── */
 .glass {
-  background: rgba(17, 24, 39, 0.6);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0, 212, 255, 0.1);
+  background: linear-gradient(180deg, rgba(19, 28, 44, 0.66) 0%, rgba(13, 20, 32, 0.58) 100%);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(0, 212, 255, 0.12);
+  box-shadow: 0 24px 60px -30px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .glass-light {
   background: rgba(255, 255, 255, 0.7);
@@ -32,12 +56,24 @@ pre.payload, .mono, .terminal {
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(0, 0, 0, 0.05);
 }
+/* [D394] 浅色主题下的 .glass：旧样式写死暗底 rgba(17,24,39,0.6)，白天模式下 Hero 变成一块深灰底，
+   上面的深色标题/正文对比度骤降。切到浅色玻璃（白底 + 深青描边），与 .glass-light 同口径。 */
+[data-theme='light'] .glass {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 251, 255, 0.82) 100%);
+  border-color: rgba(3, 105, 161, 0.16);
+  box-shadow: 0 24px 50px -30px rgba(15, 23, 42, 0.4), 0 1px 2px rgba(15, 23, 42, 0.04);
+}
 
 /* ── 背景点阵 ── */
 .dot-grid {
   position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background-image: radial-gradient(rgba(0, 212, 255, 0.08) 1px, transparent 1px);
-  background-size: 24px 24px;
+  background-image: radial-gradient(rgba(0, 212, 255, 0.11) 1px, transparent 1.5px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(ellipse 90% 75% at 50% 0%, #000 30%, transparent 100%);
+  mask-image: radial-gradient(ellipse 90% 75% at 50% 0%, #000 30%, transparent 100%);
+}
+[data-theme='light'] .dot-grid {
+  background-image: radial-gradient(rgba(3, 105, 161, 0.14) 1px, transparent 1.5px);
 }
 
 /* ── 霓虹发光边框 ── */
@@ -82,17 +118,36 @@ pre.payload, .mono, .terminal {
   -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
 }
 
-/* ── 终端输出块 ── */
+/* ── 终端输出块（D398：改走主题变量，修复浅色下灰底灰字与暗色下白底冲突）── */
 .terminal-block {
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(0, 212, 255, 0.1);
+  background: rgba(0, 0, 0, 0.42);
+  border: 1px solid var(--cy-line);
   border-radius: 8px;
   padding: 12px 16px;
   font-family: 'JetBrains Mono', monospace;
   font-size: 13px;
   line-height: 1.6;
+  color: var(--cy-text);
   overflow-x: auto;
 }
+[data-theme='light'] .terminal-block {
+  background: #f8fafc;
+  border-color: var(--cy-line-strong);
+  color: #0f172a;
+}
+
+/* ── [D398] 旧 Tailwind 固定色工具类改走主题变量 ─────────────────────────
+ * 报告详情（VulnDetail / BlindTraceTimeline / PayloadViewer）曾用 bg-gray-50 +
+ * text-gray-700 等固定浅色类：暗色主题下变成一块白砖、文字对比度骤降。这里在
+ * utilities.css 之后统一覆写为 cy 变量，类名本身保留（测试与源码引用不变）。
+ * ─────────────────────────────────────────────────────────────────────── */
+.bg-gray-50 { background-color: var(--cy-surface-raised) !important; }
+.bg-gray-800 { background-color: var(--cy-surface-raised) !important; }
+.border-gray-200 { border-color: var(--cy-line) !important; }
+.border-gray-300 { border-color: var(--cy-line-strong) !important; }
+.text-gray-700 { color: var(--cy-text) !important; }
+.text-gray-500 { color: var(--cy-text-dim) !important; }
+.text-red-600 { color: var(--risk-text-critical) !important; }
 
 /* ── 淡入动画 ── */
 @keyframes fadeInUp {
@@ -104,13 +159,26 @@ pre.payload, .mono, .terminal {
 }
 
 /* ── 自定义滚动条 ── */
-::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(0, 212, 255, 0.15);
-  border-radius: 3px;
+  background: linear-gradient(180deg, rgba(0, 212, 255, 0.22), rgba(139, 92, 246, 0.22));
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
-::-webkit-scrollbar-thumb:hover { background: rgba(0, 212, 255, 0.3); }
+::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(0, 212, 255, 0.42), rgba(139, 92, 246, 0.42));
+  background-clip: content-box;
+}
+[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(3, 105, 161, 0.28), rgba(109, 40, 217, 0.26));
+  background-clip: content-box;
+}
+[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(3, 105, 161, 0.48), rgba(109, 40, 217, 0.44));
+  background-clip: content-box;
+}
 
 /* ============================================================================
  * D85 赛博视觉增强资产（2026-10-16）

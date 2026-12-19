@@ -12,11 +12,16 @@
 //   · 最近记录补「查看报告」按钮 —— 整行可点这件事不写出来没人知道；
 //   · 移除本页重复的 .dot-grid（Layout 已全局挂载，重复会叠两层点阵）。
 //
-// 说明：store 暴露的是 history 状态字段（useScanStore((s) => s.history)），
-//      与 HistoryPage 使用方式一致，返回 HistoryRecord[]。
+// [D408] 数据源与历史页统一为「服务端台账 ∪ 本地历史」（mergeHistory）：
+//   此前首页只读 zustand 本地历史 —— 引擎在跑、历史页列着 50 条记录，
+//   首页四张统计卡却全是 0、最近扫描说「还没有扫描记录」，两个页面各说各话。
+//   降级纪律不变：服务端拿不到时退回本地历史，并在空态补一句说明。
 
+import { useMemo } from 'react';
 import { Container, Stack } from '@mui/material';
 import { useScanStore } from '../store/scanStore';
+import { useServerHistory } from '../hooks/useServerHistory';
+import { mergeHistory } from '../shared/historyMerge';
 import HomeHero from '../components/HomeHero';
 import HomeGuide from '../components/home/HomeGuide';
 import HomeStats from '../components/home/HomeStats';
@@ -25,8 +30,11 @@ import HomeRecent from '../components/home/HomeRecent';
 // 首页默认导出组件
 export default function HomePage() {
   const history = useScanStore((s) => s.history);
+  const server = useServerHistory();
 
-  const recent = history.slice(0, 5); // 最近 5 次
+  // 服务端清单 ∪ 本地历史（去重规则见 historyMerge.ts，与 HistoryPage 同一入口）
+  const rows = useMemo(() => mergeHistory(server.rows, history), [server.rows, history]);
+  const recent = useMemo(() => rows.slice(0, 5), [rows]); // 最近 5 次
 
   return (
     <Container maxWidth="lg" className="py-6">
@@ -38,10 +46,15 @@ export default function HomePage() {
         <HomeGuide />
 
         {/* ── 快速统计 ── */}
-        <HomeStats history={history} />
+        <HomeStats rows={rows} />
 
         {/* ── 最近扫描（5 条）── */}
-        <HomeRecent rows={recent} hasHistory={history.length > 0} />
+        <HomeRecent
+          rows={recent}
+          hasHistory={rows.length > 0}
+          loading={server.loading}
+          serverUnavailable={Boolean(server.error)}
+        />
       </Stack>
     </Container>
   );

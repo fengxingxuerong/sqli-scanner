@@ -88,13 +88,27 @@ function buildRawRequest({ method, url, headers, body }) {
   return `${lines.join('\r\n')}\r\n\r\n${b}`;
 }
 
-/** 把「原始报文」解析成标准契约；失败返回 null（调用方计入 warnings） */
-function toRequest(rawText) {
-  return parseRequestFile(rawText);
+/** 把「原始报文」解析成标准契约；失败返回 null（调用方计入 warnings）。@param {string} rawText 原始 HTTP 报文 @param {boolean} [includeRaw] 为 true 时随契约附带原始报文（桌面端批量导入用，CLI 不需要） @returns {object|null} */
+function toRequest(rawText, includeRaw = false) {
+  const parsed = parseRequestFile(rawText);
+  return parsed && includeRaw ? { ...parsed, raw: rawText } : parsed;
 }
 
-/** HAR 1.2：log.entries[].request */
-function parseHar(obj) {
+/**
+ * 集合里声明的 URL 是**权威值**（带 scheme）：用它校正报文重建的结果。
+ * 重建的报文只有请求行 + Host，parseRequestFile 靠「Host 是否以 :443 结尾」判协议，
+ * 裸域名的 https 目标会被降级成 http；与 Burp / Postman / OpenAPI 三条路径同口径校正。
+ * 非 http(s) 保持原语义不动（由调用方按 label 里的原始 URL 过滤）。
+ * @param {object} parsed parseRequestFile 的结果
+ * @param {string} url 集合里声明的 URL
+ * @returns {object} url 为 http(s) 时返回校正过 url 的副本，否则原样返回
+ */
+function withAuthoritativeUrl(parsed, url) {
+  return /^https?:\/\//i.test(url) ? { ...parsed, url } : parsed;
+}
+
+/** HAR 1.2：log.entries[].request。@param {object} obj HAR 根对象 @param {boolean} [includeRaw] 是否附带原始报文 @returns {{requests: Array<object>, warnings: string[]}} */
+function parseHar(obj, includeRaw = false) {
   const requests = [];
   const warnings = [];
   const entries = obj?.log?.entries;
@@ -120,12 +134,13 @@ function parseHar(obj) {
       }
     }
     const raw = buildRawRequest({ method: r.method, url: r.url, headers, body });
-    const parsed = toRequest(raw);
+    const parsed = toRequest(raw, includeRaw);
     if (!parsed) {
       warnings.push(`第 ${i + 1} 个 entry 解析失败（url=${r.url}）`);
       return;
     }
-    requests.push({ ...parsed, label: `${r.method || 'GET'} ${r.url}` });
+    // HAR 的 request.url 是权威 URL（含 scheme）—— 校正报文重建时被降级的协议
+    requests.push({ ...withAuthoritativeUrl(parsed, r.url), label: `${r.method || 'GET'} ${r.url}` });
   });
   return { requests, warnings };
 }
@@ -135,8 +150,11 @@ function parseHar(obj) {
  * 取 `<request>` 块直接用（它就是原始报文）；缺失时用 `<method>`/`<url>` 兜底。
  * 用字符串切分而非 XML 库：仓库无 XML 依赖，且 Burp 该结构固定、可控；
  * 解析不出的 item 计入 warnings 而不是静默丢弃。
+ * @param {string} text Burp XML 全文
+ * @param {boolean} [includeRaw] 是否附带原始报文
+ * @returns {{requests: Array<object>, warnings: string[]}}
  */
-function parseBurpXml(text) {
+function parseBurpXml(text, includeRaw = false) {
   const requests = [];
   const warnings = [];
   const blocks = text.split(/<item[\s>]/i).slice(1);
@@ -191,7 +209,7 @@ function parseBurpXml(text) {
       return;
     }
 
-    const parsed = toRequest(raw);
+    const parsed = toRequest(raw, includeRaw);
     if (!parsed) {
       warnings.push(`第 ${i + 1} 个 item 报文解析失败长度=${String(raw).length}`);
       return;
@@ -214,8 +232,8 @@ function stripCdata(s) {
 /** Postman 变量占位（{{baseUrl}} 等）：无法求值 → 跳过并提示，而不是拼出一个坏 URL */
 const HAS_POSTMAN_VAR = /\{\{[^}]+\}\}/;
 
-/** Postman Collection v2.x：{ info, item[] }；item 可嵌套（folder）需递归展开 */
-function parsePostman(obj) {
+/** Postman Collection v2.x：{ info, item[] }；item 可嵌套（folder）需递归展开。@param {object} obj Postman 集合根对象 @param {boolean} [includeRaw] 是否附带原始报文 @returns {{requests: Array<object>, warnings: string[]}} */
+function parsePostman(obj, includeRaw = false) {
   const requests = [];
   const warnings = [];
   const urlOf = (u) => {
@@ -282,7 +300,7 @@ function parsePostman(obj) {
         warnings.push(`item${name} 的 body.mode=${b.mode} 暂不支持，已按无 body 处理`);
       }
 
-      const parsed = toRequest(buildRawRequest({ method: r.method, url, headers, body }));
+      const parsed = toRequest(buildRawRequest({ method: r.method, url, headers, body }), includeRaw);
       if (!parsed) { warnings.push(`item${name} 报文解析失败（url=${url.slice(0, 80)}）`); continue; }
       if (/^https?:\/\//i.test(url)) parsed.url = url; // Postman 的 url.raw 是权威值（含正确 scheme）
       requests.push({ ...parsed, label: `${String(r.method || 'GET').toUpperCase()} ${url}` });
@@ -331,8 +349,11 @@ function schemaExample(schema, depth = 0) {
  * OpenAPI 3.x / Swagger 2.0（JSON 形式）→ 样例请求集合。
  * ⚠️ 与 HAR/Burp 有**本质区别**：接口定义不是抓包，参数值来自 example/default，
  * 缺失处用占位值。因此输出**必然带一条警示 warning**，不做"看起来像真请求"的伪装。
+ * @param {object} obj OpenAPI / Swagger 根对象
+ * @param {boolean} [includeRaw] 是否附带原始报文
+ * @returns {{requests: Array<object>, warnings: string[]}}
  */
-function parseOpenApi(obj) {
+function parseOpenApi(obj, includeRaw = false) {
   const requests = [];
   const warnings = [];
   const base = obj.servers?.[0]?.url
@@ -369,7 +390,7 @@ function parseOpenApi(obj) {
       }
       const url = base.replace(/\/+$/, '') + (path.startsWith('/') ? path : '/' + path)
         + (query.length ? '?' + query.join('&') : '');
-      const parsed = toRequest(buildRawRequest({ method: m.toUpperCase(), url, headers, body }));
+      const parsed = toRequest(buildRawRequest({ method: m.toUpperCase(), url, headers, body }), includeRaw);
       if (!parsed) { warnings.push(`${m.toUpperCase()} ${rawPath} 报文解析失败`); continue; }
       parsed.url = url;
       requests.push({ ...parsed, label: `${m.toUpperCase()} ${url}` });
@@ -388,9 +409,12 @@ function parseOpenApi(obj) {
 
 /**
  * 统一入口：识别格式 → 归一化成原始报文 → parseRequestFile。
+ * @param {string} text 集合文件全文（Burp XML / HAR / Postman / OpenAPI / 单个原始报文）
+ * @param {{includeRaw?: boolean}} [opts] includeRaw=true 时每条结果附带 `raw`（原始报文文本），
+ *   供桌面端批量导入把报文交回前端解析器，保证与「单请求文件导入」同一套表单语义
  * @returns {{format: string|null, requests: Array<object>, warnings: string[]}}
  */
-export function parseRequestCollection(text) {
+export function parseRequestCollection(text, opts = {}) {
   const format = detectRequestFormat(text);
   if (!format) return { format, requests: [], warnings: ['内容为空'] };
 
@@ -401,10 +425,10 @@ export function parseRequestCollection(text) {
     } catch (e) {
       return { format, requests: [], warnings: [`HAR JSON 解析失败：${e.message}`] };
     }
-    return { format, ...parseHar(obj) };
+    return { format, ...parseHar(obj, opts.includeRaw) };
   }
 
-  if (format === 'burp-xml') return { format, ...parseBurpXml(text) };
+  if (format === 'burp-xml') return { format, ...parseBurpXml(text, opts.includeRaw) };
 
   if (format === 'postman' || format === 'openapi') {
     let obj;
@@ -413,7 +437,7 @@ export function parseRequestCollection(text) {
     } catch (e) {
       return { format, requests: [], warnings: [`${format === 'postman' ? 'Postman' : 'OpenAPI'} JSON 解析失败：${e.message}`] };
     }
-    return { format, ...(format === 'postman' ? parsePostman(obj) : parseOpenApi(obj)) };
+    return { format, ...(format === 'postman' ? parsePostman(obj, opts.includeRaw) : parseOpenApi(obj, opts.includeRaw)) };
   }
 
   if (format === 'openapi-yaml') {
@@ -438,7 +462,7 @@ export function parseRequestCollection(text) {
     if (!obj || typeof obj !== 'object' || !(obj.openapi || obj.swagger)) {
       return { format, requests: [], warnings: ['YAML 解析成功，但顶层不是 OpenAPI/Swagger 文档（缺 openapi/swagger 键）'] };
     }
-    const parsed = parseOpenApi(obj);
+    const parsed = parseOpenApi(obj, opts.includeRaw);
     return {
       format,
       requests: parsed.requests,
@@ -463,7 +487,7 @@ export function parseRequestCollection(text) {
   }
 
   // raw：单请求文本，保持既有行为
-  const parsed = toRequest(text);
+  const parsed = toRequest(text, opts.includeRaw);
   return {
     format: 'raw',
     requests: parsed ? [{ ...parsed, label: `${parsed.method} ${parsed.url}` }] : [],

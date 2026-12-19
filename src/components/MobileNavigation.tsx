@@ -13,7 +13,7 @@ export default function MobileNavigation({ onHelp }: { onHelp: () => void }) {
   return (
     <>
       <IconButton aria-label={t('topbar.openMenu')} aria-expanded={open} aria-controls={open ? 'mobile-navigation' : undefined}
-        aria-haspopup="dialog" onClick={() => setOpen(true)} sx={{ width: 44, height: 44, color: '#e2e8f0', ml: 'auto' }}>
+        aria-haspopup="dialog" onClick={() => setOpen(true)} sx={{ width: 44, height: 44, color: 'text.primary', ml: 'auto' }}>
         <MenuIcon />
       </IconButton>
       <Drawer anchor="right" open={open} onClose={close}

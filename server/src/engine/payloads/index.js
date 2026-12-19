@@ -379,7 +379,7 @@ export const ERROR_SIG_BY_DBMS = [
   // 如 unrecognized token: ""1"")"。此前该形态不命中任何签名 → 指纹 null → 时间向量逐库粗筛
   // 仍可能误判（Python sqli-labs L04/L14 实测漏检，强制 dbms=SQLite 即检出）。
   // 注意：正则锚定 "unrecognized token" 前缀——MySQL 报错也含 near 但不含该短语，无冲突。
-  { dbms: 'SQLite', sig: /(SQLite3|unrecognized token|no such (table|column|function)|SQLite)/i },
+  { dbms: 'SQLite', sig: /(SQLite3|unrecognized token|no such (table|column|function)|SQL logic error|near\s+\\?["'][^\n]{0,80}?\\?["']\s*:\s*syntax error|SQLite)/i },
   { dbms: 'Oracle', sig: /(ORA-\d{5}|Oracle|PLS-\d+)/i },
   { dbms: 'DB2', sig: /(DB2 SQL Error|SQLSTATE\s*\[)/i },
   { dbms: 'Sybase', sig: /(Adaptive Server|Sybase|SQL error code)/i },

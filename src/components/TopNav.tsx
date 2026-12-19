@@ -10,17 +10,18 @@ import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import HomeIcon from '@mui/icons-material/Home';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import HistoryIcon from '@mui/icons-material/History';
-import TerminalIcon from '@mui/icons-material/Terminal';
 import MonitorHeartIcon from '@mui/icons-material/MonitorHeart';
 import { useTranslation } from 'react-i18next';
 import { useScanStore } from '../store/scanStore';
 import CyberLed from './cyber/CyberLed';
 import { runGuardedLeave } from '../shared/unsavedGuard';
 
+// [D394] 激活态走 CSS 变量：白天模式用深青（白底可读），暗色保留霓虹青
 const ACTIVE_SX = {
-  borderColor: 'rgba(0,212,255,0.4)',
-  color: '#00d4ff',
-  boxShadow: '0 0 12px rgba(0,212,255,0.15)',
+  borderColor: 'var(--cy-cyan-soft)',
+  color: 'var(--cy-cyan)',
+  background: 'linear-gradient(135deg, var(--cy-cyan-faint) 0%, transparent 85%)',
+  boxShadow: '0 0 0 1px var(--cy-cyan-faint), 0 8px 20px -12px var(--cy-cyan-soft)',
 };
 
 export default function TopNav({ vertical = false, onNavigate }: { vertical?: boolean; onNavigate?: () => void }) {
@@ -28,13 +29,13 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
   const location = useLocation();
   const navigate = useNavigate();
   // 扫描进行中：呼吸灯常驻顶栏——用户滚到任何页面都知道"还在扫"（D80）
-  const scanning = useScanStore((s) => s.status) === 'running';
+  // [D403] 批量队列在跑时也算：两条扫描交接的间隙 status 会短暂离开 running，灯不能灭
+  const scanning = useScanStore((s) => s.status === 'running' || s.batchRunning);
 
   const items = [
     { to: '/', key: 'nav.home', icon: <HomeIcon fontSize="small" /> },
     { to: '/scan', key: 'nav.scan', icon: <TravelExploreIcon fontSize="small" /> },
     { to: '/history', key: 'nav.history', icon: <HistoryIcon fontSize="small" /> },
-    { to: '/exploit', key: 'nav.exploit', icon: <TerminalIcon fontSize="small" /> },
     { to: '/diagnostics', key: 'nav.diagnostics', icon: <MonitorHeartIcon fontSize="small" /> },
   ];
 
@@ -65,7 +66,7 @@ export default function TopNav({ vertical = false, onNavigate }: { vertical?: bo
               variant={active ? 'outlined' : 'text'}
               size="small"
               startIcon={it.icon}
-              sx={{ ...(active ? ACTIVE_SX : { opacity: 0.82, '&:hover': { opacity: 1 } }),
+              sx={{ ...(active ? ACTIVE_SX : { opacity: 0.8, transition: 'opacity 0.18s ease, background-color 0.18s ease', '&:hover': { opacity: 1, bgcolor: 'var(--cy-cyan-faint)' } }),
                 ...(vertical ? { justifyContent: 'flex-start', minHeight: 44, px: 2, color: 'text.primary', opacity: 1, boxShadow: 'none' } : {}) }}
             >
               <Typography component="span" variant="body2" sx={{ fontWeight: active ? 700 : 500 }}>

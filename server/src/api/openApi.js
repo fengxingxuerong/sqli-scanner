@@ -39,10 +39,14 @@ const SUMMARY = new Map([
   ['post /sqlmap/start', '启动 sqlmap'],
   ['post /sqlmap/{id}/stop', '停止 sqlmap'],
   ['get /sqlmap/status', 'sqlmap 可用性'],
+  ['get /sqlmap/{id}/status', 'sqlmap 轻量运行态'],
   ['get /sqlmap/{id}/events', 'sqlmap SSE 事件流'],
   ['get /sqlmap/{id}/report', 'sqlmap 报告'],
   ['get /sqlmap/{id}/report/export', '导出 sqlmap 报告'],
   ['get /sqlmap/{id}/diff', '对比 sqlmap 扫描'],
+  ['get /settings/llm', '读取 LLM API 设置（Key 只回掩码）'],
+  ['put /settings/llm', '保存 LLM API 设置并热重载'],
+  ['post /collection/parse', '解析集合文件（Burp XML / HAR / Postman / OpenAPI）为批量目标清单'],
 ]);
 
 const TAG_OF = new Map([
@@ -52,6 +56,7 @@ const TAG_OF = new Map([
   ['mcp', 'mcp'],
   ['sqlmap', 'sqlmap'],
   ['exploit', 'exploit'],
+  ['collection', 'collection'],
   ['payloads', 'meta'],
   ['tampers', 'meta'],
   ['health', 'meta'],

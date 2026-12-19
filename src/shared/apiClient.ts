@@ -141,6 +141,21 @@ export interface ServerScanList {
   ledgerRoot: string;
 }
 
+/** [D395] LLM API 设置（后端 GET /api/settings/llm；Key 只回掩码） */
+export interface LlmSettingsPublic {
+  apiBase: string;
+  hasKey: boolean;
+  keyMasked: string;
+  models: { analyst: string; writer: string; reviewer: string };
+  enabled: boolean;
+}
+export interface LlmSettingsSave {
+  apiBase: string;
+  apiKey?: string;
+  clearKey?: boolean;
+  models: { analyst: string; writer: string; reviewer: string };
+}
+
 // 业务封装：自动解包 data
 export const apiClient = {
   // 服务端历史清单（History 页的事实源：换机器/清缓存都能看到同一份）
@@ -156,6 +171,16 @@ export const apiClient = {
   async patch<T>(url: string, data?: object, config?: object): Promise<T> {
     const res = await http.patch<ApiResponse<T>>(url, data, config);
     return res.data.data as T;
+  },
+  async put<T>(url: string, data?: object, config?: object): Promise<T> {
+    const res = await http.put<ApiResponse<T>>(url, data, config);
+    return res.data.data as T;
+  },
+  // [D395] 应用设置：LLM API 网关（GET/PUT /api/settings/llm）
+  llmSettings: {
+    get: () => apiClient.get<LlmSettingsPublic>('/settings/llm'),
+    save: (payload: LlmSettingsSave) =>
+      apiClient.put<LlmSettingsPublic>('/settings/llm', payload),
   },
   // tamper 清单（GET /api/tampers，单一事实源，与 TamperRegistry.list() 一致）
   tampers: () => apiClient.get<TamperInfo[]>('/tampers'),

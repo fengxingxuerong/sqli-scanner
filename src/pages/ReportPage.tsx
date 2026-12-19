@@ -8,17 +8,21 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Container, Paper, Button, Stack, Typography, Chip,
-  Alert, Card, CardContent, Divider, LinearProgress, Tab, Tabs
+  Alert, Divider, LinearProgress, Tab, Tabs
 } from '@mui/material';
-import { ArrowBack, Refresh } from '@mui/icons-material';
+import { ArrowBack } from '@mui/icons-material';
+import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
+import PageHeader from '../components/cyber/PageHeader';
 import { useScan } from '../hooks/useScan';
 import { useScanStore } from '../store/scanStore';
 import i18n from '../i18n';
-import ReportExport from '../components/ReportExport';
+import ReportExportBar from '../components/ReportExportBar';
+import ReportLoadError from '../components/ReportLoadError';
+import ReportHeaderActions from '../components/ReportHeaderActions';
 import VulnCard from '../components/VulnCard';
+import SqlmapVulnCard from '../components/SqlmapVulnCard';
 import DbTree, { extractedDbModel } from '../components/DbTree';
 import ReportSummarySection from '../components/ReportSummarySection';
-import ReportResumeButton from '../components/ReportResumeButton';
 import ReportVerdictHint from '../components/ReportVerdictHint';
 import { resolveValidityMode } from '../components/ValidityBanner';
 import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
@@ -27,13 +31,14 @@ import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
 const VISIBLE_LOG_TAIL = 500;
 
 // sqlmap 日志级别 → 颜色（与 ProgressView 同源，避免重复定义漂移）
+// [D393] 改走 CSS 变量（--cy-*）：旧色板在暗色日志底上发黑看不清，变量随主题自适应。
 const SQLMAP_LOG_COLOR: Record<string, string> = {
-  error: '#d32f2f',
-  success: '#43a047',
-  info: '#1565c0',
-  debug: '#9e9e9e',
-  warn: '#f57c00',
-  output: '#374151',
+  error: 'var(--cy-magenta)',
+  success: 'var(--cy-lime)',
+  info: 'var(--cy-cyan)',
+  debug: 'var(--cy-text-dim)',
+  warn: 'var(--cy-amber)',
+  output: 'var(--cy-text)',
 };
 
 // [P1-FIX] 日期格式化兜底：缺失/非法时间戳渲染 '-'（原实现直接 new Date(undefined) → "Invalid Date"）
@@ -44,59 +49,7 @@ function fmtDate(iso?: string | null): string {
   return d.toLocaleString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US');
 }
 
-// sqlmap 命中行 → 漏洞卡片（param / technique / raw 原文）
-function SqlmapVulnCard({ v }: { v: SqlmapVulnEntry }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <Card
-      variant="outlined"
-      className="cursor-pointer"
-      sx={{ borderLeft: '4px solid #d32f2f' }}
-      onClick={() => setOpen(!open)}
-      aria-expanded={open}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setOpen(!open);
-        }
-      }}
-    >
-      <CardContent className="py-3">
-        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
-          <Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-              {v.param ? t('report.sqlmapVuln.param', { param: v.param }) : t('report.sqlmapVuln.unknownParam')}
-            </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.confirmedInjection')}</Typography>
-          </Box>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Chip label={v.technique} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
-            {/* [D366 F-4] 原固定渲染 Critical 徽章，与内置引擎「按技术位 + 可达数据分级」的
-                口径冲突：同一份报告两种风险语义。sqlmap 桥只输出 param/technique/raw，
-                没有风险字段 ⇒ 这里不伪造等级，改为「已确认注入（sqlmap）」标签。 */}
-            <Chip label={t('report.sqlmapVuln.confirmedBadge')} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
-          </Stack>
-        </Stack>
-        {open && (
-          <Box className="mt-3 pt-3 border-t border-gray-200">
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.rawHitLine')}</Typography>
-            {/* [D107] 原为硬编码白底 #f5f5f5，暗色主题下是一大块刺眼白斑 */}
-            <Box
-              component="pre"
-              className="cyber-terminal mt-1 p-2"
-              sx={{ fontSize: '0.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}
-            >
-              {v.raw}
-            </Box>
-          </Box>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+// sqlmap 命中行 → 漏洞卡片：见 components/SqlmapVulnCard（D409 拆出，含白话说明 + 修复建议）
 
 // TECHNIQUE_COLORS 已由 ReportSummarySection 导出（单一事实源），此处不再重复定义（防漂移）。
 
@@ -175,12 +128,9 @@ export default function ReportPage() {
   }
 
   if (error) {
-    return (
-      <Container maxWidth="md" className="py-6">
-        <Alert severity="error" className="mb-4">{error}</Alert>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')}>{t('report.backToHome')}</Button>
-      </Container>
-    );
+    // [D399] 失败页给「人话 + 下一步」：旧实现只甩一行英文 axios 报错，
+    // 中文用户看不出是本地引擎没起来，也没有重试入口（拆分见 ReportLoadError）。
+    return <ReportLoadError detail={error} />;
   }
 
   if (!report) {
@@ -211,22 +161,22 @@ export default function ReportPage() {
 
   return (
     <Container maxWidth="lg" className="py-6">
-      {/* 操作栏：返回 / 刷新 / 续跑 / 导出（D107：统一按钮外形，带图标与文字） */}
-      <Stack direction="row" spacing={2} className="mb-4" sx={{ alignItems: "center" }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">{t('report.back')}</Button>
-        <Button
-          startIcon={<Refresh />}
-          onClick={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
-          size="small"
-        >
-          {t('report.refresh')}
-        </Button>
-        {/* [D85] 续跑按钮拆至 ../ReportResumeButton（自包含会话续跑逻辑） */}
-        <ReportResumeButton report={report} onStarted={() => navigate('/scan')} />
-        <Box className="ml-auto">
-          <ReportExport />
-        </Box>
-      </Stack>
+      {/* [D399] 页头与操作分区：旧实现把「返回/刷新/续跑」和竖排的导出区块塞进同一个
+          flex 行，Stack 的间距样式压过了 ml-auto ⇒ 导出块贴在左半边、右侧一大片空白。
+          现在标题行只放导航动作，导出收成下方一条紧凑工具条。 */}
+      <PageHeader
+        icon={<AssessmentOutlinedIcon />}
+        title={t('report.title')}
+        actions={(
+          <ReportHeaderActions
+            report={report}
+            onRefresh={() => forceRefreshReport(id, getReport, setError, t('report.loadError'))}
+          />
+        )}
+      />
+
+      {/* [D399] 导出 / AI 分析：一条横向工具条，替代原先竖排占掉半屏的按钮块 */}
+      <ReportExportBar />
 
       {/* [D85] 小白引导：报告判读速览（未检出≠没洞），常驻摘要区上方 */}
       <ReportVerdictHint />

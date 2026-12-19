@@ -18,8 +18,9 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
 子命令:
   mcp                        MCP server 模式（[D43] 对标 dalfox mcp / semgrep mcp）：stdio NDJSON，
                              供 AI 代理宿主（Cursor / Claude Code / VS Code 等）直连。工具集：
-                             run_scan / get_scan_status / get_findings / get_report / list_scans /
-                             stop_scan / pause_scan / resume_scan / preflight（零 payload 侦察）。
+                             run_scan / get_scan_status / wait_for_scan / get_findings / get_report /
+                             save_report / list_scans / stop_scan / pause_scan / resume_scan /
+                             preflight（零 payload 侦察）。
                              与 REST 同一配置白名单与 SSRF/scope 护栏——MCP 不是旁路。
                              宿主配置示例（claude_desktop_config.json / .mcp.json）：
                              {"command":"node","args":["<repo>/server/bin/cli.js","mcp"]}
@@ -33,6 +34,11 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   -l, --log-file <file>      从代理/Burp 日志文件批量扫描（对标 sqlmap -l）：
                              支持 Burp XML 导出与纯文本多请求日志，逐请求复用 -r 的字段映射
   -u, --url <url>            目标 URL
+  --engine <name>            扫描引擎：builtin（默认，内置引擎）| sqlmap（调用本机 sqlmap 桥）。
+                             sqlmap 模式仅支持单目标（-u 或 -r），复用 --level/--risk/--technique/
+                             --method/--body/--cookie/--header/--http-timeout/--out/--format；
+                             报告支持 json|markdown|md|html；命中退出码 2、无命中 0、失败/超时 1。
+                             例：node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1"
   -m, --batch <file>         批量扫描文件。两种来源，自动识别（会打印识别结果，不静默）：
                              · URL 列表：每行一个 http(s) 地址
                              · 请求集合：Burp XML 导出 · HAR · Postman 集合(v2.x) ·

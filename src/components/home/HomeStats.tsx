@@ -3,6 +3,8 @@
 //
 // 四个数回答四个问题：扫过多少次 / 一共挖出多少洞 / 其中多少是高危 / 覆盖多少目标。
 // 每张卡附一句「怎么算的」——统计口径不写出来的话，用户看到数字只会猜。
+// [D408] 数据源由「仅本地历史」改为「服务端台账 ∪ 本地历史」（MergedHistoryRow）：
+//   此前引擎在跑、历史页有 50 条记录，首页四张卡却全是 0 —— 两个页面各说各话。
 // ============================================================================
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +15,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import TravelExploreIcon from '@mui/icons-material/TravelExplore';
 import CyberStat from '../cyber/CyberStat';
 import type { CyberStatTone } from '../cyber/CyberStat';
-import type { HistoryRecord } from '../../shared/types';
+import type { MergedHistoryRow } from '../../shared/historyMerge';
 
 interface StatDef {
   label: string;
@@ -22,16 +24,13 @@ interface StatDef {
   tone: CyberStatTone;
 }
 
-export default function HomeStats({ history }: { history: HistoryRecord[] }) {
+export default function HomeStats({ rows }: { rows: MergedHistoryRow[] }) {
   const { t } = useTranslation();
 
-  const totalScans = history.length;
-  const totalVulns = history.reduce((acc, h) => acc + (h.vulnCount ?? h.report?.vulns?.length ?? 0), 0);
-  const highRiskScans = history.filter((h) => {
-    const r = h.report?.riskLevel ?? h.riskLevel;
-    return r === 'Critical' || r === 'High';
-  }).length;
-  const targetCount = new Set(history.map((h) => h.report?.target?.baseUrl ?? h.target)).size;
+  const totalScans = rows.length;
+  const totalVulns = rows.reduce((acc, r) => acc + (r.vulns ?? 0), 0);
+  const highRiskScans = rows.filter((r) => r.riskLevel === 'Critical' || r.riskLevel === 'High').length;
+  const targetCount = new Set(rows.map((r) => r.target).filter(Boolean)).size;
 
   const defs: StatDef[] = [
     {

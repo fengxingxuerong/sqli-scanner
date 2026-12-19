@@ -1,0 +1,109 @@
+// ============================================================================
+// sqlmapMode.js —— [D411] CLI `--engine sqlmap`：命令行直连 sqlmap 桥
+//
+// 为什么补：D409 把 sqlmap 做成图形化一键出报告，但入口只在 GUI / REST（/api/sqlmap/*）；
+// 智能体和 CI 用的 CLI 只能跑内置引擎（MCP 侧由 sqlmap_scan 工具补齐）。本模块让
+// `node bin/cli.js --engine sqlmap -u <url>` 走同一个 SqlmapBridge（不另起一套调用）。
+//
+// 口径：
+//   · 只支持单目标（-u，或经 -r 解析后的单请求）；-m/-l 批量与 -d 直连显式拒绝；
+//   · 护栏同 REST：assertSafeHttpTarget（SSRF）+ --scope 授权范围；
+//   · 退出码沿用 CLI 语义：completed 且有命中 → 2；completed 无命中 → 0；
+//     失败/被停/超时/结论不可用 → 1（sqlmap 报告无分级，命中即按高危门禁处理）。
+// ============================================================================
+import { writeFileSync } from 'node:fs';
+import { SqlmapBridge, mapSqlmapTechniques, waitForSqlmapReport, renderSqlmapMarkdown, renderSqlmapHtml } from '../../src/engine/sqlmapBridge.js';
+import { assertSafeHttpTarget } from '../../src/core/httpClient.js';
+import { parseScope, assertInScope } from '../../src/core/scopeGuard.js';
+
+/**
+ * 由 CLI args 构造 SqlmapBridge.start 的输入（纯函数，便于单测）。
+ * @param {any} args
+ * @returns {{target: object, config: {sqlmap: object}}}
+ */
+export function buildSqlmapInput(args) {
+  const cfg = {};
+  if (args.level) cfg.level = Number(args.level);
+  if (args.risk) cfg.risk = Number(args.risk);
+  const techniques = mapSqlmapTechniques(args.technique);
+  if (techniques) cfg.techniques = techniques;
+  if (args.httpTimeoutMs) cfg.timeoutMs = Number(args.httpTimeoutMs);
+  const target = { url: String(args.url || '').trim() };
+  if (args.method) target.method = String(args.method).toUpperCase();
+  if (args.body) target.data = String(args.body);
+  if (args.cookie) target.cookie = String(args.cookie);
+  if (args.headers) target.headers = String(args.headers);
+  return { target, config: { sqlmap: cfg } };
+}
+
+/** @param {{status:string, logs?:Array, vulns?:Array}} report @param {string} fmt */
+function renderSqlmapReport(report, fmt) {
+  if (fmt === 'html') return renderSqlmapHtml(report);
+  if (fmt === 'markdown' || fmt === 'md') return renderSqlmapMarkdown(report);
+  return JSON.stringify(report, null, 2);
+}
+
+/**
+ * 启动前校验：模式 / 格式 / 目标 / 授权范围。错误抛给 runSqlmapMode 统一回 1（早拒，不启动桥）。
+ * @param {any} args
+ * @returns {Promise<{fmt: string, input: object}>}
+ */
+async function prepareSqlmapMode(args) {
+  if (args.batch || args.logFile || args.direct) {
+    throw new Error('--engine sqlmap 仅支持单目标（-u 或 -r 请求文件）；批量 -m/-l 与直连 -d 请用内置引擎');
+  }
+  const fmt = String(args.format || 'json').toLowerCase();
+  if (!['json', 'markdown', 'md', 'html'].includes(fmt)) {
+    throw new Error(`--engine sqlmap 不支持 --format ${fmt}（可用：json|markdown|md|html；csv/sarif 是内置引擎报告渲染器）`);
+  }
+  const input = buildSqlmapInput(args);
+  await assertSafeHttpTarget(input.target.url);
+  const scopeRules = parseScope(args.scope);
+  if (scopeRules.enabled) assertInScope(input.target.url, scopeRules);
+  return { fmt, input };
+}
+
+/** @param {{status:string, vulns?:Array}} report @param {string} fmt @param {string|undefined} out */
+function emitSqlmapReport(report, fmt, out) {
+  const text = renderSqlmapReport(report, fmt);
+  if (out) {
+    writeFileSync(out, text, 'utf8');
+    console.error(`报告已写入 ${out}（引擎 sqlmap，格式 ${fmt}）`);
+  } else {
+    console.log(text);
+  }
+  const vulns = report.vulns || [];
+  console.error(`[sqlmap] 状态=${report.status} 确认注入点=${vulns.length}`);
+  for (const v of vulns) console.error(`  - 参数 ${v.param || '未知'}：${v.technique || 'unknown'}`);
+}
+
+/**
+ * 运行 `--engine sqlmap` 模式；返回进程退出码（调用方 process.exit）。
+ * @param {any} args parseArgs 结果
+ * @returns {Promise<number>}
+ */
+export async function runSqlmapMode(args) {
+  try {
+    const { fmt, input } = await prepareSqlmapMode(args);
+    const bridge = new SqlmapBridge();
+    // 启动失败（没装 sqlmap / 并发满 / 参数非法）必须是非零退出，不能落到"看起来正常"的 0 洞报告
+    const scanId = bridge.start(input);
+    const limitMs = Number(args.timeoutMs) > 0 ? Number(args.timeoutMs) : 30 * 60 * 1000;
+    const { report, timedOut } = await waitForSqlmapReport(bridge, scanId, limitMs);
+    if (!report) {
+      console.error('[cli] sqlmap 报告丢失（任务已回收）');
+      return 1;
+    }
+    if (timedOut) {
+      bridge.stop(scanId);
+      console.error(`[cli] sqlmap 扫描超时（--timeout ${limitMs}ms），已停止`);
+      return 1;
+    }
+    emitSqlmapReport(report, fmt, args.out);
+    if (report.status !== 'completed') return 1;
+    return (report.vulns || []).length > 0 ? 2 : 0;
+  } catch (e) {
+    console.error(`[cli] ${e?.message || e}`);
+    return 1;
+  }
+}

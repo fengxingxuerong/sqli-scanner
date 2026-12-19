@@ -15,7 +15,6 @@ const HomePage = lazy(() => import('./pages/HomePage'));
 const ScanPage = lazy(() => import('./pages/ScanPage'));
 const ReportPage = lazy(() => import('./pages/ReportPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
-const ExploitPage = lazy(() => import('./pages/ExploitPage'));
 const DiagnosticsPage = lazy(() => import('./pages/DiagnosticsPage'));
 
 // 页面区加载占位：仅页面区域显示加载态，顶栏/导航保持可见不闪烁
@@ -59,7 +58,6 @@ export const router = createBrowserRouter([
       { path: '/scan', element: <ScanPage /> },
       { path: '/report/:id', element: <ReportPage /> },
       { path: '/history', element: <HistoryPage /> },
-      { path: '/exploit', element: <ExploitPage /> },
       { path: '/diagnostics', element: <DiagnosticsPage /> },
     ],
   },

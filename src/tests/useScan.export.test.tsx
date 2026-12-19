@@ -13,6 +13,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import { useScan } from '../hooks/useScan';
+import { useScanStore } from '../store/scanStore';
 import { getApiToken } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
 
@@ -102,5 +103,22 @@ describe('useScan.exportReport', () => {
     // 不是 init.headers 的偶然形状（无 token 时它是 {}，写死 undefined 会测到实现细节）
     const headers = ((init as RequestInit).headers || {}) as Record<string, string>;
     expect(headers['x-api-token']).toBeUndefined();
+  });
+
+  // [D409] sqlmap 报告导出断链修复：旧实现固定打 /scan，sqlmap 报告点导出 404/SCAN_NOT_FOUND
+  it('sqlmap 报告：导出走 /sqlmap/:id/report/export（含 HTML 交付面）', async () => {
+    useScanStore.setState({ scanId: 'sm1', scanEngine: 'sqlmap', engine: 'builtin' });
+    try {
+      fetchMock.mockResolvedValue(
+        resp({ headers: { 'content-disposition': 'attachment; filename="sqlmap-sm1.html"', 'content-type': 'text/html' }, body: '<html>ok</html>' })
+      );
+      const { result } = renderHook(() => useScan());
+      await result.current.exportReport('sm1', 'html');
+      const [url] = fetchMock.mock.calls[0];
+      expect(String(url)).toBe('http://test/api/sqlmap/sm1/report/export?format=html');
+      expect(tauriBridge.saveFile).toHaveBeenCalledWith('report_sm1.html', '<html>ok</html>', 'text/html; charset=utf-8');
+    } finally {
+      useScanStore.setState({ scanId: null, scanEngine: null, engine: 'builtin' });
+    }
   });
 });

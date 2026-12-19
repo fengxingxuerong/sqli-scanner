@@ -67,6 +67,17 @@ node server/bin/cli.js -u "http://target/login" --method POST \
 | `-f, --format` | json / html / csv / markdown（默认 json） |
 | `-o, --out` | 报告输出文件（缺省打印 stdout） |
 | `--timeout` | 整体等待上限（默认 0 = 不限；超时停止扫描并 exit 1，不落结果报告） |
+| `--engine` | `builtin`（默认，内置引擎）或 `sqlmap`（本机 sqlmap 桥）。sqlmap 模式仅单目标，复用 `--method/--body/--cookie/--header/--level/--risk/--technique/--http-timeout`；报告仅 json/markdown/md/html |
+
+**用 sqlmap 引擎扫（需本机装好 sqlmap，见 [FAQ](faq.md)）：**
+
+```bash
+node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" \
+  --technique union,error,boolean --level 1 --risk 1 -o report.json
+echo $?   # 2=sqlmap 确认注入点；0=无命中；1=失败/超时
+```
+
+MCP 侧对应的工具是 `sqlmap_scan`（同步等待终态；只开放检测型参数，破坏性操作走 GUI/REST 并显式确认）。
 
 退出码：`0`=完成且结论可信（无 Critical/High）、`2`=发现 Critical/High 漏洞、
 `1`=执行失败**或结论不可信/报告未完成**（目标不可达、被守卫全拦、会话失效、被 `--timeout` 截断）。
@@ -98,7 +109,7 @@ npm run acceptance:soak      # 长稳采样（默认 8 小时，每 30s 采样�
 
 ## 三、扫描流程
 
-1. **选引擎**：默认「自带引擎（教学/合规）」，或切到「sqlmap 高级模式」（需 `SQLMAP_PATH` 或克隆到 `server/tools/sqlmap`）。
+1. **选引擎**：扫描页主区「检测引擎」直接选 ——「内置引擎（快速）」零依赖、几秒出结果；「sqlmap 深度检测」由图形界面代跑 sqlmap（需 `SQLMAP_PATH` 或克隆到 `server/tools/sqlmap`），填好目标点「开始扫描」即可，默认参数一键生成漏洞报告（注入技术、白话说明、修复建议、可导出 JSON / HTML / Markdown），高级参数仍收在「高级设置」里。
 2. **填目标**：URL + 方法（GET/POST/PUT/PATCH/DELETE）+ Body/Cookie/Header（JSON）。
 3. **（可选）标记注入点**：在参数值末尾加 `*`，仅测该参数（见 §五）。
 4. **配参数**：并发 / 超时 / 重试 / 限速 / 检测技术 / WAF 规避 / 代理 / 认证。
@@ -133,6 +144,8 @@ npm run acceptance:soak      # 长稳采样（默认 8 小时，每 30s 采样�
 | techniques | union/error/boolean/time/stacked | 检测技术（OOB/内联按需勾选） |
 | wafEvasion.tamper | 关 | tamper 链式绕过（225 插件 + 强度预设，WAF 识别 62 厂商自动推荐） |
 
+> [D391] 桌面/网页扫描页只填一个根 URL（没有 query，也没有 Body / Cookie / Header 参数）时，自带引擎默认自动开启「深度 1 的站内链接 + 首页表单发现」，从首页链接里找带参数入口，避免 0 注入点直接结束。显式填写任意参数、选择「快速扫描」、或在高级设置里手动配置了爬虫/参数挖掘，都不会被自动覆盖；CLI / API 默认行为不变，仍需显式 `--crawl` / `--forms`。
+
 ### 4.1 检测强度分级（level / risk）
 
 对标 sqlmap `--level` / `--risk`，在内置引擎「高级设置 → 检测强度」中调节：
@@ -159,7 +172,11 @@ npm run acceptance:soak      # 长稳采样（默认 8 小时，每 30s 采样�
 
 无回显盲注的兜底通道，默认关闭。开启需同时：检测技术勾选 `oob` **且** `config.oob.enabled=true`。接收端一次启动同时拉起两个监听：HTTP 通道（默认 8899，检测器自动生成回调 URL 并等待回连）；DNS 通道（UDP 53，需管理员权限，任何 A/AAAA 查询的首个子域标签都会登记进同一 token 池——DNS 出站几乎不被防火墙拦，适合仅放行 DNS 的受限出口，启动失败自动降级仅 HTTP）。DNS 端口/域名经环境变量 `OOB_DNS_PORT` / `OOB_DNS_DOMAIN` 配置。详见 [faq.md §七](./faq.md)。
 
-### sqlmap 高级模式专属
+### sqlmap 深度检测专属（「高级设置」内可选）
+
+> 小白用法：目标 URL → 检测引擎点「sqlmap 深度检测」→「开始扫描」，完成后点「查看报告」；报告页漏洞卡片直接给出注入技术（布尔盲注 / 报错注入 / 时间盲注 / 联合查询…）、「这意味着什么」与「修复建议」，可一键导出 HTML 报告。下面这些参数只有想精调时才需要动。
+>
+> 报告摘要里的数据库类型（如 MySQL）与注入点数量由 sqlmap 日志/命中自动回填；同参数多种技术合并为一条发现，不虚增命中数。导出支持 JSON / HTML / Markdown（CSV / SARIF 是内置引擎专属）。
 
 | 配置 | 默认 | 说明 |
 |------|------|------|

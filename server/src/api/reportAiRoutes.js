@@ -9,6 +9,8 @@ import { Router } from 'express';
 import { defaultScanManager } from './scanRoutes.js';
 import { generateAiReport, listAiConfigs, isAiReportEnabled, resolveRequestTimeoutMs, aiReportLimits } from '../services/ReportAI.js';
 import { AppError, ErrorCode } from '../core/errors.js';
+import { readReport } from '../services/scanLedger.js';
+import { attachTriage } from '../services/findingTriage.js';
 
 const router = Router();
 
@@ -37,6 +39,41 @@ function checkAiRate(req) {
   entry.count++;
 }
 
+// [D397] AI 报告同样要「内存优先、台账兜底」：桌面端走 Worker 模式时扫描结束后
+// 镜像会按 TTL 回收（scans 里已无该 id），旧实现只查 sm.scans ⇒ 永远 404「扫描任务不存在」。
+async function resolveReportForAi(sm, scanId) {
+  const live = await sm.getReport(scanId);
+  if (live) return attachTriage(live);
+  const persisted = readReport(scanId);
+  if (persisted) return attachTriage(persisted);
+  throw new AppError(ErrorCode.SCAN_NOT_FOUND, sm.scans.get(scanId) ? '扫描报告尚未生成' : '扫描任务不存在');
+}
+
+// AppError → HTTP 状态码
+function aiErrorStatus(e) {
+  const msg = e.message;
+  if (e.code === ErrorCode.RATE_LIMITED) return 429;
+  if (e.code === ErrorCode.SCAN_NOT_FOUND) return 404;
+  if (e.code === ErrorCode.AI_REPORT_DISABLED) return 409;
+  if (msg.includes('AI 报告功能未配置')) return 503;
+  return (msg.includes('LLM API') || msg.includes('LLM 请求超时')) ? 502 : 500;
+}
+
+// 错误到 HTTP 状态映射（从路由处理器拆出，降低路由箭头圈复杂度）
+function respondAiError(res, e, next) {
+  if (e instanceof AppError) {
+    res.status(aiErrorStatus(e)).json({ code: e.code, message: e.message });
+    return;
+  }
+  const msg = String(e?.message || '');
+  if (msg.includes('LLM API 错误') || msg.includes('LLM 请求超时') || msg.includes('AI 报告功能未配置')) {
+    const status = msg.includes('AI 报告功能未配置') ? 503 : 502;
+    res.status(status).json({ code: status === 503 ? 5031 : 5002, message: e.message });
+    return;
+  }
+  next(e);
+}
+
 // POST /api/scan/:id/report/ai — 生成 AI 报告
 router.post('/:id/report/ai', async (req, res, next) => {
   try {
@@ -51,16 +88,7 @@ router.post('/:id/report/ai', async (req, res, next) => {
     }
 
     const scanId = req.params.id;
-    const sm = defaultScanManager;
-    const scan = sm.scans.get(scanId);
-    if (!scan) {
-      throw new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描任务不存在');
-    }
-
-    const report = scan.report;
-    if (!report) {
-      throw new AppError(ErrorCode.SCAN_NOT_FOUND, '扫描报告尚未生成');
-    }
+    const report = await resolveReportForAi(defaultScanManager, scanId);
 
     // 安全：key/model 组合仅由服务端环境变量控制，不允许请求方覆盖
     // （防他人通过 API 请求选择不同 key 烧配额）
@@ -74,19 +102,7 @@ router.post('/:id/report/ai', async (req, res, next) => {
       message: 'ok',
     });
   } catch (e) {
-    if (e instanceof AppError) {
-      const status = e.code === ErrorCode.RATE_LIMITED ? 429
-        : e.code === ErrorCode.SCAN_NOT_FOUND ? 404
-        : e.code === ErrorCode.AI_REPORT_DISABLED ? 409
-        : e.message.includes('AI 报告功能未配置') ? 503 : 500;
-      res.status(status === 500 && (e.message.includes('LLM API') || e.message.includes('LLM 请求超时')) ? 502 : status)
-        .json({ code: e.code, message: e.message });
-    } else if (e.message?.includes('LLM API 错误') || e.message?.includes('LLM 请求超时') || e.message?.includes('AI 报告功能未配置')) {
-      const status = e.message.includes('AI 报告功能未配置') ? 503 : 502;
-      res.status(status).json({ code: status === 503 ? 5031 : 5002, message: e.message });
-    } else {
-      next(e);
-    }
+    respondAiError(res, e, next);
   }
 });
 

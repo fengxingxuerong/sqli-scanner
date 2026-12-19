@@ -287,6 +287,72 @@ describe('useEvents · 完成态报告处理', () => {
   });
 });
 
+// [D402] 真机实测：扫描完成后回到扫描页，会对已结束会话重开 SSE，服务端回推
+// scan_error(2001「扫描不存在或已结束」)被当成真实错误追加进事件流 ——
+// 已完成扫描冒出「错误 2 个」，总耗时从 11.2s 被拉到 5m57s（耗时按首末事件时间戳算）。
+describe('useEvents · D402 终态会话不再订阅', () => {
+  it('已结束的会话重新挂载：不再建立 SSE 连接，事件流与 WAF 建议保持原样', () => {
+    startSessionBuiltin('s1');
+    act(() => {
+      useScanStore.setState({
+        status: 'completed',
+        events: [{
+          type: 'scan_completed',
+          scanId: 's1',
+          ts: '2026-01-01T00:00:30Z',
+          payload: {
+            scanId: 's1', engine: 'builtin', status: 'completed',
+            finishedAt: '2026-01-01T00:00:30Z', riskLevel: 'Low', vulnCount: 0,
+          },
+        }],
+        wafSuggestion: {
+          vendors: [{ vendor: 'cloudflare', confidence: 0.9, evidence: 'header: cf-ray' }],
+          suggestions: [{ vendor: 'cloudflare', plugins: [] }],
+        },
+      });
+    });
+    renderHook(() => useEvents('s1'));
+    expect(MockEventSource.instances).toHaveLength(0);
+    const st = useScanStore.getState();
+    expect(st.events).toHaveLength(1);
+    expect(st.wafSuggestion?.vendors[0]?.vendor).toBe('cloudflare');
+  });
+
+  it('终态会话收到 SCAN_NOT_FOUND：作为订阅噪音丢弃，不入事件流（不污染错误计数与耗时）', async () => {
+    startSessionBuiltin();
+    renderHook(() => useEvents('s1'));
+    const es = MockEventSource.latest;
+    mockedGet.mockResolvedValueOnce(REPORT);
+    act(() => es.onmessage!({
+      data: JSON.stringify({
+        type: 'scan_completed',
+        payload: { scanId: 's1', engine: 'builtin', status: 'completed', finishedAt: '2026-01-01T00:00:30Z', riskLevel: 'Low', vulnCount: 0 },
+      }),
+    }));
+    await waitFor(() => expect(useScanStore.getState().status).toBe('completed'));
+    await act(async () => { await Promise.resolve(); });
+    const before = useScanStore.getState().events.length;
+    act(() => es.onmessage!({ data: JSON.stringify({ type: 'scan_error', payload: { code: 2001, message: '扫描不存在或已结束' } }) }));
+    const st = useScanStore.getState();
+    expect(st.events).toHaveLength(before);
+    expect(st.events.some((e) => e.type === 'scan_error')).toBe(false);
+  });
+
+  it('进行中的会话仍照常订阅（回归：不得把在跑的扫描也拦掉）', () => {
+    startSessionBuiltin('s1');
+    act(() => useScanStore.setState({
+      events: [{
+        type: 'point_testing',
+        scanId: 's1',
+        ts: '2026-01-01T00:00:10Z',
+        payload: { pointId: 'p1', technique: 'boolean' },
+      }],
+    }));
+    renderHook(() => useEvents('s1'));
+    expect(MockEventSource.instances).toHaveLength(1);
+  });
+});
+
 // [D383] 秒级/无注入点扫描的终态事件可能在 EventSource 握手前就已 emit；
 // 首次订阅带 lastEventId=0 让服务端回放，避免 UI 永久卡 running 锁死下一次扫描。
 describe('useEvents · D383 初始回放（快速扫描不丢终态）', () => {

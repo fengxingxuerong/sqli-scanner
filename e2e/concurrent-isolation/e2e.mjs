@@ -22,13 +22,16 @@ const { ScanManager } = await import(pathToFileURL(resolve(ROOT, 'server/src/eng
 const { initDb, createOobLabApp } = await import(pathToFileURL(resolve(ROOT, 'e2e/oob-real-lab/lab-app.mjs')).href);
 const { createMysqlLabApp } = await import(pathToFileURL(resolve(ROOT, 'e2e/real-mysql-lab/lab-app.js')).href);
 
-const PG_PORT = Number(process.env.CONC_PG_PORT) || 8272;
-const MY_PORT = Number(process.env.CONC_MY_PORT) || 8273;
+// 端口默认交给内核分配（0），不写死 8272/8273：Windows 的 Hyper-V/WinNAT 动态排除端口段
+// 会让固定端口 bind 直接 EACCES（本机 2026-12-19 实测 8272 撞上排除段，套件未跑断言就红）。
+// 排障时仍可用 CONC_PG_PORT / CONC_MY_PORT 显式指定固定端口。
+const PG_PORT_ENV = Number(process.env.CONC_PG_PORT) || 0;
+const MY_PORT_ENV = Number(process.env.CONC_MY_PORT) || 0;
 
 // 1) 双靶场起服务
 await initDb();
 const { app: pgApp, close: pgClose } = createOobLabApp({ waf: false });
-const pgServer = pgApp.listen(PG_PORT, '127.0.0.1');
+const pgServer = pgApp.listen(PG_PORT_ENV, '127.0.0.1');
 // [G-FIX 2026-09-20] 这条连库语句原先**写死** host=127.0.0.1 / port=3306 / user=root /
 // password='root'，只读了 MYSQL_PASSWORD 一个变量。而 `run-all.mjs` 给本套件的 deps 是
 // ['pg','sandbox'] —— 也就是把它交给 `run-with-sandbox.py`，由沙箱在**另一个端口**（非 3306）
@@ -46,7 +49,7 @@ const MYSQL_CONF = {
 console.log(`[setup] MySQL 连 ${MYSQL_CONF.host}:${MYSQL_CONF.port}/${MYSQL_CONF.database}`
   + `　凭据来源：${process.env.MYSQL_PORT ? `环境变量 MYSQL_PORT=${process.env.MYSQL_PORT}（沙箱）` : '默认值 3306（未走沙箱，请确认该库已初始化且口令匹配）'}`);
 const myPool = mysql.createPool({ ...MYSQL_CONF, connectionLimit: 8 });
-const myServer = createMysqlLabApp(myPool).listen(MY_PORT, '127.0.0.1');
+const myServer = createMysqlLabApp(myPool).listen(MY_PORT_ENV, '127.0.0.1');
 await new Promise((resolve, reject) => {
   let n = 0;
   const done = () => { if (++n === 2) resolve(); };
@@ -55,6 +58,8 @@ await new Promise((resolve, reject) => {
   pgServer.once('error', reject);
   myServer.once('error', reject);
 });
+const PG_PORT = pgServer.address().port;
+const MY_PORT = myServer.address().port;
 // 环境自检：连不上 / 库里没表 必须先喊出来。
 // 不校验的话，MySQL 两条会「什么都测不到 → dbms=null」并被下面的断言判成
 // **隔离性 FAIL** —— 把一个环境问题归给被测代码，正是本套件此前被误判成"并发串扰"的原因。

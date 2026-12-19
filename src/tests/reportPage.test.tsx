@@ -126,7 +126,7 @@ describe('ReportPage · sqlmap 报告渲染', () => {
       sqlmap: {
         status: 'completed',
         logs: [{ ts: 't1', level: 'info', message: '1' }, { ts: 't2', level: 'info', message: '2' }],
-        vulns: [{ raw: 'Parameter: id', param: 'id', technique: 'B' }],
+        vulns: [{ raw: 'Parameter: id', param: 'id', technique: 'boolean-based blind / error-based' }],
       } as any,
     });
     getReportMock.mockResolvedValueOnce(report);
@@ -139,6 +139,11 @@ describe('ReportPage · sqlmap 报告渲染', () => {
     expect(screen.getByText('已确认注入（sqlmap）')).toBeTruthy();
     expect(screen.queryByText('严重')).toBeNull();
     expect(screen.getByText('sqlmap 日志 (2)')).toBeTruthy();
+    // [D409] 小白可读：技术名中文化 + 白话说明 + 修复建议常驻（不必展开原始行）
+    expect(screen.getByText('布尔盲注、报错注入')).toBeTruthy();
+    expect(screen.getByText(/参数 id 存在 SQL 注入/)).toBeTruthy();
+    expect(screen.getByText('修复建议')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '展开原始命中行' })).toBeTruthy();
   });
 
   it('sqlmap 未命中：显示「sqlmap 未确认注入点」', async () => {

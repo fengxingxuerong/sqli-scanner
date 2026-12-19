@@ -8,11 +8,13 @@ import {
 } from '@mui/material';
 import { ExpandMore, ExpandLess } from '@mui/icons-material';
 import TargetForm from './TargetForm';
+import ClosableAlert from './ClosableAlert';
 import ScanConfigPanel from './ScanConfigPanel';
 import SqlmapOptions from './SqlmapOptions';
 import EnginePicker from './EnginePicker';
 import { ScanWizardHeader, ScanIntensitySelector, ScanActionButtons } from './ScanWizardControls';
-import { tryAutoDetect, looksLikeRawRequest } from '../shared/requestParser';
+import { useScanUrlInput } from '../hooks/useScanUrlInput';
+import ScanAutoDiscovery from './ScanAutoDiscovery';
 import type { ScanPresetId } from '../shared/scanPresets';
 import type { MethodType, ScanConfig, SqlmapConfig, WafDetectedPayload, EngineType } from '../shared/types';
 
@@ -48,6 +50,9 @@ interface ScanWizardProps {
   onResume: () => void;
   /** 应用扫描预设档位（quick / standard / deep） */
   onApplyPreset?: (id: ScanPresetId) => void;
+  /** [D391] 无参数目标自动发现开关（默认开） */
+  autoDiscover?: boolean;
+  onAutoDiscoverChange?: (v: boolean) => void;
 }
 
 // H3：memo 化 —— ScanPage 在扫描中因 status/report 等变化重渲染时，
@@ -60,29 +65,13 @@ function ScanWizardInner(props: ScanWizardProps) {
     onUrlChange, onMethodChange, onBodyTextChange, onCookieTextChange, onHeaderTextChange,
     onConfigChange, onSqlmapConfigChange, onEngineChange, onErrorClear,
     onStart, onStop, onPause, onResume, onApplyPreset,
+    autoDiscover = true, onAutoDiscoverChange,
   } = props;
 
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [autoHint, setAutoHint] = useState('');
-
-  const handleUrlChange = (v: string) => {
-    onUrlChange(v);
-    const d = tryAutoDetect(v);
-    if (d) {
-      // [P2-FIX] 仅当规范化 URL 与输入不同才二次回填（原实现无条件二次 onUrlChange，
-      // 同一 keystroke 双重 setState；v 已是完整 URL 时 d.url 通常等于 v）
-      if (d.url !== v) onUrlChange(d.url);
-      onMethodChange(d.method);
-      if (d.cookieText) onCookieTextChange(d.cookieText);
-      if (d.headerText) onHeaderTextChange(d.headerText);
-      if (d.bodyText) onBodyTextChange(d.bodyText);
-      setAutoHint(t('scan.autoDetected', { method: d.method, url: d.url }));
-    } else if (looksLikeRawRequest(v)) {
-      setAutoHint(t('scan.autoDetectFailed'));
-    } else {
-      setAutoHint(''); // 普通输入：清空残留的自动识别提示
-    }
-  };
+  const { autoHint, setAutoHint, clearAutoHint, handleUrlChange } = useScanUrlInput({
+    onUrlChange, onMethodChange, onBodyTextChange, onCookieTextChange, onHeaderTextChange,
+  });
 
   const applyWafSuggestion = () => {
     if (!wafSuggestion || !wafSuggestion.suggestions.length) return;
@@ -101,7 +90,7 @@ function ScanWizardInner(props: ScanWizardProps) {
       <ScanWizardHeader />
 
       {error && (
-        <Alert severity="error" className="mb-3" onClose={onErrorClear}>{error}</Alert>
+        <ClosableAlert severity="error" className="mb-3" onClose={onErrorClear}>{error}</ClosableAlert>
       )}
 
       {/* 主卡片 */}
@@ -119,10 +108,21 @@ function ScanWizardInner(props: ScanWizardProps) {
           />
 
           {autoHint && (
-            <Alert severity="info" variant="outlined" className="mt-2" onClose={() => setAutoHint('')}>
-              {autoHint}
-            </Alert>
+            <ClosableAlert severity="info" variant="outlined" className="mt-2" onClose={() => setAutoHint('')}>{autoHint}</ClosableAlert>
           )}
+
+          {/* [D391] 自动发现开关：显式参数优先；组件内只显示当前是否真的会生效 */}
+          <ScanAutoDiscovery
+            url={url} method={method} engine={engine}
+            bodyText={bodyText} cookieText={cookieText} headerText={headerText}
+            config={config} activePreset={activePreset}
+            enabled={autoDiscover} running={running}
+            onChange={(v) => onAutoDiscoverChange?.(v)}
+          />
+
+          {/* [D409] 引擎选择常驻主区（原先埋在「高级设置」折叠里，小白找不到 sqlmap）：
+              目标地址 → 选引擎（内置快速 / sqlmap 深度检测）→ 强度 → 一键开始 */}
+          <Box sx={{ mt: 3 }}><EnginePicker engine={engine} running={running} onEngineChange={onEngineChange} /></Box>
 
           {/* [D107] 扫描强度三档：原本预设 chips 埋在「高级设置」折叠里，
               新用户第一次打开只看到一个 URL 框，不知道该选多重。提到主区后，
@@ -155,13 +155,6 @@ function ScanWizardInner(props: ScanWizardProps) {
           <Collapse in={advancedOpen}>
             <Box className="pt-2 space-y-4">
               <Divider />
-              {/* [D85] 引擎选择区拆至 ../EnginePicker（含 sqlmap 预检） */}
-              <EnginePicker
-                engine={engine}
-                running={running}
-                onEngineChange={onEngineChange}
-              />
-
               <TargetForm
                 url={url} method={method} bodyText={bodyText}
                 cookieText={cookieText} headerText={headerText}
@@ -177,7 +170,7 @@ function ScanWizardInner(props: ScanWizardProps) {
                     if (p.bodyText !== undefined) onBodyTextChange(p.bodyText);
                     if (p.cookieText !== undefined) onCookieTextChange(p.cookieText);
                     if (p.headerText !== undefined) onHeaderTextChange(p.headerText);
-                    setAutoHint('');
+                    clearAutoHint();
                   }
                 }}
               />

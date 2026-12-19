@@ -4,7 +4,7 @@
 //      不能只把正文渲染出来让读者以为这是完整报告。
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Box, Typography, Alert, CircularProgress, Paper } from '@mui/material';
+import { Button, Typography, Alert, CircularProgress, Paper, Stack } from '@mui/material';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { apiClient } from '../shared/apiClient';
 
@@ -85,12 +85,16 @@ export default function AiReportSection({ scanId }: { scanId: string | null }) {
 
   return (
     <>
-      <Typography
-        variant="subtitle2"
-        sx={{ fontWeight: 600, mt: 2 }}>
-        {t('reportExport.aiTitle')}
-      </Typography>
-      <Box className="flex gap-2 items-center flex-wrap">
+      {/* [D399] 标题与按钮同排：导出工具条已经横向铺开，AI 区块再独占一行标题会把工具条撑成三层 */}
+      <Stack
+        direction="row"
+        spacing={1.5}
+        useFlexGap
+        sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 1.5 }}
+      >
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: 'text.secondary' }}>
+          {t('reportExport.aiTitle')}
+        </Typography>
         {/* [P0-FIX] 移除误导性 3×3 选择器：后端为固定 3 角色流水线（analyst→writer→reviewer），
             无用户可选 key/model 组合；保留说明文案并直接生成。 */}
         <Button
@@ -102,7 +106,11 @@ export default function AiReportSection({ scanId }: { scanId: string | null }) {
         >
           {aiLoading ? t('reportExport.aiGenerating') : t('reportExport.aiAnalyze')}
         </Button>
-      </Box>
+        {/* [D401] 右侧补一句流水线说明：这一行原本右半边全空，且用户不知道点了会得到什么 */}
+        <Typography variant="caption" sx={{ color: 'text.secondary', ml: 'auto' }}>
+          {t('reportExport.aiPipelineHint')}
+        </Typography>
+      </Stack>
       {aiError && (
         <Alert severity="error" variant="outlined" sx={{ mt: 1 }}>
           {aiError}

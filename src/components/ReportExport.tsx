@@ -9,7 +9,7 @@
 //        导出进行中禁用全部导出按钮，防重复点击/多保存框。
 
 import { useTranslation } from 'react-i18next';
-import { Box, Typography, Alert } from '@mui/material';
+import { Box, Stack, Typography, Alert } from '@mui/material';
 import { useScan } from '../hooks/useScan';
 import { useScanStore } from '../store/scanStore';
 import type { ReportModel } from '../shared/types';
@@ -36,24 +36,24 @@ export default function ReportExport() {
     useReportExportActions(scanId, report, exportReport);
 
   return (
-    <Box className="space-y-2">
-      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-        {t('reportExport.title')}
-      </Typography>
-      <ReportExportButtons
-        scanId={scanId}
-        canExportDump={canExportDump}
-        busy={busy}
-        onExport={(format) => void handleExport(format)}
-        onDumpExport={(format) => void handleDumpExport(format)}
-      />
-      {!canExportDump && (
-        <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          {t('reportExport.noDumpData')}
+    <Box>
+      {/* [D399] 竖排三块（导出/拖库/AI）压成一条横向工具条：报告页首屏留给结论，不给按钮 */}
+      <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700, color: "text.secondary" }}>
+          {t('reportExport.title')}
         </Typography>
-      )}
+        <ReportExportButtons
+          scanId={scanId}
+          canExportDump={canExportDump}
+          busy={busy}
+          sqlmap={report?.engine === 'sqlmap'}
+          dumpHint={canExportDump ? undefined : t('reportExport.noDumpData')}
+          onExport={(format) => void handleExport(format)}
+          onDumpExport={(format) => void handleDumpExport(format)}
+        />
+      </Stack>
       {exportError && (
-        <Alert severity="error" variant="outlined">
+        <Alert severity="error" variant="outlined" sx={{ mt: 1 }}>
           {exportError}
         </Alert>
       )}

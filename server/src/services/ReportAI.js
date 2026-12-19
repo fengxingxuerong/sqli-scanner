@@ -41,8 +41,10 @@ export { summarizeTrace } from './reportAiPrompt.js';
 // 只要用户配了 key 就会把漏洞报告（含脱敏目标 URL/参数/证据）发往第三方，属默认外发。
 // 改为：必须显式设置 AI_REPORT_API_BASE 才启用外发；只配 key 未设 base → 明确报错拒绝外发。
 // （key 仅用于 AI 服务鉴权，不承担“启用”语义——启用需用户显式声明服务端点。）
-const API_BASE = process.env.AI_REPORT_API_BASE || '';
-const API_ENDPOINT_OPT_IN = Boolean(API_BASE);
+// [D395] 配置改为「可重载」：桌面端高级设置保存 LLM 网关后调用 reloadAiConfig() 立即生效，
+// 不再要求重启引擎。取值仍全部来自 process.env（界面保存会回写 env；启动时由 llmSettings 回填）。
+let API_BASE = '';
+let API_ENDPOINT_OPT_IN = false;
 
 /**
  * [D254] key → 端点配对。支持 AI_REPORT_API_BASE_2 / _3 把三个角色/降级路径
@@ -58,27 +60,37 @@ export function resolveEndpoints(env = process.env) {
   return [base, env.AI_REPORT_API_BASE_2 || base, env.AI_REPORT_API_BASE_3 || base];
 }
 
-const API_ENDPOINTS = resolveEndpoints();
+let API_ENDPOINTS = [];
 
 // [D254] 429 冷却可配：多网关分担时短冷却即可换端点，单网关仍保持 60s 生产语义
 const RATE_LIMIT_COOLDOWN_MS = Number(process.env.AI_REPORT_429_COOLDOWN_MS) > 0
   ? Number(process.env.AI_REPORT_429_COOLDOWN_MS)
   : 60000;
 
-const API_KEYS = [
-  process.env.AI_REPORT_KEY_1,
-  process.env.AI_REPORT_KEY_2,
-  process.env.AI_REPORT_KEY_3,
-].filter(Boolean);
+let API_KEYS = [];
 
 // 角色→模型映射（模型名直接在 ROLES 中定义，无需独立数组）
 // [D192] 模型名可用 AI_REPORT_MODEL_1/2/3 覆盖：自建/本地网关常强制 provider/model
 // 全名（如 dsh 网关对裸名一律 400），覆盖后同款模型仍可用；不设 env 行为零变化。
-const ROLES = [
-  { name: 'analyst', model: process.env.AI_REPORT_MODEL_1 || 'deepseek-v4-flash', desc: '漏洞分析+风险评估', keyIdx: 0 },
-  { name: 'writer', model: process.env.AI_REPORT_MODEL_2 || 'glm-5.2', desc: '报告撰写+PoC', keyIdx: 1 },
-  { name: 'reviewer', model: process.env.AI_REPORT_MODEL_3 || 'sensenova-6.8-flash-lite', desc: '安全审计+修复', keyIdx: 2 },
-];
+let ROLES = [];
+
+/** 重新读取 AI 报告相关环境变量（启动求值 + 界面保存设置后热更新共用） */
+export function reloadAiConfig() {
+  API_BASE = process.env.AI_REPORT_API_BASE || '';
+  API_ENDPOINT_OPT_IN = Boolean(API_BASE);
+  API_ENDPOINTS = resolveEndpoints();
+  API_KEYS = [
+    process.env.AI_REPORT_KEY_1,
+    process.env.AI_REPORT_KEY_2,
+    process.env.AI_REPORT_KEY_3,
+  ].filter(Boolean);
+  ROLES = [
+    { name: 'analyst', model: process.env.AI_REPORT_MODEL_1 || 'deepseek-v4-flash', desc: '漏洞分析+风险评估', keyIdx: 0 },
+    { name: 'writer', model: process.env.AI_REPORT_MODEL_2 || 'glm-5.2', desc: '报告撰写+PoC', keyIdx: 1 },
+    { name: 'reviewer', model: process.env.AI_REPORT_MODEL_3 || 'sensenova-6.8-flash-lite', desc: '安全审计+修复', keyIdx: 2 },
+  ];
+}
+reloadAiConfig();
 
 // 健康状态追踪：记录每个 key 的失败次数，429/超时后降级
 const keyHealth = new Map(); // keyIdx -> { fails, lastFail, cooldownUntil }

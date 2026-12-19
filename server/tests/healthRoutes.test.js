@@ -23,7 +23,7 @@ function request(app, path) {
   });
 }
 
-test('GET /api/mcp/tools：工具清单与 stdio tools/list 同源，含 10 个 inputSchema', async () => {
+test('GET /api/mcp/tools：工具清单与 stdio tools/list 同源，含 12 个 inputSchema', async () => {
   const app = express();
   app.use('/api', healthRoutes);
   const res = await request(app, '/api/mcp/tools');
@@ -31,10 +31,10 @@ test('GET /api/mcp/tools：工具清单与 stdio tools/list 同源，含 10 个 
   assert.equal(res.body.code, 0);
   assert.equal(res.body.data.schemaVersion, '2026-12-02');
   const tools = res.body.data.tools;
-  assert.equal(tools.length, 10);
+  assert.equal(tools.length, 12);
   assert.deepEqual(tools.map((t) => t.name).sort(), [
     'get_findings', 'get_report', 'get_scan_status', 'list_scans', 'pause_scan',
-    'preflight', 'resume_scan', 'run_scan', 'stop_scan', 'wait_for_scan',
+    'preflight', 'resume_scan', 'run_scan', 'save_report', 'sqlmap_scan', 'stop_scan', 'wait_for_scan',
   ]);
   for (const tool of tools) {
     assert.ok(tool.name && tool.description, `工具必须有 name/description：${JSON.stringify(tool)}`);

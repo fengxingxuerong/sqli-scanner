@@ -12,13 +12,15 @@ interface PageHeaderProps {
   /** 标题左侧图标 */
   icon?: ReactNode;
   title: string;
+  /** 标题右侧紧随的小挂件（如 InfoHint 说明气泡） */
+  titleEnd?: ReactNode;
   /** 一句话说明：这个页面用来做什么 */
   desc?: string;
   /** 右侧操作区 */
   actions?: ReactNode;
 }
 
-export default function PageHeader({ icon, title, desc, actions }: PageHeaderProps) {
+export default function PageHeader({ icon, title, titleEnd, desc, actions }: PageHeaderProps) {
   return (
     <Stack
       direction="row"
@@ -43,22 +45,26 @@ export default function PageHeader({ icon, title, desc, actions }: PageHeaderPro
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: '10px',
+              borderRadius: '12px',
               color: 'var(--cy-cyan)',
               border: '1px solid var(--cy-line-strong)',
-              bgcolor: 'var(--cy-cyan-faint)',
-              '& .MuiSvgIcon-root': { fontSize: 21 },
+              background: 'linear-gradient(135deg, var(--cy-cyan-faint) 0%, var(--cy-violet-faint) 100%)',
+              boxShadow: '0 12px 26px -16px var(--cy-cyan-soft)',
+              '& .MuiSvgIcon-root': { fontSize: 22 },
             }}
           >
             {icon}
           </Box>
         )}
         <Box sx={{ minWidth: 0 }}>
-          <Typography
-            variant="h5"
-            sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
-            {title}
-          </Typography>
+          <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            <Typography
+              variant="h5"
+              sx={{ fontWeight: 800, letterSpacing: '-0.02em', lineHeight: 1.2 }}>
+              {title}
+            </Typography>
+            {titleEnd}
+          </Stack>
           {desc && (
             <Typography variant="body2" className="mt-0.5" sx={{ color: "text.secondary" }}>
               {desc}

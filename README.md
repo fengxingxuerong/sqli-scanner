@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5368%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5492%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -115,12 +115,17 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
     --repro-check [dir]                      # 复现检查：PoC 重放 2 次判「已复现/单次命中」，产出 repro-*.sh + expect.json
     --scope <域名/CIDR,...>                  # 授权范围（留空不启用额外 scope 白名单；SSRF 防护仍生效）
     --level 1-5 --risk 1-3 --technique union,error,... --tamper <链>
+    --engine builtin|sqlmap                # 引擎选择（默认 builtin）；sqlmap 走本机桥，单目标，报告 json|markdown|md|html
     --timeout <ms> --quiet --no-ledger
 ```
 
 退出码可直接用于 CI 门禁：`0` 完成且结论可信、无高危 / `2` 发现 Critical 或 High / `1` 执行失败**或结论不可信、报告未完成**（目标不可达、被 WAF/SSRF 守卫全拦、会话失效、被 `--timeout` 截断 —— 「未检出」≠「无漏洞」；确要按风险等级判码可加 `--allow-inconclusive`，仅放行「结论不可信」，**不放行执行失败或超时未完成**，Critical/High 仍为 2）。DNS/SSRF 预检失败会立即退出 1；总超时会停止扫描且不落结果报告。完整 CI 接法（官方 composite action `action.yml`、GitHub Actions 示例 + SARIF 上传 + DefectDojo）见 [`docs/CI-集成.md`](docs/CI-集成.md)。
 
 > CLI 默认可扫本机/内网靶场：`node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`；设 `SSRF_STRICT=1` 改为默认拒绝。MCP 默认严格，授权内网目标需显式 `SSRF_ALLOW_PRIVATE=1` 或 CIDR 放行。
+>
+> 专属靶场（零外部依赖，8 注入面 + 3 参数化对照）：`npm run lab:dedicated` 起一个正常的「优选商城」站点 `http://127.0.0.1:8140`（靶场控制台低调放在 `/__lab`），`npm run lab:dedicated:verify` 自动验收；装好 sqlmap 后 `npm run lab:dedicated:compare` 做同靶场同题对比；详见 [`e2e/dedicated-lab/README.md`](e2e/dedicated-lab/README.md)。
+
+> 桌面 / 网页扫描页只填一个根 URL（无 query / Body / Cookie / Header 参数）时，自带引擎默认自动发现首页链接与表单（深度 1），避免 0 注入点直接结束；显式参数、快速扫描预设或手动配置爬虫时不覆盖。CLI / API 默认不变，仍用 `--crawl` / `--forms` 显式开启。
 
 **本地实测（2026-09-17，`e2e/real-world-lab`，PGlite 真实 PostgreSQL）**：
 
@@ -194,11 +199,11 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **1968 条 payload 模板** | 主库 1817 + 子句 137 + OOB 14（含跨库/技术重复）+ 686 条声明式注册表 |
 | **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
 | **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
-| **原生 MCP** | `node server/bin/cli.js mcp`，10 个工具；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
+| **原生 MCP** | `node server/bin/cli.js mcp`，12 个工具（含 `sqlmap_scan` 与 `save_report` 报告落盘）；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
 
 > **接入即出漏洞报告（硬性口径）**：无论经 MCP 还是 REST API 接入，扫描进入终态后调用方
-> **必须直接产出并交付一份漏洞报告**（MCP 调 `get_report`，REST 调 `/api/scan/:id/report/export`），
+> **必须直接产出并交付一份漏洞报告**（MCP 调 `get_report` / `save_report` 落盘，REST 调 `/api/scan/:id/report/export`），
 > 不能只回「扫完了 / 发现 N 条」或 findings 列表。报告最低内容、格式选择与口径纪律见
 > [AGENTS.md](AGENTS.md) §4.3 与 [skills/sqli-scan/SKILL.md](skills/sqli-scan/SKILL.md)。
 
@@ -286,6 +291,7 @@ npm run quality:all         # 全量质量校验
 | `/api/jobs` | GET | [D356] 任务账本（重启后可查；状态含 `interrupted`，即进程崩溃/租约过期后被收尾的任务）。[D356-4] 账本同时是跨进程全局额度：同一 `scanId` 只能被一个进程 claim |
 | `/api/jobs/:id` | GET | [D356] 单个任务状态（未知 id → 404） |
 | `/api/scan/start` | POST | 启动扫描（先 `claimJob` 占全局额度，再占进程内并发槽；目标先过 SSRF 与 scope 校验；body 可含 `redactPasswords: true` 开启报告凭据脱敏）。[D356-4] 全局 running 达 `MAX_SCAN_API_CONCURRENT` 时返回 `ENGINE_BUSY`，不会启动引擎 |
+| `/api/collection/parse` | POST | [D403] 集合解析（**只解析、不发包**，桌面端「批量扫描」导入用）：Burp XML / HAR / Postman / OpenAPI(Swagger) / 单个原始报文 → `{ format, total, truncated, items:[{ method, url, label, raw }], warnings }`。非 http(s) 目标与方法越界条目跳过并点名进 `warnings`；单次最多 500 条；本端点 body 上限 32mb（其余端点 2mb）；缺 `text` → 400 + `1003` |
 | `/api/scan/:id` | GET | 实时报告快照（含 `status`/`state` 运行态；上下文回收后回退台账并标 `source`） |
 | `/api/scan/:id/status` | GET | [D354] 轻量运行态（KB 级，不读报告正文；轮询/Agent 等待用；归档回退台账行） |
 | `/api/scan/:id/events` | GET | SSE 进度流（EventSource 无法设自定义头，token 可走 query；按 Last-Event-ID 回放） |
@@ -298,6 +304,8 @@ npm run quality:all         # 全量质量校验
 | `/api/scan/:id/report/ai` | POST | AI 报告生成（数据外发为 opt-in，未设端点即拒绝；超时矩阵见 `/report/ai/limits`） |
 | `/api/scan/:id/report/ai/configs` | GET | AI 可用配置清单（不回显 Key） |
 | `/api/scan/:id/report/ai/limits` | GET | [D275] 生效超时矩阵（request/total/stepwise，默认 600s/600s/120s） |
+| `/api/settings/llm` | GET | [D395] 读取 LLM API 设置（Key 只回掩码 `****末4位`，不回显明文） |
+| `/api/settings/llm` | PUT | [D395] 保存 LLM API 设置（API 地址 / Key / 三角色模型），落盘 `<ledger>/llm-settings.json` 并立即热重载 AI 报告配置 |
 | `/api/scan/:id/point/:pointId/retest` | POST | 单点复测（交付场景：修完要能证明确实修好了） |
 | `/api/scan/:id/diff` | GET | 两次扫描差异对比 |
 | `/api/payloads` | GET | payload 模板清单 |
@@ -315,6 +323,7 @@ npm run quality:all         # 全量质量校验
 
 > **授权声明**（`authDeclaration`）：利用操作在 `AUTH_DECLARATION_STRICT=strict`（默认）下需结构化授权声明 `{ operator, scope, timestamp, validWindowMs }`——`scope` 覆盖目标、`timestamp` 在有效窗内。`lenient` 模式兼容旧 `authorized: true` 布尔自证。配额超限返回 `QUOTA_TARGET_EXCEEDED` / `QUOTA_FANOUT_EXCEEDED`；声明问题返回 `AUTH_DECLARATION_MISSING` / `AUTH_DECLARATION_INVALID` / `AUTH_SCOPE_MISMATCH` / `AUTH_DECLARATION_EXPIRED`。审计落盘 `ledger/auth.jsonl`。
 | `/api/sqlmap/status` | GET | sqlmap 是否可用（不返回脚本路径） |
+| `/api/sqlmap/:id/status` | GET | [D404] sqlmap 轻量运行态（status / vulnCount / logCount；批量队列轮询用，不带 logs / vulns 正文） |
 | `/api/sqlmap/start` | POST | 启动一次 sqlmap 桥接扫描 |
 | `/api/sqlmap/:id/events` | GET | sqlmap 扫描 SSE 事件流 |
 | `/api/sqlmap/:id/report` | GET | 取 sqlmap 扫描报告 |
@@ -395,10 +404,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（712 个用例）
+# 前端测试（787 个用例）
 npm test
 
-# 服务端测试（4662 个用例）
+# 服务端测试（4711 个用例）
 cd server && npm test
 
 # 全部测试
@@ -410,8 +419,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 712/712 通过（覆盖率门禁 stmts 88.65 / branch 79.70 / func 85.13，阈值 88/77/67）
-- 服务端测试: 4662 用例（4656 pass / 0 fail / 6 skip，并发口径 2026-12-17 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.54 / branch 81.60 / func 90.25，阈值 85/74/77）
+- 前端测试: 787/787 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
+- 服务端测试: 4711 用例（4705 pass / 0 fail / 6 skip，并发口径 2026-12-19 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

@@ -4,7 +4,6 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import CheckIcon from '@mui/icons-material/Check';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
 import type { Vulnerability, Target, InjectionPoint, VulnPoc } from '../shared/types';
 import { useScanStore } from '../store/scanStore';
 import i18n from '../i18n';
@@ -96,7 +95,9 @@ function CopyBox({ text, ariaLabel }: { text: string; ariaLabel: string }) {
       <Box
         component="pre"
         sx={{
-          flex: 1, m: 0, p: 1, backgroundColor: '#f5f5f5', borderRadius: 1,
+          flex: 1, m: 0, p: 1, borderRadius: 1,
+          backgroundColor: 'var(--cy-bg)', color: 'var(--cy-text)',
+          border: '1px solid var(--cy-line)',
           fontSize: '0.72rem', fontFamily: '"JetBrains Mono", monospace',
           whiteSpace: 'pre-wrap', wordBreak: 'break-all',
         }}
@@ -139,8 +140,11 @@ function PocSection({ poc }: { poc: VulnPoc }) {
             <Box
               component="pre"
               sx={{
-                m: 0, p: 1, backgroundColor: '#1e1e1e', color: '#e0e0e0', borderRadius: 1,
-                fontSize: '0.72rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflowY: 'auto',
+                m: 0, p: 1, borderRadius: 1,
+                backgroundColor: 'var(--cy-bg)', color: 'var(--cy-text)',
+                border: '1px solid var(--cy-line)',
+                fontSize: '0.72rem', fontFamily: '"JetBrains Mono", monospace',
+                whiteSpace: 'pre-wrap', wordBreak: 'break-all', maxHeight: 320, overflowY: 'auto',
               }}
             >
               {poc.raw}
@@ -207,20 +211,6 @@ export default function VulnDetail({
           <Alert severity="error" variant="outlined" className="mt-2">
             {t('vulnDetail.stackedWarning')}
           </Alert>
-        )}
-        {/* 接管这条路必须一键：接口已支持按 scanId+pointId 沿用扫描点位与会话，
-            若还要用户从报告里手抄 URL/参数名/原始值，等于把新能力留在文档里 */}
-        {report?.scanId && (
-          <Button
-            component={Link}
-            to={`/exploit?scanId=${encodeURIComponent(report.scanId)}&pointId=${encodeURIComponent(vuln.pointId || '')}`}
-            size="small"
-            color="warning"
-            variant="outlined"
-            className="mt-2"
-          >
-            {t('vulnDetail.openInExploit')}
-          </Button>
         )}
       </Paper>
 

@@ -42,6 +42,8 @@ import { isExploitEnabled } from '../src/core/exploitFlag.js';
 // 「目标先校验 + 按 scanId 登记」，否则 --scope 是静默 no-op（httpClient 逐跳取用登记项）。
 import { parseScope, assertInScope, assertDirectDbInScope, registerScanScope, releaseScanScope } from '../src/core/scopeGuard.js';
 import { printHelp, printVersion } from './cli/help.js';
+// [D411] --engine sqlmap：命令行直连 sqlmap 桥（与 GUI/REST 同源，见 cli/sqlmapMode.js）
+import { runSqlmapMode } from './cli/sqlmapMode.js';
 // [D197] --list-tampers 的渲染层（对标 sqlmap --list-tampers）：入口元信息查询，与 --version 同形态
 import { printTamperCatalog } from './cli/tamperCatalog.js';
 import { parseXmlBody, xmlLeafPaths } from '../src/core/xmlBody.js';
@@ -857,13 +859,10 @@ async function main() {
   // [2026-10-12 优化空间勘查 §A3] --format 早校验：格式非法必须在**发起任何扫描之前**拒绝。
   // formatReport 内的硬拒是最后防线（防"传了没生效"），但只在落盘那一刻触发 ⇒ 扫完几十分钟
   // 才崩。这里提前到入口，与 --config 未知键硬拒同一条政策（宁可拒绝启动，不静默降级）。
-  {
-    const fmt = String(args.format || 'json').toLowerCase();
-    if (!['json', 'csv', 'markdown', 'md', 'html', 'sarif', 'db-json'].includes(fmt)) {
-      console.error(`[cli] --format 未知格式：${args.format}（仅支持 json|csv|markdown|md|html|sarif|db-json）`);
-      process.exit(1);
-    }
-  }
+  // [D411] 抽成 validateEarlyArgs：给 --engine sqlmap 分支腾出 main 的复杂度额度（只降不升）。
+  validateEarlyArgs(args);
+  // [D411] --engine sqlmap：命令行直连 sqlmap 桥（单目标；命中 exit 2 / 无命中 0 / 失败 1）
+  if (args.engine === 'sqlmap') process.exit(await runSqlmapMode(args));
   // [P1 2026-09-15] --advise：扫描前风险评估。
   // 刻意放在 checkTor/扫描之前 —— 评估**不发起任何请求**，只看 URL 与参数。
   // 默认打印后退出；加 --yes 才继续（把「人看过建议」变成显式动作）。
@@ -1109,6 +1108,26 @@ async function main() {
   // [D253] 两条收尾路径都走同一判据：执行失败优先于风险等级，且不留第二份 exit 表达式
   // [D329] 结论不可信/未完成同样并入 1（默认）
   exitForSingleScan(report, args);
+}
+
+/**
+ * [D411] 入口早校验：--format / --engine 非法值必须在发起任何扫描之前拒绝。
+ * 从 main 抽出：main 是复杂度棘轮基线函数，新增 --engine 分支必须同增同减（只降不升）。
+ * @param {any} args
+ */
+function validateEarlyArgs(args) {
+  const fmt = String(args.format || 'json').toLowerCase();
+  if (!['json', 'csv', 'markdown', 'md', 'html', 'sarif', 'db-json'].includes(fmt)) {
+    console.error(`[cli] --format 未知格式：${args.format}（仅支持 json|csv|markdown|md|html|sarif|db-json）`);
+    process.exit(1);
+  }
+  if (args.engine) {
+    args.engine = String(args.engine).toLowerCase();
+    if (!['builtin', 'sqlmap'].includes(args.engine)) {
+      console.error(`[cli] --engine 未知引擎：${args.engine}（仅支持 builtin|sqlmap）`);
+      process.exit(1);
+    }
+  }
 }
 
 // 仅在直接以脚本运行时启动 main（import 进测试时不触发）

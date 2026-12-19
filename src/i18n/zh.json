@@ -21,7 +21,7 @@
     "hero": "开始你的安全巡检",
     "startScan": "开始扫描",
     "stats": {
-      "totalScansHint": "本机保存的扫描任务总数",
+      "totalScansHint": "本机历史 + 服务端台账的扫描总数",
       "vulnsFoundHint": "各报告确认的注入点总数",
       "highRiskHint": "风险为 Critical / High 的扫描次数",
       "targetsHint": "按目标地址去重后的站点数",
@@ -31,9 +31,10 @@
       "targets": "已检测目标"
     },
     "recentScans": "最近扫描",
-  "recentScansDesc": "本机最近的扫描任务与风险结论",
+    "recentScansDesc": "本机与服务端台账合并后的最近扫描任务与风险结论",
     "viewAll": "查看全部",
     "empty": "还没有扫描记录，点击上方「开始扫描」发起第一次检测吧",
+    "loadingRecent": "正在读取扫描记录…",
     "firstScan": "开始第一次扫描",
     "unknownTarget": "(未知目标)",
     "guide": {
@@ -45,6 +46,73 @@
       "step2Desc": "点击「开始扫描」，工具自动检测 SQL 注入漏洞",
       "step3": "查看检测报告",
       "step3Desc": "扫描完成后，可视化报告展示风险等级和漏洞详情"
+    },
+    "preview": {
+      "title": "本地扫描工作流",
+      "engineLabel": "引擎",
+      "engineValue": "自研引擎 · 可选 sqlmap 深度模式",
+      "techLabel": "检测",
+      "techValue": "UNION / ERROR / BOOLEAN / TIME / STACKED",
+      "reportLabel": "报告",
+      "reportValue": "AI 三审 · HTML / SARIF / CSV / Markdown",
+      "autoLabel": "自动化",
+      "autoValue": "MCP · REST API · CI 退出码 · 历史对比",
+      "footnote": "扫描在本机执行；请确保已获得目标授权。"
+    }
+  },
+  "batch": {
+    "title": "批量扫描",
+    "titleCount": "批量扫描（{{count}}）",
+    "hint": "导入 Burp XML / HAR / Postman / OpenAPI 集合，或每行一个 URL；按勾选顺序逐个扫描（一次一个）。",
+    "importFile": "导入集合文件",
+    "paste": "粘贴 URL 列表",
+    "pasteTitle": "粘贴目标列表",
+    "pastePlaceholder": "每行一个 URL，例如：\nhttp://127.0.0.1:8140/search?q=1\nhttp://127.0.0.1:8140/item?id=2",
+    "pasteConfirm": "导入",
+    "clear": "清空清单",
+    "reset": "重置状态",
+    "empty": "尚未导入目标。",
+    "imported": "已导入 {{count}} 个目标（来源：{{source}}）",
+    "source": {
+      "file": "文件",
+      "paste": "粘贴"
+    },
+    "start": "开始批量扫描（{{count}}）",
+    "stop": "停止整批",
+    "progress": "已结束 {{done}} / {{total}}",
+    "stopEndsBatch": "提示：停止当前扫描会结束整批，其余目标标记为已跳过。",
+    "viewReport": "查看报告",
+    "itemMeta": "{{count}} 个参数",
+    "itemVulns": "{{count}} 个漏洞",
+    "status": {
+      "pending": "待扫描",
+      "running": "扫描中",
+      "completed": "已完成",
+      "failed": "失败",
+      "stopped": "已停止",
+      "skipped": "已跳过"
+    },
+    "engineSqlmapNote": "当前引擎：sqlmap 深度检测（图形化）。每个目标依次交给 sqlmap 扫描，耗时比内置引擎长。",
+    "destructive": {
+      "extract": "已开启「拖库」：本批每个目标都会执行数据提取，开始前会再确认一次。",
+      "sqlmap": "已开启 sqlmap 破坏性操作（拖库 / OS Shell / 读文件）：本批每个目标都会执行，开始前会再确认一次。"
+    },
+    "confirm": {
+      "extractTitle": "确认对整批目标开启「拖库」？",
+      "extractBody": "当前已开启「拖库」，本批勾选的 {{count}} 个目标都会各自尝试提取库/表/列/数据。请仅在授权环境下继续，未授权目标可能违法。",
+      "sqlmapTitle": "确认对整批目标执行 sqlmap 破坏性操作？",
+      "sqlmapBody": "当前已开启拖库 / OS Shell / 读文件，本批勾选的 {{count}} 个目标都会由 sqlmap 执行写/读/命令操作。请仅在已授权目标上继续，否则可能违法或造成破坏。",
+      "confirm": "我已知晓，继续",
+      "cancel": "取消"
+    },
+    "errors": {
+      "busy": "批量扫描进行中，请先停止整批",
+      "empty": "请至少勾选一个目标",
+      "tooMany": "单批最多 {{max}} 个目标，请减少勾选",
+      "noTargets": "未识别到可扫描的目标（需要 http(s) 地址或原始 HTTP 请求）",
+      "importFailed": "导入失败",
+      "startFailed": "启动扫描失败",
+      "scanFailed": "扫描未完成（服务端状态为失败）"
     }
   },
   "scan": {
@@ -57,6 +125,8 @@
     "urlHelper": "支持粘贴原始 HTTP 请求或 curl 命令，自动识别方法 / Cookie / Header",
     "autoDetected": "已自动识别请求：{{method}} {{url}}（可展开「高级设置」调整）",
     "autoDetectFailed": "无法自动识别该请求：缺少 Host 头或 URL 不完整，请补充后重试",
+    "autoDiscoverLabel": "无参数目标自动发现（爬首页链接与表单）",
+    "autoDiscoveryHint": "目标未填写参数：开始扫描时会自动发现站内链接与表单，从首页开始寻找注入点。显式填写参数或选「快速扫描」时自动关闭。",
     "startBtn": "开始扫描",
     "starting": "正在启动…",
     "stopBtn": "停止扫描",
@@ -65,8 +135,11 @@
     "advanced": "高级设置",
     "advancedHint": "默认配置即可开始，无需调整",
     "engine": "检测引擎",
-    "engineBuiltin": "自带引擎（教学/合规）",
-    "engineSqlmap": "sqlmap 高级模式",
+    "engineBuiltin": "内置引擎（快速）",
+    "engineSqlmap": "sqlmap 深度检测",
+    "engineBuiltinHint": "零依赖、几秒出结果，适合先快速排查；完整漏洞报告与高级选项可在扫描后查看。",
+    "engineSqlmapHint": "图形化调用 sqlmap：填好目标点「开始扫描」即可，无需敲命令，完成后自动生成漏洞报告。",
+    "engineSqlmapReady": "sqlmap 已就绪：默认参数即可一键出报告，更多参数在下方「高级设置」里。",
     "sqlmapUnavailable": "sqlmap 不可用：未找到 sqlmap 脚本或 Python 解释器。请设置环境变量 SQLMAP_PATH 指向 sqlmap.py，或将 sqlmap 克隆到 server/tools/sqlmap。",
     "progress": "扫描进度",
     "pointsProcessed": "已处理 {{processed}}/{{total}} 个注入点（{{pct}}%）",
@@ -76,13 +149,16 @@
     "copyLogs": "复制日志",
     "downloadLogs": "下载日志",
     "eventsCount": "{{count}} 条事件",
+    "eventsCount_one": "{{count}} 条事件",
+    "eventsCount_other": "{{count}} 条事件",
     "errors": {
       "emptyUrl": "请填写目标 URL",
       "invalidJson": "Body / Cookie / Header 需为合法 JSON",
       "startFailed": "启动扫描失败",
       "parseFailed": "参数解析失败",
       "engineBusy": "扫描引擎繁忙，请稍后重试",
-      "rateLimited": "操作过于频繁，请稍后再试"
+      "rateLimited": "操作过于频繁，请稍后再试",
+      "urlFormatHint": "请填写以 http:// 或 https:// 开头的完整地址，例如 http://127.0.0.1:8140/search?q=1"
     },
     "confirmExtract": {
       "title": "确认执行数据提取（拖库）？",
@@ -98,6 +174,8 @@
     },
     "sidebar": {
       "scopeDesc": "扫描前先看清楚：哪些地址会打、哪些会被拦",
+      "expand": "展开详情",
+      "collapse": "收起详情",
       "exitDesc": "接 CI 时用：按退出码判定本次扫描是否阻塞流水线",
       "scopeTitle": "授权与扫描边界",
       "scopeSameOrigin": "未填写 scope 时不启用额外授权白名单；建议显式填写域名、CIDR 或 URL 前缀，越界请求会在发出前被拒",
@@ -107,8 +185,21 @@
       "exit0": "0 — 未发现高危漏洞",
       "exit2": "2 — 发现 Critical / High",
       "exit1": "1 — 执行失败或结论不可信",
-      "exitDiff": "配 --diff-base auto 只对新增发现判红，存量不阻塞 PR"
-    }
+      "exitDiff": "配 --diff-base auto 只对新增发现判红，存量不阻塞 PR",
+      "summaryTitle": "本次扫描摘要",
+      "summaryDesc": "开始前核对当前生效的引擎与参数",
+      "summaryTarget": "目标地址",
+      "summaryEngine": "检测引擎",
+      "summaryIntensity": "扫描强度",
+      "summaryAutoDiscover": "自动发现",
+      "summaryEmpty": "尚未填写目标地址",
+      "summaryOn": "开启",
+      "summaryOff": "关闭",
+      "summaryHint": "更多参数可在左侧「高级设置」中调整"
+    },
+    "presetTagQuick": "2 类快检 · 零爬虫",
+    "presetTagStandard": "5 类技术 · 默认推荐",
+    "presetTagDeep": "全技术 · 爬虫表单"
   },
   "scanResult": {
     "completed": "扫描完成",
@@ -169,8 +260,14 @@
     "unknownTarget": "未知目标",
     "unknownDbms": "未知数据库",
     "injectionPointCount": "{{count}} 个注入点",
+    "injectionPointCount_one": "{{count}} 个注入点",
+    "injectionPointCount_other": "{{count}} 个注入点",
     "vulnCount": "{{count}} 个漏洞",
+    "vulnCount_one": "{{count}} 个漏洞",
+    "vulnCount_other": "{{count}} 个漏洞",
     "vulnCountSqlmap": "{{count}} 个漏洞（sqlmap）",
+    "vulnCountSqlmap_one": "{{count}} 个漏洞（sqlmap）",
+    "vulnCountSqlmap_other": "{{count}} 个漏洞（sqlmap）",
     "vulnListTab": "漏洞列表 ({{count}})",
     "extractedDataTab": "提取数据 ({{count}} 库)",
     "sqlmapLogsTab": "sqlmap 日志 ({{count}})",
@@ -197,6 +294,7 @@
     "charts": {
       "title": "分布视图",
       "desc": "按检测技术与风险等级拆看这批漏洞",
+      "sqlmapDesc": "按 sqlmap 确认的注入技术统计（sqlmap 不提供分级风险，因此不显示风险环形图）",
       "techniqueDistribution": "技术分布",
       "riskDistribution": "风险分布",
       "noData": "无漏洞数据，无法展示图表",
@@ -209,28 +307,55 @@
       "unknownParam": "未知参数",
       "confirmedInjection": "sqlmap 确认注入",
       "confirmedBadge": "已确认注入（sqlmap）",
-      "rawHitLine": "原始命中行"
-    }
+      "rawHitLine": "原始命中行",
+      "showRaw": "展开原始命中行",
+      "hideRaw": "收起原始命中行",
+      "unknownTechnique": "未识别（sqlmap 未输出摘要）",
+      "legacyTechnique": "未记录（旧版扫描）",
+      "what": "这意味着什么：参数 {{param}} 存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。",
+      "whatUnknown": "这意味着什么：目标存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。",
+      "technique": "注入方式：{{technique}}",
+      "fixTitle": "修复建议",
+      "fix": "改用参数化查询（预编译语句或 ORM 绑定参数），不要把用户输入直接拼接进 SQL；数据库账号只给最小权限，并在输入入口做白名单校验。",
+      "tech": {
+        "boolean": "布尔盲注",
+        "error": "报错注入",
+        "union": "联合查询",
+        "stacked": "堆叠注入",
+        "time": "时间盲注",
+        "inline": "内联查询",
+        "oob": "带外注入"
+      }
+    },
+    "overview": "报告概览",
+    "loadErrorHint": "如果桌面端刚启动，本地引擎可能需要几秒钟才就绪，稍等一下再点「重试」；仍失败可到「诊断」页查看引擎状态。"
   },
   "history": {
     "title": "扫描历史",
+    "loading": "正在读取扫描清单…",
     "subtitle": "共 {{count}} 条记录，点击可查看报告详情",
+    "subtitle_one": "共 {{count}} 条记录，点击可查看报告详情",
+    "subtitle_other": "共 {{count}} 条记录，点击可查看报告详情",
     "empty": "还没有扫描记录",
     "emptyHint": "扫描记录留存本机台账（可随时删除）；每份报告带漏洞类型 / CVSS / 受影响参数 / PoC / 修复建议，扫完即可交付",
     "firstScan": "开始第一次扫描",
+    "newScan": "新建扫描",
     "resume": "续跑",
     "resumeFailed": "续跑失败",
     "delete": "删除",
     "view": "查看",
     "risk": "风险 {{level}}",
     "vulns": "{{count}} 个漏洞",
+    "vulns_one": "{{count}} 个漏洞",
+    "vulns_other": "{{count}} 个漏洞",
     "noVulns": "未发现漏洞",
     "inconclusive": "结论不可信（未完成有效检测）",
     "riskUnknown": "风险未知",
     "sourceServer": "服务端",
     "sourceLive": "进行中",
     "sourceLocal": "仅本机",
-    "serverUnavailable": "服务端清单读取失败，当前显示的只是本机历史：{{message}}",
+    "serverUnavailable": "本地引擎未响应，当前只显示本机保存的历史记录",
+    "serverUnavailableHint": "如果桌面端刚启动，引擎可能需要几秒才就绪；请稍后重新打开本页，或到「诊断」页查看后台进程状态。",
     "storageFailed": "本机历史保存失败：{{message}}。当前记录仍保留在内存中。",
     "retryStorage": "重试保存",
     "pagination": "历史记录分页",
@@ -602,7 +727,25 @@
     "timeProbeSleepSecLabel": "探测阶段 sleep（秒）",
     "timeExtractSleepSecLabel": "提取阶段 sleep（秒）",
     "timeSleepOverridePh": "留空 = 沿用上面 sleep",
-    "timeSleepOverrideHint": "两格是分阶段覆盖值：留空沿用统一 sleep 秒数。提取阶段加大 sleep 更稳但显著拉长耗时。"
+    "timeSleepOverrideHint": "两格是分阶段覆盖值：留空沿用统一 sleep 秒数。提取阶段加大 sleep 更稳但显著拉长耗时。",
+    "llmTitle": "AI 报告 · LLM API",
+    "llmHint": "配置 OpenAI 兼容的 LLM 网关后，可在扫描报告中生成 AI 分析报告。Key 仅保存在本机，不会回显。",
+    "llmApiBase": "API 地址（完整 chat/completions 端点）",
+    "llmApiBasePlaceholder": "https://api.example.com/v1/chat/completions",
+    "llmApiKey": "API Key",
+    "llmApiKeyPlaceholder": "粘贴 API Key",
+    "llmKeySaved": "已保存：{{masked}}（留空保持不变）",
+    "llmClearKey": "清除已保存的 Key",
+    "llmModelsHint": "模型（按角色分工，可留空使用默认）",
+    "llmModelAnalyst": "分析师（漏洞分析）",
+    "llmModelWriter": "撰写（报告与 PoC）",
+    "llmModelReviewer": "审阅（安全审计）",
+    "llmSave": "保存 LLM 设置",
+    "llmSaving": "保存中…",
+    "llmSaved": "已保存并生效",
+    "llmLoading": "正在读取 LLM 设置",
+    "llmStatusOn": "AI 报告已启用",
+    "llmStatusOff": "AI 报告未启用（需地址 + Key）"
   },
   "waf": {
     "detected": "识别到 WAF：{{vendors}}",
@@ -834,6 +977,7 @@
     "aiTitle": "AI 漏洞分析报告",
     "aiGenerating": "生成中...",
     "aiAnalyze": "AI 分析",
+    "aiPipelineHint": "固定三审流水线：分析 → 撰写 → 复核，结论需人工确认",
     "aiModelLabel": "AI 模型: {{model}}",
     "aiFailed": "AI 报告生成失败",
     "aiPartialWarning": "本次 AI 报告不完整或未经全文审阅（见下方审阅状态）；不得当作完整报告对外引用。",
@@ -933,55 +1077,166 @@
     "guideIntro": "四步完成第一次检测，全程使用默认配置即可：",
     "guideAuth": "法律前提：只对已获得书面授权的目标执行检测。未授权扫描可能违反《网络安全法》等法规。",
     "guideSteps": [
-      { "title": "① 取得授权", "desc": "确认你对目标拥有书面授权（自建靶场、授权项目、CTF 环境均可）。" },
-      { "title": "② 粘贴目标", "desc": "在扫描页填入带参数的 URL，或直接粘贴整条 HTTP 请求 / curl 命令，工具会自动识别方法与 Cookie。" },
-      { "title": "③ 一键开始", "desc": "点「开始扫描」。默认配置经过调优，小白无需改动任何高级选项；扫描过程有实时进度与事件日志。" },
-      { "title": "④ 读懂报告", "desc": "先看结论（verdict）与风险等级，再看漏洞详情与证据；报告可导出 JSON / HTML / Markdown / SARIF。" }
+      {
+        "title": "① 取得授权",
+        "desc": "确认你对目标拥有书面授权（自建靶场、授权项目、CTF 环境均可）。"
+      },
+      {
+        "title": "② 粘贴目标",
+        "desc": "在扫描页填入带参数的 URL，或直接粘贴整条 HTTP 请求 / curl 命令，工具会自动识别方法与 Cookie。"
+      },
+      {
+        "title": "③ 一键开始",
+        "desc": "点「开始扫描」。默认配置经过调优，小白无需改动任何高级选项；扫描过程有实时进度与事件日志。"
+      },
+      {
+        "title": "④ 读懂报告",
+        "desc": "先看结论（verdict）与风险等级，再看漏洞详情与证据；报告可导出 JSON / HTML / Markdown / SARIF。"
+      }
     ],
     "glossaryIntro": "报告和配置里出现的专业词，一句话版本：",
     "glossary": [
-      { "term": "SQL 注入", "def": "攻击者把恶意 SQL 语句塞进输入参数，让数据库执行本不该执行的命令（查密码、改数据、甚至拿服务器权限）。" },
-      { "term": "注入点", "def": "URL / 表单里那个会把值带进数据库查询的参数，例如 ?id=1 中的 id。工具会自动枚举全部候选注入点。" },
-      { "term": "联合查询注入（UNION）", "def": "把攻击者的查询结果「合并」进正常页面的输出里，直接回显敏感数据。" },
-      { "term": "报错注入", "def": "故意触发数据库报错，把机密数据印在错误信息中带出来。" },
-      { "term": "盲注 · 布尔", "def": "页面不回显数据，但「条件成立 / 不成立」的页面反应不同，据此一个比特一个比特地猜出数据。" },
-      { "term": "盲注 · 时间", "def": "页面对真假条件毫无差别，用「让数据库睡眠 5 秒」的有无来传递信息，慢但可靠。" },
-      { "term": "OOB 带外注入", "def": "目标既不回显也不计时，就诱导数据库主动向攻击者服务器发请求（DNS / HTTP），把数据「带出去」。" },
-      { "term": "二阶注入", "def": "恶意语句先被存进数据库，日后再被拼接进另一条查询时才触发——所以扫的时候不一定当场有反应。" },
-      { "term": "WAF（网站防火墙）", "def": "站在网站前面的「安检机」，识别并拦截可疑请求。工具会用 tamper 变形试探能否通过。" },
-      { "term": "tamper（变形插件）", "def": "给 payload「化妆」：大小写替换、插注释、换编码……让 WAF 认不出，但数据库照常执行。" },
-      { "term": "拖库（数据提取）", "def": "确认注入后把库名 / 表名 / 列名 / 数据行读出来。属于破坏性操作，需要二次确认，仅限授权目标。" },
-      { "term": "误报 / 漏报", "def": "误报 = 没洞却报了；漏报 = 有洞没检出。报告会附带证据链，人工复核后再定性最稳。" },
-      { "term": "verdict（扫描结论）", "def": "no_vulnerability_detected = 按当前配置跑完且无命中；inconclusive = 会话失效 / 签名被拒等原因导致结论不可信，不能当成「没洞」。" },
-      { "term": "CWE 与 CVSS", "def": "CWE 是漏洞的「病历编号」（如 CWE-89 SQL 注入）；CVSS 是 0-10 的危险程度评分，越高越致命。" },
-      { "term": "自带引擎 vs sqlmap", "def": "自带引擎零依赖、教学与合规场景优先；sqlmap 功能最全，但需要本机安装 Python 与 sqlmap。" },
-      { "term": "授权范围（Scope）", "def": "scope 留空时不启用额外授权白名单；填写后目标与重定向的每一跳都必须落在范围内。SSRF 分层防护独立生效，不等同于授权范围声明。" },
-      { "term": "sidecar 与一次性 token", "def": "桌面版引擎是独立进程：每次启动随机端口 + 发一枚一次性 token，防止本机其他程序冒用你的扫描引擎。" },
-      { "term": "请求变换脚本（--request-script）", "def": "发请求前自动改写请求（加签名、换编码、过验证挑战），让请求「长得合法」——治的是「发不出合法请求」。" },
-      { "term": "响应解密脚本（--postprocess）", "def": "把加密 / 编码的响应体还原成明文再检测——防的是密文把真假条件的差异抹平、造成「其实没检完」的静默漏报。" },
-      { "term": "扫描预设", "def": "快速面检 / 标准扫描 / 深度审计三档一键切换（对标 ZAP Attack Strength）：小白用预设即可，不必逐项拨控件。" },
-      { "term": "断点续跑", "def": "会话存档后扫描中断可续跑：不重复打已测参数——既省请求，也少惊动目标。" },
-      { "term": "WAF 指纹识别", "def": "零额外发包，从响应特征认出 WAF 厂商，并直接给出推荐 tamper 组合一键应用。" },
-      { "term": "事件直播（SSE）", "def": "扫描过程实时推送进度与事件；连接中断自动重连，也可随时复制 / 下载完整日志。" }
+      {
+        "term": "SQL 注入",
+        "def": "攻击者把恶意 SQL 语句塞进输入参数，让数据库执行本不该执行的命令（查密码、改数据、甚至拿服务器权限）。"
+      },
+      {
+        "term": "注入点",
+        "def": "URL / 表单里那个会把值带进数据库查询的参数，例如 ?id=1 中的 id。工具会自动枚举全部候选注入点。"
+      },
+      {
+        "term": "联合查询注入（UNION）",
+        "def": "把攻击者的查询结果「合并」进正常页面的输出里，直接回显敏感数据。"
+      },
+      {
+        "term": "报错注入",
+        "def": "故意触发数据库报错，把机密数据印在错误信息中带出来。"
+      },
+      {
+        "term": "盲注 · 布尔",
+        "def": "页面不回显数据，但「条件成立 / 不成立」的页面反应不同，据此一个比特一个比特地猜出数据。"
+      },
+      {
+        "term": "盲注 · 时间",
+        "def": "页面对真假条件毫无差别，用「让数据库睡眠 5 秒」的有无来传递信息，慢但可靠。"
+      },
+      {
+        "term": "OOB 带外注入",
+        "def": "目标既不回显也不计时，就诱导数据库主动向攻击者服务器发请求（DNS / HTTP），把数据「带出去」。"
+      },
+      {
+        "term": "二阶注入",
+        "def": "恶意语句先被存进数据库，日后再被拼接进另一条查询时才触发——所以扫的时候不一定当场有反应。"
+      },
+      {
+        "term": "WAF（网站防火墙）",
+        "def": "站在网站前面的「安检机」，识别并拦截可疑请求。工具会用 tamper 变形试探能否通过。"
+      },
+      {
+        "term": "tamper（变形插件）",
+        "def": "给 payload「化妆」：大小写替换、插注释、换编码……让 WAF 认不出，但数据库照常执行。"
+      },
+      {
+        "term": "拖库（数据提取）",
+        "def": "确认注入后把库名 / 表名 / 列名 / 数据行读出来。属于破坏性操作，需要二次确认，仅限授权目标。"
+      },
+      {
+        "term": "误报 / 漏报",
+        "def": "误报 = 没洞却报了；漏报 = 有洞没检出。报告会附带证据链，人工复核后再定性最稳。"
+      },
+      {
+        "term": "verdict（扫描结论）",
+        "def": "no_vulnerability_detected = 按当前配置跑完且无命中；inconclusive = 会话失效 / 签名被拒等原因导致结论不可信，不能当成「没洞」。"
+      },
+      {
+        "term": "CWE 与 CVSS",
+        "def": "CWE 是漏洞的「病历编号」（如 CWE-89 SQL 注入）；CVSS 是 0-10 的危险程度评分，越高越致命。"
+      },
+      {
+        "term": "自带引擎 vs sqlmap",
+        "def": "自带引擎零依赖、教学与合规场景优先；sqlmap 功能最全，但需要本机安装 Python 与 sqlmap。"
+      },
+      {
+        "term": "授权范围（Scope）",
+        "def": "scope 留空时不启用额外授权白名单；填写后目标与重定向的每一跳都必须落在范围内。SSRF 分层防护独立生效，不等同于授权范围声明。"
+      },
+      {
+        "term": "sidecar 与一次性 token",
+        "def": "桌面版引擎是独立进程：每次启动随机端口 + 发一枚一次性 token，防止本机其他程序冒用你的扫描引擎。"
+      },
+      {
+        "term": "请求变换脚本（--request-script）",
+        "def": "发请求前自动改写请求（加签名、换编码、过验证挑战），让请求「长得合法」——治的是「发不出合法请求」。"
+      },
+      {
+        "term": "响应解密脚本（--postprocess）",
+        "def": "把加密 / 编码的响应体还原成明文再检测——防的是密文把真假条件的差异抹平、造成「其实没检完」的静默漏报。"
+      },
+      {
+        "term": "扫描预设",
+        "def": "快速面检 / 标准扫描 / 深度审计三档一键切换（对标 ZAP Attack Strength）：小白用预设即可，不必逐项拨控件。"
+      },
+      {
+        "term": "断点续跑",
+        "def": "会话存档后扫描中断可续跑：不重复打已测参数——既省请求，也少惊动目标。"
+      },
+      {
+        "term": "WAF 指纹识别",
+        "def": "零额外发包，从响应特征认出 WAF 厂商，并直接给出推荐 tamper 组合一键应用。"
+      },
+      {
+        "term": "事件直播（SSE）",
+        "def": "扫描过程实时推送进度与事件；连接中断自动重连，也可随时复制 / 下载完整日志。"
+      }
     ],
     "verdictExitTitle": "退出码（CI 门禁用）",
     "verdictExit": [
-      { "code": "0", "desc": "未发现高危漏洞" },
-      { "code": "2", "desc": "发现 Critical / High 级漏洞" },
-      { "code": "1", "desc": "执行失败，或结论不可信（不等于「没洞」）" }
+      {
+        "code": "0",
+        "desc": "未发现高危漏洞"
+      },
+      {
+        "code": "2",
+        "desc": "发现 Critical / High 级漏洞"
+      },
+      {
+        "code": "1",
+        "desc": "执行失败，或结论不可信（不等于「没洞」）"
+      }
     ],
     "verdictStatusTitle": "扫描结论（verdict）怎么读",
     "verdictStatus": [
-      { "code": "no_vulnerability_detected", "desc": "按当前配置跑完且没有命中。若目标需要登录，先配认证再下结论。" },
-      { "code": "inconclusive", "desc": "会话中途失效、请求被签名 / 加密拒绝等——检测没跑完，不能汇报成「没有漏洞」。" },
-      { "code": "session_expired", "desc": "登录态失效导致后半程无效，需修复认证后重扫。" }
+      {
+        "code": "no_vulnerability_detected",
+        "desc": "按当前配置跑完且没有命中。若目标需要登录，先配认证再下结论。"
+      },
+      {
+        "code": "inconclusive",
+        "desc": "会话中途失效、请求被签名 / 加密拒绝等——检测没跑完，不能汇报成「没有漏洞」。"
+      },
+      {
+        "code": "session_expired",
+        "desc": "登录态失效导致后半程无效，需修复认证后重扫。"
+      }
     ],
     "verdictRiskTitle": "风险等级",
     "verdictRisk": [
-      { "code": "Critical", "desc": "可直接拖库 / 拿权限，立即修复并上报" },
-      { "code": "High", "desc": "可稳定读取敏感数据，尽快修复" },
-      { "code": "Medium", "desc": "有条件可利用，排期修复" },
-      { "code": "Low", "desc": "危害有限，记录并观察" }
+      {
+        "code": "Critical",
+        "desc": "可直接拖库 / 拿权限，立即修复并上报"
+      },
+      {
+        "code": "High",
+        "desc": "可稳定读取敏感数据，尽快修复"
+      },
+      {
+        "code": "Medium",
+        "desc": "有条件可利用，排期修复"
+      },
+      {
+        "code": "Low",
+        "desc": "危害有限，记录并观察"
+      }
     ],
     "verdictCaveat": "「未检出」≠「没有洞」：没配认证、响应被加密、范围太窄都会造成漏报。拿不准时先跑一次带认证的深度扫描。"
   },
@@ -1006,7 +1261,7 @@
   "configHints": {
     "intensity": "三档只覆盖检测强度相关配置（level / risk / 技术集 / 爬虫 / 预筛），你手填的代理、认证、范围等配置不会被重置。",
     "wizard": "粘贴目标地址即可开始；默认配置已调优，小白保持默认即可。",
-    "enginePick": "自带引擎零依赖，教学 / 合规场景首选；sqlmap 功能更全，但需本机装有 Python 与 sqlmap。",
+    "enginePick": "内置引擎零依赖、速度快，适合先快速排查；sqlmap 深度检测由图形界面代跑 sqlmap，默认参数即可一键生成漏洞报告，无需敲命令。",
     "detectionIntensity": "检测强度：level 越高试的 payload 越多、越慢越全。默认 3 平衡速度与覆盖率，赶时间用预设「快速面检」。",
     "safetyGuard": "安全护栏：限制请求频率、超时与重试，防止把目标扫挂；也控制是否触碰破坏性 payload。",
     "injectionScope": "注入形态：选择对哪些参数位置尝试注入（地址栏 / 表单 / 请求头等）。默认全选，噪声参数可后续排除。",
@@ -1051,7 +1306,7 @@
       "dataDir": "数据目录",
       "disk": "磁盘空间",
       "config": "本地配置",
-      "history": "历史数据",
+      "history": "本机历史",
       "ledger": "台账数据",
       "mcp": "MCP 健康服务",
       "logs": "日志文件"
@@ -1067,6 +1322,7 @@
     "engineUp": "运行中",
     "engineDown": "未响应",
     "engineDownAdvice": "请点击顶部提示中的「重启引擎」，或重新启动桌面端",
+    "engineDownAdviceWeb": "请确认本地检测引擎已启动（默认端口 4567）后点「重新检测」；浏览器模式不会自动拉起后台进程",
     "shellEngineError": "壳侧记录",
     "webviewUnavailable": "浏览器环境，不适用",
     "webviewUnknown": "未能识别 WebView2 版本",
@@ -1102,6 +1358,7 @@
     "ledgerBackup": "已有备份",
     "ledgerQueueFailed": "落盘失败/丢弃",
     "ledgerDamagedAdvice": "损坏行会被自动跳过，可保留 index.jsonl.bak 备份用于恢复",
+    "ledgerDuplicateAdvice": "同一扫描被重复登记，列表展示时已按扫描 ID 自动去重，不影响使用",
     "mcpConnected": "已连接（{{count}} 个工具）",
     "mcpUnavailable": "MCP 工具接口不可用",
     "mcpAdvice": "请确认检测引擎运行正常后重新检测",

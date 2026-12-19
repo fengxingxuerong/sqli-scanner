@@ -32,10 +32,10 @@
 
 ## 二、sqlmap 模式提示「未找到 sqlmap 脚本」怎么办
 
-后端按以下顺序定位 sqlmap（见 `server/src/engines/sqlmapBridge.js`）：
+后端按以下顺序定位 sqlmap（见 `server/src/engine/sqlmapBridge.js`）：
 
 1. 环境变量 `SQLMAP_PATH`（指向 `sqlmap.py` 的完整路径）；
-2. 都没有则回退 `server/tools/sqlmap/sqlmap.py`。
+2. 都没有则回退 `server/tools/sqlmap/sqlmap.py`（源码形态按模块相对路径找；桌面端 sidecar 是单文件 exe，还会按「启动器 cwd=仓库根 → `<cwd>/server/tools/sqlmap/sqlmap.py`」和「exe 同目录 `tools/sqlmap/sqlmap.py`」找）。
 
 处理方式（二选一）：
 
@@ -53,7 +53,7 @@ git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git server/tools/sql
 
 注意：
 
-- 解释器默认用 `python3`（Windows 上若无此命令，设 `PYTHON_PATH=python` 或 `SQLMAP_PYTHON` 指向可用解释器）。
+- 解释器默认用 `python3`（Windows 上是 `python`，官方安装不带 `python3.exe`）；都不合适时设 `PYTHON_PATH` 或 `SQLMAP_PYTHON` 指向可用解释器。
 - 可用 `GET /api/sqlmap/status` 预检可用性（`available/script/python` 字段）。
 
 ---

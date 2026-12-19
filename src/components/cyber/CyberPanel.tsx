@@ -34,6 +34,8 @@ interface CyberPanelProps {
   children?: ReactNode;
   /** 内容区内边距档位：紧凑 / 常规 */
   dense?: boolean;
+  /** 折叠态：只渲染头部、不渲染内容区（配合头部 actions 里的展开按钮做可折叠面板） */
+  collapsed?: boolean;
   /** 追加到根节点的类名（用于外层间距） */
   className?: string;
 }
@@ -47,6 +49,7 @@ export default function CyberPanel({
   scan = true,
   children,
   dense = false,
+  collapsed = false,
   className,
 }: CyberPanelProps) {
   const accent = TONE_VAR[tone];
@@ -67,8 +70,8 @@ export default function CyberPanel({
     >
       {hasHeader && (
         <Box
-          className="flex items-center gap-2 flex-wrap"
-          sx={{ px: dense ? 2 : 2.5, py: 1.25, borderBottom: '1px solid var(--cy-line)' }}
+          className="cyber-panel__head flex items-center gap-2 flex-wrap"
+          sx={{ px: dense ? 2 : 2.5, py: 1.35, borderBottom: '1px solid var(--cy-line)', pl: dense ? 2.25 : 2.75 }}
         >
           {icon && (
             <Box sx={{ display: 'flex', color: accent, '& .MuiSvgIcon-root': { fontSize: 18 } }}>
@@ -100,7 +103,7 @@ export default function CyberPanel({
           )}
         </Box>
       )}
-      <Box sx={{ p: dense ? 2 : 2.5 }}>{children}</Box>
+      {!collapsed && <Box sx={{ p: dense ? 2 : 2.5 }}>{children}</Box>}
     </Paper>
   );
 }

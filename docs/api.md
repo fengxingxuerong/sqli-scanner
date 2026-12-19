@@ -124,14 +124,14 @@ curl http://127.0.0.1:4567/api/health
 #### `GET /mcp/tools`
 
 [D357] MCP 工具清单 + `inputSchema`（公开只读）。返回与 stdio `tools/list` 同源的 `data.tools[]`：
-`{ name, description, inputSchema }`，当前 10 个工具；不接收参数、不启动扫描、不含目标或凭据。
+`{ name, description, inputSchema }`，当前 12 个工具；不接收参数、不启动扫描、不含目标或凭据。
 适用于 CI、代码生成器、无法先跑 stdio 握手的宿主。
 
 #### `GET /openapi.json`
 
 [D357] REST API 的 OpenAPI 3.1 清单（公开只读）。`servers` 给出 `/api` 与 `/` 两个前缀，
 `paths` 只保留一份规范路径（例如 `/scan/{id}/status`），不会把 Tauri 别名重复成两份 operationId。
-清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 40 条路径。
+清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 42 条路径。
 请求/响应字段仍以本文档为准，OpenAPI 只承诺方法、路径、路径参数、鉴权与响应类型，不编造字段级 schema。
 
 #### `GET /scans?limit=50`
@@ -393,6 +393,24 @@ SSRF 与 scope 是两条独立判据：`SSRF_ALLOW_PRIVATE=1`（打内网靶站�
 才会被解析成注入点。低 level 下这些参数**不会**被测试，报告 `summary.constraints` 里必须出现
 "cookieParams 未被测试（收到 N 个…）"这类说明 —— 静默跳过比报错更贵，因为它产出的是一个看起来正常的阴性报告。
 
+#### `POST /collection/parse`
+
+[D403] 集合解析（**只解析、不发包**）：把 Burp XML / HAR / Postman Collection / OpenAPI(Swagger) / 单个原始 HTTP 报文
+归一成目标清单，供桌面端「批量扫描」导入。请求体 `{ "text": "<集合文件全文>" }`。
+
+```json
+{ "code": 0, "data": { "format": "har", "total": 1, "truncated": false,
+  "items": [ { "method": "GET", "url": "https://t.local/search?q=1", "label": "GET https://t.local/search?q=1",
+               "raw": "GET /search?q=1 HTTP/1.1\r\nHost: t.local\r\n\r\n" } ],
+  "warnings": [] }, "message": "ok" }
+```
+
+- `raw` 是归一化后的**原始报文**：客户端用自己的 `parseRequestFile` 还原 body / cookie / header 表单字段，
+  与「单个请求文件导入」保持同一套语义（服务端不再另写一套拆分逻辑）。
+- 非 http(s) 目标（按 `label` 里的原始 URL 判）与方法不在 `GET/POST/PUT/PATCH/DELETE` 内的条目会被跳过并点名进 `warnings`。
+- 单次最多返回 500 条（超出时 `truncated: true` 并在 `warnings` 里说明）；本端点 body 上限 32mb（HAR 动辄数 MB），其余端点仍是 2mb。
+- `text` 缺失 / 为空 / 非字符串 → HTTP 400 + `code 1003`。解析不出目标的文本**不抛错**：回 `items: []` + `warnings` 说明原因。
+
 #### `GET /scan/:id`
 
 **请求文件导入**：前端 TargetForm 提供「从请求文件导入」按钮，支持粘贴或上传 Burp/curl HTTP 请求文本，自动解析 URL、方法、请求头、请求体及 Cookie，无需手动填写；CLI 对应 `-r request.txt`。
@@ -650,6 +668,19 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 { "code": 0, "data": { "requestTimeoutMs": 600000, "totalTimeoutMs": 600000, "stepwiseTimeoutMs": 120000, "stepwiseConcurrency": 1 }, "message": "ok" }
 ```
 
+#### `GET /settings/llm` / `PUT /settings/llm`
+
+[D395] 桌面端扫描页「高级设置」里的 LLM API 配置（复用 AI 报告三角色流水线）。
+`GET` 返回公开设置（Key 只回掩码，不回明文）：
+
+```json
+{ "code": 0, "data": { "apiBase": "https://api.example.com/v1/chat/completions", "hasKey": true, "keyMasked": "****1234", "models": { "analyst": "…", "writer": "…", "reviewer": "…" }, "enabled": true }, "message": "ok" }
+```
+
+`PUT` 请求体：`{ "apiBase": "https://…/chat/completions", "apiKey": "sk-…", "clearKey": false, "models": { "analyst": "…", "writer": "…", "reviewer": "…" } }`；
+`apiKey` 留空表示沿用已保存的 Key，`clearKey: true` 清除已保存的 Key。校验失败返回 HTTP 400 + `INVALID_PARAM`。
+保存后写入 `<ledger>/llm-settings.json`、回写运行期配置并立即生效（无需重启）；`apiBase` 必须是 http(s) 地址。
+
 ---
 
 ### 4.3 扫描（sqlmap 高级模式）
@@ -677,6 +708,16 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 - `hex` (bool)：使用 hex 转换提取数据（`--hex`）
 - `noEscape` (bool)：禁用字符串转义（`--no-escape`）
 
+#### `GET /sqlmap/:id/status`
+
+[D404] 轻量运行态（批量队列轮询用，对齐内置 `/scan/:id/status`）：只回状态与计数，不带 `logs` / `vulns` 正文。
+
+```json
+{ "code": 0, "data": { "scanId": "sq1", "status": "running", "vulnCount": 1, "logCount": 42 }, "message": "ok" }
+```
+
+`status` 取值：`running` / `completed` / `error` / `killed`（用户停止）。未知 id ⇒ `SCAN_NOT_FOUND`。
+
 #### `GET /sqlmap/:id/events` / `POST /sqlmap/:id/stop`
 
 与内置引擎同一套 SSE / 停止契约。
@@ -689,16 +730,16 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
   "data": {
     "status": "completed",
     "logs": [ { "level": "success", "text": "…", "ts": "…" } ],
-    "vulns": [ { "param": "id", "technique": "U", "raw": "…" } ]
+    "vulns": [ { "param": "id", "technique": "boolean-based blind / error-based", "raw": "id=1' AND …" } ]
   },
   "message": "ok"
 }
 ```
 
-#### `GET /sqlmap/:id/report/export?format=json|markdown|md`
+#### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 
-导出为附件（`content-disposition`）。格式**白名单只有 json / markdown / md** ——
-html / csv / sarif 是内置引擎报告渲染器的交付面，桥侧不假装支持，传了返回 `400`（不做静默降级成 json）。
+导出为附件（`content-disposition`）。格式**白名单是 json / markdown / md / html** ——
+`html`（D409）是面向小白的独立漏洞报告（含白话说明 + 修复建议 + 可折叠原始 Payload，所有来自 sqlmap 输出的字段做 HTML 转义）；csv / sarif 是内置引擎报告渲染器的交付面，桥侧不假装支持，传了返回 `400`（不做静默降级成 json）。
 
 ```bash
 curl -OJ "http://127.0.0.1:4567/api/sqlmap/sq1/report/export?format=markdown"

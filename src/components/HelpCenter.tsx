@@ -44,7 +44,7 @@ function GuideTab() {
           <Typography
             variant="subtitle2"
             gutterBottom
-            sx={{ fontWeight: 700, color: '#00d4ff' }}>
+            sx={{ fontWeight: 700, color: 'var(--cy-cyan)' }}>
             {s.title}
           </Typography>
           <Typography
@@ -97,7 +97,7 @@ function GlossaryTab() {
         <Box key={g.term}>
           <Typography
             variant="subtitle2"
-            sx={{ fontWeight: 700, color: '#00d4ff' }}>
+            sx={{ fontWeight: 700, color: 'var(--cy-cyan)' }}>
             {g.term}
           </Typography>
           <Typography
@@ -122,7 +122,7 @@ function VerdictTable({ title, rows }: { title: string; rows: Array<{ code: stri
             <Typography
               variant="body2"
               className="mono"
-              sx={{ fontWeight: 700, color: '#00d4ff', minWidth: 170, flexShrink: 0 }}>
+              sx={{ fontWeight: 700, color: 'var(--cy-cyan)', minWidth: 170, flexShrink: 0 }}>
               {r.code}
             </Typography>
             <Typography variant="body2" sx={{ color: "text.secondary" }}>{r.desc}</Typography>
@@ -181,7 +181,7 @@ export default function HelpCenter({ open, onClose }: HelpCenterProps) {
               sx={{ fontWeight: 700, color: '#00d4ff' }}>
               {t('help.title')}
             </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>
+            <Typography variant="caption" sx={{ color: '#94a3b8' }}>
               {t('help.subtitle')}
             </Typography>
           </Box>

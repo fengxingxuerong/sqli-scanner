@@ -8,7 +8,7 @@
 
 import { Router } from 'express';
 import crypto from 'crypto';
-import { SqlmapBridge, diffSqlmapVulns, renderSqlmapMarkdown } from '../engine/sqlmapBridge.js';
+import { SqlmapBridge, diffSqlmapVulns, renderSqlmapMarkdown, renderSqlmapHtml } from '../engine/sqlmapBridge.js';
 import * as eventBus from '../core/eventBus.js';
 import { ErrorCode, AppError } from '../core/errors.js';
 import { logger } from '../core/logger.js';
@@ -56,6 +56,26 @@ sqlmapRoutes.get(
   /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   (req, res) => {
     res.json({ code: 0, data: bridge.status(), message: 'ok' });
+  }
+);
+
+// GET /:id/status —— [D404] 轻量运行态（批量队列轮询用；对齐内置引擎 /scan/:id/status）
+// 只回状态与计数，不带 logs / vulns：批量队列每 2s 轮询一次，不该每次都序列化整份日志。
+// 未知 id 与 /report、/stop 同一口径回 SCAN_NOT_FOUND（前端按错误码收口，不无限等待）。
+sqlmapRoutes.get(
+  '/:id/status',
+  requireReport,
+  /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  (req, res) => {
+    const r = bridge.scans.get(req.params.id);
+    if (!r) {
+      return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: 'sqlmap 任务不存在或已结束' });
+    }
+    res.json({
+      code: 0,
+      data: { scanId: req.params.id, status: r.state, vulnCount: r.vulns.length, logCount: r.logs.length },
+      message: 'ok',
+    });
   }
 );
 
@@ -151,22 +171,23 @@ sqlmapRoutes.get(
   }
 );
 
-// [F2 2026-10-03 TODO 09-28 #3] GET /sqlmap/:id/report/export?format=json|markdown|md
+// [F2 2026-10-03 TODO 09-28 #3] GET /sqlmap/:id/report/export?format=json|markdown|md|html
 //   对齐内置 /scan/:id/report/export 的契约形态（format 白名单 + attachment 头）。
-//   桥的报告是 { engine, status, logs, vulns }，html/csv/sarif 是内置渲染器的交付面，
-//   桥侧不假装支持 —— 白名单只放 json/markdown，其余显式 400（不做静默降级成 json）。
+//   桥的报告是 { engine, status, logs, vulns }，html 见 renderSqlmapHtml（D409 小白交付面），
+//   csv/sarif 是内置渲染器的交付面，桥侧不假装支持 —— 白名单外显式 400（不静默降级成 json）。
 sqlmapRoutes.get(
   '/:id/report/export',
   requireReport,
   /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   (req, res) => {
-    const FORMAT_EXT = { json: 'json', markdown: 'markdown', md: 'markdown' };
+    // [D409] html 通道：面向小白的可交付漏洞报告（独立 HTML，浏览器直接打开/打印）。
+    const FORMAT_EXT = { json: 'json', markdown: 'markdown', md: 'markdown', html: 'html' };
     const rawFormat = (req.query.format || 'json').toString().toLowerCase();
     if (!Object.prototype.hasOwnProperty.call(FORMAT_EXT, rawFormat)) {
       return res.status(400).json({
         code: ErrorCode.INVALID_PARAM,
         data: null,
-        message: 'format 非法，sqlmap 桥支持 json/markdown/md（html/csv/sarif 是内置引擎报告渲染器的交付面）',
+        message: 'format 非法，sqlmap 桥支持 json/markdown/md/html（csv/sarif 是内置引擎报告渲染器的交付面）',
       });
     }
     const report = bridge.getReport(req.params.id);
@@ -182,6 +203,11 @@ sqlmapRoutes.get(
       // pretty 序列化的空白让同一份报告多耗传输体积，无解析收益
       // （jq / 各语言 JSON 解析器对空白不敏感）。
       return res.send(JSON.stringify(report));
+    }
+    if (FORMAT_EXT[rawFormat] === 'html') {
+      res.setHeader('content-type', 'text/html; charset=utf-8');
+      res.setHeader('content-disposition', `attachment; filename="sqlmap-${safeId}.html"`);
+      return res.send(renderSqlmapHtml(report));
     }
     res.setHeader('content-type', 'text/markdown; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="sqlmap-${safeId}.md"`);

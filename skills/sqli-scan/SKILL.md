@@ -32,19 +32,21 @@ description: 在已获授权的目标上做 SQL 注入检测并直接产出交�
 4. **`get_findings`** —— 取结论：CWE/CVSS、受影响参数、PoC curl，以及 `verdictNote` 与 `nextSteps`。
 5. **`get_report`** —— **扫描到终态后必须调用并直接产出漏洞报告**（见下方「交付要求」）；
    格式支持 `json | markdown | html | csv | sarif | db-json`，人类阅读默认 `markdown` 或 `html`，
-   机器/CI 消费用 `json` 或 `sarif`。
+   机器/CI 消费用 `json` 或 `sarif`。需要把报告落盘为文件时调用 **`save_report`**（返回 `savedPath`）。
 6. 需要收尾/让路：**`stop_scan`** / **`pause_scan`** / **`resume_scan`**；要列历史：**`list_scans`**。
 
-## 10 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
+## 12 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
 
 | 工具 | 用途 |
 |---|---|
 | `preflight` | 零 payload 侦察：可达性 + 注入点 + 覆盖缺口 |
-| `run_scan` | 启动扫描（异步，返回 scanId；支持 `budget`、`idempotencyKey`（同机跨进程/重启）、`authProfile`，或用 `request` 导入 Burp/curl 原始请求） |
+| `run_scan` | 启动扫描（异步，返回 scanId；支持 `budget`、`idempotencyKey`（同机跨进程/重启）、`authProfile`，拖库参数 `dbms`/`unionCols`/`hex`/`knownPoint`/`dumpWhere`/`extractScope`，或用 `request` 导入 Burp/curl 原始请求） |
 | `get_scan_status` | 进度与阶段快照 |
 | `wait_for_scan` | 等待终态或超时，替代客户端忙轮询 |
 | `get_findings` | 结论 + PoC + `nextSteps` |
 | `get_report` | 导出 json/markdown/html/csv/sarif/db-json |
+| `sqlmap_scan` | 用 sqlmap 引擎同步扫描并返回确认注入点（只开放检测型参数；不拖库/不文件读写/OS Shell；risk=3 必须显式 `confirmDestructive`；默认拒绝回环/私网） |
+| `save_report` | 把完整报告写入本机文件并返回 savedPath（默认 reports/mcp，可用 SQLI_MCP_REPORT_DIR 覆盖） |
 | `list_scans` | 历史扫描 |
 | `stop_scan` / `pause_scan` / `resume_scan` | 收尾 / 让路 / 续跑 |
 
@@ -67,7 +69,8 @@ description: 在已获授权的目标上做 SQL 注入检测并直接产出交�
 回复正文给出完整 Markdown 报告。
 
 - **MCP 链路**：`preflight` → `run_scan` → `wait_for_scan` 到终态 → `get_findings` →
-  **必须调用 `get_report`** 取原生报告并交付。完整 JSON 超 20 万字符窗口时用
+  **必须调用 `get_report`** 取原生报告并交付；有文件系统时用 **`save_report`** 把完整报告落盘为
+  Markdown / HTML 并回报 `savedPath`。完整 JSON 超 20 万字符窗口时用
   `format=json + section` 与 `nextOffset` 分节读全后再汇总，不得只读第一窗就下结论。
 - **REST API 链路**：`POST /api/scan/start` → 轮询 `GET /api/scan/:id/status` 到终态 →
   **必须调用 `GET /api/scan/:id/report/export?format=markdown|html|json`**（或

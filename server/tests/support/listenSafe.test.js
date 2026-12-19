@@ -80,11 +80,28 @@ test('②b listenAppSafe：express 式 listen(0, host, cb) 形态同样避开雷
 test('③ 自证：判据对「裸 listen(0) 落在雷区」的形态有反应', async () => {
   // 不赌随机数：直接把一个 known-blocked 端口交给同样的判定链，
   // 证明「若分配器没避开，这里的断言会红」。
-  const blocked = 2049;
-  assert.equal(isBlockedPort(blocked), true, '判定函数对 known-blocked 端口返回了 false');
-
-  const server = http.createServer((_q, r) => r.end('ok'));
-  await new Promise((res, rej) => { server.once('error', rej); server.listen(blocked, '127.0.0.1', res); });
+  // ⚠ 端口可绑定性随环境变化：Windows Hyper-V/WinNAT 会动态排除一段端口
+  //   （本机 2026-12-19 实测 1992–2091 被排除 → 2049 绑定时 EACCES），
+  //   所以逐个尝试高位 blocked 端口，取第一个能绑上的（与用例 ① 同口径）；
+  //   全部绑不上才判失败——不静默跳过。
+  const candidates = [4045, 5060, 5061, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 3659, 6000, 6566, 10080, 2049]
+    .filter((p) => UNDICI_BLOCKED_PORTS.has(p));
+  assert.ok(candidates.length >= 3, '清单里竟然没有这几个高位 blocked 端口 —— 清单可能被大幅改小');
+  let blocked = -1;
+  let server = null;
+  for (const port of candidates) {
+    assert.equal(isBlockedPort(port), true, `判定函数对 known-blocked 端口 ${port} 返回了 false`);
+    const s = http.createServer((_q, r) => r.end('ok'));
+    try {
+      await new Promise((res, rej) => { s.once('error', rej); s.listen(port, '127.0.0.1', res); });
+      blocked = port;
+      server = s;
+      break;
+    } catch {
+      // 端口被本机占用或被系统排除（EADDRINUSE / EACCES）⇒ 换下一个候选
+    }
+  }
+  assert.ok(server, `候选 blocked 端口全部无法绑定（${candidates.join(', ')}）—— 本机端口环境异常，判据没跑实`);
   let failedAsExpected = false;
   try {
     await fetch(`http://127.0.0.1:${blocked}/`, { signal: AbortSignal.timeout(2000) });

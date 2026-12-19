@@ -7,6 +7,7 @@
 // ============================================================================
 import { useTranslation } from 'react-i18next';
 import { Box, Stack, Typography } from '@mui/material';
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import CyberPanel from '../cyber/CyberPanel';
 
 export default function HomeGuide() {
@@ -21,7 +22,7 @@ export default function HomeGuide() {
     <CyberPanel
       title={t('home.guide.title')}
       desc={t('home.guide.desc')}
-      icon={<Box className="mono" sx={{ fontSize: 16, fontWeight: 800 }}>?</Box>}
+      icon={<AutoAwesomeRoundedIcon />}
       dense
       className="mb-4"
     >
@@ -30,26 +31,41 @@ export default function HomeGuide() {
         spacing={{ xs: 1.5, md: 2 }}
         sx={{ alignItems: "stretch" }}
       >
-        {steps.map((s, i) => (
+        {steps.map((s) => (
           <Stack
             key={s.n}
             direction="row"
             spacing={1.5}
-            sx={{ alignItems: "flex-start", flex: 1, minWidth: 0 }}>
+            sx={{
+              alignItems: 'flex-start',
+              flex: 1,
+              minWidth: 0,
+              p: 1.5,
+              borderRadius: '12px',
+              border: '1px solid var(--cy-line)',
+              background: 'linear-gradient(135deg, var(--cy-cyan-faint) 0%, transparent 72%)',
+              transition: 'border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease',
+              '&:hover': {
+                borderColor: 'var(--cy-line-strong)',
+                transform: 'translateY(-2px)',
+                boxShadow: 'var(--cy-panel-shadow)',
+              },
+            }}>
             <Box
               className="mono"
               sx={{
-                width: 34,
-                height: 34,
+                width: 32,
+                height: 32,
                 flexShrink: 0,
-                borderRadius: '50%',
+                borderRadius: '10px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 fontWeight: 800,
-                fontSize: '0.78rem',
+                fontSize: '0.74rem',
                 color: 'var(--cy-bg)',
                 background: 'linear-gradient(135deg, var(--cy-cyan) 0%, var(--cy-violet) 100%)',
+                boxShadow: '0 8px 18px -8px var(--cy-cyan-soft)',
               }}
             >
               {s.n}
@@ -58,23 +74,10 @@ export default function HomeGuide() {
               <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{s.title}</Typography>
               <Typography
                 variant="caption"
-                sx={{ color: "text.secondary", display: 'block', mt: 0.25, lineHeight: 1.6 }}>
+                sx={{ color: 'text.secondary', display: 'block', mt: 0.25, lineHeight: 1.6 }}>
                 {s.desc}
               </Typography>
             </Box>
-            {/* 步骤间连接线：仅宽屏横向布局下渲染，最后一步不画 */}
-            {i < steps.length - 1 && (
-              <Box
-                aria-hidden="true"
-                sx={{
-                  display: { xs: 'none', md: 'block' },
-                  flexShrink: 0,
-                  width: 24,
-                  mt: '17px',
-                  borderTop: '1px dashed var(--cy-line-strong)',
-                }}
-              />
-            )}
           </Stack>
         ))}
       </Stack>

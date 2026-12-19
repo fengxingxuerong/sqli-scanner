@@ -1,13 +1,13 @@
 // ScanPage —— 骨架：组装扫描流程各组件，管理状态
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
   Container, Stack, Box,
 } from '@mui/material';
 import ScanWizard from '../components/ScanWizard';
-import ScanSidebar from '../components/ScanSidebar';
+import ScanSideColumn from '../components/ScanSideColumn';
 import ScanConfirmDialogs from '../components/ScanConfirmDialogs';
 import ScanProgress from '../components/ScanProgress';
 import { useScanActivity } from '../hooks/useScanActivity';
@@ -17,24 +17,11 @@ import { useEvents } from '../hooks/useEvents';
 import { useScanStore } from '../store/scanStore';
 import { DEFAULT_CONFIG, DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
 import { SCAN_PRESETS, type ScanPresetId } from '../shared/scanPresets';
-import { tauriBridge } from '../shared/tauriBridge';
-import { ApiError } from '../shared/apiClient';
 import type { MethodType, ScanConfig, SqlmapConfig } from '../shared/types';
-import { ErrorCode } from '../shared/types';
 import { useScanFormGuard } from '../hooks/useScanFormGuard';
-import { useSingleFlight } from '../hooks/useSingleFlight';
+import { useScanStartRequest } from '../hooks/useScanStartRequest';
 import { parseScanFormInputs } from '../shared/scanFormParse';
-
-/** 启动失败归因：ENGINE_BUSY / RATE_LIMITED 给可操作提示，其余展示原始消息。 */
-function resolveStartError(e: unknown, t: (key: string) => string): string {
-  if (e instanceof ApiError) {
-    if (e.code === ErrorCode.ENGINE_BUSY) return t('scan.errors.engineBusy');
-    if (e.code === ErrorCode.RATE_LIMITED) return t('scan.errors.rateLimited');
-    return e.message || t('scan.errors.startFailed');
-  }
-  if (e instanceof Error) return e.message || t('scan.errors.startFailed');
-  return t('scan.errors.startFailed');
-}
+import { destructiveKind } from '../shared/scanDestructive';
 
 export default function ScanPage() {
   const { t } = useTranslation();
@@ -54,7 +41,9 @@ export default function ScanPage() {
   // 已随 ProgressView 整体在 ScanProgress 内，子组件自订阅比重排整页更贴 H3 初衷。
   useEvents(scanId);
 
-  const [url, setUrl] = useState('');
+  // [D402] 目标地址放 store：离开扫描页再回来时输入框不再被清空（见 scanStore.formUrl）
+  const url = useScanStore((s) => s.formUrl);
+  const setUrl = useScanStore((s) => s.setFormUrl);
   const [method, setMethod] = useState<MethodType>('GET');
   const [bodyText, setBodyText] = useState('');
   const [cookieText, setCookieText] = useState('');
@@ -64,42 +53,23 @@ export default function ScanPage() {
   const [error, setError] = useState('');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sqlConfirmOpen, setSqlConfirmOpen] = useState(false);
-  const [starting, setStarting] = useState(false);
   // [D107] 扫描强度档位提升到页面级：向导主区的三档选择器与高级面板里的
   // 预设 chips 共享同一状态，避免两处高亮互相打架。
   const [activePreset, setActivePreset] = useState<ScanPresetId | null>(null);
+  // [D391] 无参数目标自动发现：默认开启；用户显式给出参数/发现开关时由纯函数按意图短路。
+  const [autoDiscover, setAutoDiscover] = useState(true);
 
   const running = status === 'running';
   // progressTotal/processedCount 由 ProgressView 自行订阅（H2 聚合值），此处不再中转
   // [D80] pct/progressValue 已随进度条留在 ProgressView（单一真源），此处不再重复计算
-  const sqlDestructive = engine === 'sqlmap' && (sqlmapConfig.dump || sqlmapConfig.osShell || !!sqlmapConfig.fileRead);
+  // [D404] 破坏性开关判据提成共享纯函数：单条二次确认与批量整批二次确认同一口径
+  const destructive = destructiveKind(engine, config, sqlmapConfig);
+  const { starting, doStart: handleDoStart } = useScanStartRequest({
+    engine, url, method, config, sqlmapConfig, activePreset, autoDiscover,
+    setStatus, setError, startScan, t,
+  });
   // [D387] 未保存内容守卫 + 防重复启动（确认弹窗/快速连点不会重入 doStart）
-  useScanFormGuard({ status, running, starting, url, bodyText, cookieText, headerText, activePreset, engine, config, sqlmapConfig });
-  const { run: runSingleFlight } = useSingleFlight();
-
-  const doStart = async (
-    bp: Record<string, string>, cp: Record<string, string>, hp: Record<string, string>
-  ) => {
-    await runSingleFlight(async () => {
-      setStarting(true);
-      try {
-        // [D81] 不能只 invoke start_engine：它会 kill 旧引擎再拉新的（端口/token 都变），
-        // 必须用重启后重取的实连信息，否则后续请求全带旧 token（401 → Network Error）。
-        await tauriBridge.ensureEngineReady(t('common.engineUnavailable'));
-        await startScan({
-          engine, url: url.trim(), method,
-          bodyParams: bp, cookieParams: cp, headerParams: hp,
-          config: { ...config, techniques: config.techniques ?? DEFAULT_CONFIG.techniques },
-          sqlmapConfig,
-        });
-      } catch (e: unknown) {
-        setError(resolveStartError(e, t));
-        setStatus('error');
-      } finally {
-        setStarting(false);
-      }
-    });
-  };
+  useScanFormGuard({ status, running, starting, url, bodyText, cookieText, headerText, activePreset, engine, config, sqlmapConfig, autoDiscover });
 
   const parseForm = () => {
     setError('');
@@ -109,17 +79,16 @@ export default function ScanPage() {
   };
 
   // H3：回调引用稳定化（配合 ScanWizard 的 React.memo，表单未变时跳过子树 diff）
-  const handleDoStart = useCallback(doStart, [engine, method, url, config, sqlmapConfig, startScan, setStatus, t, runSingleFlight]);
   const handleParseForm = useCallback(parseForm, [url, bodyText, cookieText, headerText, t]);
   const handleStartStable = useCallback(async () => {
     const parsed = handleParseForm();
     if (!parsed) return;
     // 自带引擎拖库 → 二次确认
-    if (engine === 'builtin' && config.enableExtract) { setConfirmOpen(true); return; }
+    if (destructive === 'extract') { setConfirmOpen(true); return; }
     // sqlmap 破坏性操作 → 二次确认
-    if (engine === 'sqlmap' && sqlDestructive) { setSqlConfirmOpen(true); return; }
+    if (destructive === 'sqlmap') { setSqlConfirmOpen(true); return; }
     await handleDoStart(parsed.bodyParams, parsed.cookieParams, parsed.headerParams);
-  }, [handleParseForm, engine, config.enableExtract, sqlDestructive, handleDoStart]);
+  }, [handleParseForm, destructive, handleDoStart]);
 
   const handleStop = useCallback(() => { if (scanId) void stopScan(scanId); }, [scanId, stopScan]);
   const handlePause = useCallback(() => { if (scanId) void pauseScan(scanId); }, [scanId, pauseScan]);
@@ -128,6 +97,13 @@ export default function ScanPage() {
 
   // [D80] 扫描过程全可见：进度区滚入视口 + 全局扫描线（hook 见 useScanActivity）
   const progressRef = useScanActivity(scanId, running);
+  // [D399] 扫描收尾把结果卡滚进视口：完成瞬间内容变化大，用户不该再自己找「查看报告」
+  const resultRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (['completed', 'stopped'].includes(status)) {
+      resultRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  }, [status]);
 
   const handleConfigChange = useCallback((patch: Partial<ScanConfig>) =>
     setConfig((c) => ({ ...c, ...patch })), []);
@@ -152,7 +128,10 @@ export default function ScanPage() {
           alignItems: 'start',
         }}
       >
-        <Box sx={{ minWidth: 0 }}>
+        {/* [D399] 结果卡 + 进度区收进左栏：原先它们横跨整页、排在双栏之后，
+            右栏 sticky 信息比左栏高，中间就空出一大块白（真机实测约 300px，
+            看起来像页面渲染坏了）。收进左栏后扫描过程中视线一路向下即可。 */}
+        <Stack spacing={2} sx={{ minWidth: 0 }}>
           <ScanWizard
             url={url}
             method={method}
@@ -168,6 +147,8 @@ export default function ScanPage() {
             wafSuggestion={wafSuggestion}
             status={status}
             activePreset={activePreset}
+            autoDiscover={autoDiscover}
+            onAutoDiscoverChange={setAutoDiscover}
             onUrlChange={setUrl}
             onMethodChange={setMethod}
             onBodyTextChange={setBodyText}
@@ -183,22 +164,27 @@ export default function ScanPage() {
             onResume={handleResume}
             onApplyPreset={handleApplyPreset}
           />
-        </Box>
 
-        <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 } }}>
-          <ScanSidebar />
+          {/* 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
+              scrollMarginTop 给顶部固定导航让位 —— 否则 scrollIntoView 会把「扫描完成」标题
+              顶到导航栏底下（真机实测卡片标题被遮住一截）。 */}
+          <Box ref={resultRef} sx={{ scrollMarginTop: 96 }}>
+            <ScanResult
+              report={report}
+              status={status}
+              navigate={navigate}
+            />
+          </Box>
+
+          {scanId && (
+            <ScanProgress ref={progressRef} running={running} />
+          )}
+        </Stack>
+
+        <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 }, maxHeight: { md: 'calc(100vh - 104px)' }, overflowY: { md: 'auto' } }}>
+          <ScanSideColumn url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} config={config} sqlmapConfig={sqlmapConfig} />
         </Stack>
       </Box>
-
-      {scanId && (
-        <ScanProgress ref={progressRef} running={running} />
-      )}
-
-      <ScanResult
-        report={report}
-        status={status}
-        navigate={navigate}
-      />
 
       {/* 两类破坏性操作二次确认（D79 拆至 ../components/ScanConfirmDialogs） */}
       <ScanConfirmDialogs

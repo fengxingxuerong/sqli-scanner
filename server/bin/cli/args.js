@@ -253,6 +253,8 @@ function applyTransportArgs(a, args, next) {
 }
 function applyTransportBaseArgs(a, args, next) {
   if (a === '-u' || a === '--url') { args.url = next(); return true; }
+  // [D411] 引擎选择：默认内置引擎；sqlmap 走 SqlmapBridge（单目标；CLI/MCP 与 GUI 同源）
+  if (a === '--engine') { args.engine = next(); return true; }
   if (a === '-d' || a === '--direct') { args.direct = next(); return true; }
   if (a === '--sql-template') { args.sqlTemplate = next(); return true; }
   if (a === '--driver') { args.driverType = next(); return true; }

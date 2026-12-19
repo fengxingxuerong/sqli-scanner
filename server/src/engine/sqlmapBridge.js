@@ -45,13 +45,27 @@ const clampLen = (s, max) => (s.length > max ? s.slice(0, max) : s);
 // 头值拒绝 CR/LF（P2-13：防止经 sqlmap --headers 向目标注入额外请求头）
 const hasCrlf = (s) => /[\r\n]/.test(s);
 
-function resolveInterpreter() {
-  return process.env.PYTHON_PATH || process.env.SQLMAP_PYTHON || 'python3';
+// [D405] 解释器 / 脚本路径解析（参数化 env/platform/dirname/cwd 便于单测）
+export function resolveInterpreter(env = process.env, platform = process.platform) {
+  const explicit = env.PYTHON_PATH || env.SQLMAP_PYTHON;
+  if (explicit) return explicit;
+  // Windows 官方 Python 只有 python.exe（没有 python3.exe），桌面启动器的最小 PATH 也只带进
+  // pythonw 同目录的 python.exe；默认写死 python3 会让默认环境 spawn 直接 ENOENT。
+  return platform === 'win32' ? 'python' : 'python3';
 }
 
-function resolveSqlmapScript() {
-  if (process.env.SQLMAP_PATH) return process.env.SQLMAP_PATH;
-  return path.resolve(__dirname, '../../tools/sqlmap/sqlmap.py');
+export function resolveSqlmapScript(env = process.env, dirname = __dirname, cwd = process.cwd()) {
+  if (env.SQLMAP_PATH) return env.SQLMAP_PATH;
+  // 桌面端 sidecar 是 SEA 单文件 exe（__dirname = exe 所在目录），只算 ../../tools/sqlmap
+  // 会落到 src-tauri/target/tools/... 永远不命中 —— 装好 sqlmap 也报「未找到脚本」。
+  // 依次尝试：源码形态（server/src/engine → server/tools/sqlmap）、以仓库根为 cwd 启动的
+  // 桌面端（启动器把 cwd 设在仓库根）、exe 同目录 tools/sqlmap（打包预留）。
+  const candidates = [
+    path.resolve(dirname, '../../tools/sqlmap/sqlmap.py'),
+    path.resolve(cwd, 'server/tools/sqlmap/sqlmap.py'),
+    path.resolve(dirname, 'tools/sqlmap/sqlmap.py'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || candidates[0];
 }
 
 function classify(line) {
@@ -63,11 +77,66 @@ function classify(line) {
   return 'output';
 }
 
-function tryParseVuln(line) {
-  if (!/is vulnerable/i.test(line)) return null;
-  const param = (line.match(/parameter '([^']+)'/i) || [])[1] || null;
-  const technique = (line.match(/\(([^)]+)\)/) || [])[1] || 'unknown';
-  return { param, technique, raw: line.trim() };
+/**
+ * [D409] 解析 sqlmap 漏洞摘要块 → 一条漏洞发现（纯函数）。
+ * 输入是 sqlmap 末尾摘要块的行（形如 `Parameter: id (GET)` 后跟若干 `Type:` / `Payload:`），
+ * 返回 { param, technique, raw } 或 null。technique 用 ' / ' 连接多种注入技术；
+ * raw 优先取真实 Payload（比 `is vulnerable... [y/N]` 交互提示行对小白有用得多）。
+ * @param {string[]} lines
+ */
+export function parseSqlmapSummaryBlock(lines = []) {
+  let param = null;
+  const types = [];
+  const payloads = [];
+  for (const raw of lines) {
+    const line = String(raw ?? '');
+    const p = line.match(/^Parameter:\s*(.+?)\s*(?:\(([^)]+)\))?\s*$/);
+    if (p) { param = p[1]; continue; }
+    const type = line.match(/^\s+Type:\s*(.+?)\s*$/);
+    if (type) { types.push(type[1]); continue; }
+    const payload = line.match(/^\s+Payload:\s*(.+?)\s*$/);
+    if (payload) payloads.push(payload[1]);
+  }
+  if (!param) return null;
+  return {
+    param,
+    technique: types.length ? types.join(' / ') : 'unknown',
+    raw: payloads.length ? payloads.join('\n') : `Parameter: ${param}`,
+  };
+}
+
+/**
+ * [D409] 流式收集 sqlmap 漏洞摘要：逐行 feed，块结束时回调 onVuln。
+ * 若 sqlmap 在摘要块出现前就结束/被杀，finish() 用 `is vulnerable` 提示行兜底，
+ * 保证至少不丢命中；已由摘要块记录过的参数不重复报。
+ * @param {(v: {param: string, technique: string, raw: string}) => void} onVuln
+ */
+export function createSqlmapVulnCollector(onVuln) {
+  let block = [];
+  const fallback = new Map();
+  const flush = () => {
+    if (!block.length) return;
+    const v = parseSqlmapSummaryBlock(block);
+    block = [];
+    if (!v) return;
+    fallback.delete(v.param);
+    onVuln(v);
+  };
+  return {
+    feed(line) {
+      const s = String(line ?? '');
+      if (/^Parameter:\s*/.test(s)) { flush(); block = [s]; return; }
+      if (block.length && /^\s+(Type|Title|Payload):/.test(s)) { block.push(s); return; }
+      flush();
+      const m = s.match(/parameter '([^']+)' is vulnerable/i);
+      if (m) fallback.set(m[1], s.trim());
+    },
+    finish() {
+      flush();
+      for (const [param, raw] of fallback) onVuln({ param, technique: 'unknown', raw });
+      fallback.clear();
+    },
+  };
 }
 
 /**
@@ -112,7 +181,92 @@ export function renderSqlmapMarkdown(report) {
   ].join('\r\n');
 }
 
+/**
+ * [D409] sqlmap 报告 → 独立 HTML（纯函数，浏览器直接打开 / 打印交付）。
+ * 面向小白的「一键出漏洞报告」：每条命中给白话说明 + 修复建议 + 可折叠原始行。
+ * 来自 sqlmap 输出的所有字段一律 HTML 转义（param / technique / raw / logs 不可信）。
+ * @param {{status?:string, vulns?:Array<{param?:string|null, technique?:string, raw?:string}>, logs?:Array<{text?:string}>}} report
+ * @returns {string}
+ */
+export function renderSqlmapHtml(report) {
+  const esc = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const vulns = Array.isArray(report?.vulns) ? report.vulns : [];
+  const logs = Array.isArray(report?.logs) ? report.logs : [];
+  const card = (v, i) => [
+    '<article class="card">',
+    `<h3>#${i + 1} 参数 ${esc(v?.param || '未知')}</h3>`,
+    `<p class="meta">注入方式：${esc(v?.technique || 'unknown')}</p>`,
+    '<p>这意味着什么：该参数存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。</p>',
+    '<div class="fix"><strong>修复建议：</strong>改用参数化查询（预编译语句或 ORM 绑定参数），不要把用户输入直接拼接进 SQL；数据库账号只给最小权限，并在输入入口做白名单校验。</div>',
+    `<details><summary>原始命中行</summary><pre>${esc(v?.raw || '')}</pre></details>`,
+    '</article>',
+  ].join('\n');
+  const cards = vulns.length ? vulns.map(card).join('\n') : '<p class="none">sqlmap 未确认注入点。</p>';
+  const logsHtml = logs.length
+    ? `<details class="logs-wrap"><summary>sqlmap 输出日志（${logs.length} 条）</summary><pre class="logs">${logs.map((l) => esc(l?.text || '')).join('\n')}</pre></details>`
+    : '';
+  const style = 'body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fb;color:#1f2937;margin:0;padding:32px 16px}'
+    + 'main{max-width:860px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}.meta{color:#6b7280;margin:4px 0;font-size:14px}'
+    + '.card{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #d32f2f;border-radius:10px;padding:16px 20px;margin:14px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}'
+    + '.card h3{margin:0 0 4px;font-size:16px}.fix{background:#eef2ff;border:1px solid #dfe3ff;border-radius:8px;padding:10px 12px;margin-top:10px;font-size:14px;line-height:1.6}'
+    + 'pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all;line-height:1.5}'
+    + 'details{margin-top:10px}summary{cursor:pointer;color:#4f46e5;font-size:13px}.logs-wrap{margin-top:20px}'
+    + '.none{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 18px}'
+    + 'footer{margin-top:24px;color:#9ca3af;font-size:12px;text-align:center}';
+  return [
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
+    '<meta name="viewport" content="width=device-width, initial-scale=1">',
+    `<title>sqlmap 漏洞扫描报告</title><style>${style}</style></head><body><main>`,
+    `<header><h1>sqlmap 漏洞扫描报告</h1><p class="meta">状态：${esc(report?.status || 'unknown')} · 确认注入点：${vulns.length} 个</p></header>`,
+    cards,
+    logsHtml,
+    '<footer>由 sqli-scanner 图形化 sqlmap 生成 · 仅限已授权目标使用</footer>',
+    '</main></body></html>',
+  ].join('\n');
+}
+
 // 安全构造 sqlmap 参数（数组形式，禁用 shell，杜绝命令注入）——原逻辑 + P2-13 clamp
+/** 本仓技术名 → sqlmap 字母（B/E/U/S/T/Q）。与 GUI 的 EnginePicker 选型同口径。 */
+const TECH_TO_SQLMAP = { union: 'U', error: 'E', boolean: 'B', time: 'T', stacked: 'S', inline: 'Q' };
+
+/**
+ * CLI `--technique` / MCP `technique` 的逗号名单 → sqlmap 字母数组。
+ * 未知名显式报错（不静默丢技术位）；已大写字母原样接受。
+ * @param {string|undefined} raw
+ * @returns {string[]|undefined} 无声明时 undefined（= 走 sqlmap 默认技术集）
+ */
+export function mapSqlmapTechniques(raw) {
+  if (!raw) return undefined;
+  const letters = [];
+  for (const part of String(raw).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
+    const letter = TECH_TO_SQLMAP[part] || (/^[beustq]$/.test(part) ? part.toUpperCase() : null);
+    if (!letter) throw new AppError(ErrorCode.INVALID_PARAM, `sqlmap 不支持的技术位：${part}（可用：union,error,boolean,time,stacked,inline 或 BEUSTQ 字母）`);
+    if (!letters.includes(letter)) letters.push(letter);
+  }
+  return letters.length ? letters : undefined;
+}
+
+/**
+ * [D411] 等 sqlmap 会话到终态（CLI `--engine sqlmap` 与 MCP `sqlmap_scan` 共用）。
+ * 超时**不误报完成**：timedOut=true 交给调用方决定停任务并如实回报。
+ * @param {SqlmapBridge} bridge
+ * @param {string} scanId
+ * @param {number} timeoutMs
+ * @param {number} [intervalMs]
+ * @returns {Promise<{report: object|null, timedOut: boolean, waitedMs: number}>}
+ */
+export async function waitForSqlmapReport(bridge, scanId, timeoutMs, intervalMs = 250) {
+  const t0 = Date.now();
+  let report = bridge.getReport(scanId);
+  while (report && report.status === 'running' && Date.now() - t0 < timeoutMs) {
+    await new Promise((r) => setTimeout(r, intervalMs));
+    report = bridge.getReport(scanId);
+  }
+  return { report, timedOut: Boolean(report && report.status === 'running'), waitedMs: Date.now() - t0 };
+}
+
 export function buildArgs(input) {
   const t = input.target || {};
   const c = (input.config && input.config.sqlmap) || {};
@@ -358,6 +512,25 @@ export function buildArgs(input) {
 }
 
 /**
+ * [D409] 把收集器回调接到扫描记录：按 param 去重后入列并推 sqlmap_vuln 事件。
+ * 拆出 start() 外，避免 start 函数体/圈复杂度突破存量基线。
+ * @param {Map<string, any>} scans
+ * @param {string} scanId
+ */
+function createVulnSink(scans, scanId) {
+  return createSqlmapVulnCollector((vuln) => {
+    const r = scans.get(scanId);
+    if (!r) return;
+    const dup = r.vulns.some((v) => (vuln.param
+      ? v.param === vuln.param
+      : v.param === vuln.param && v.raw === vuln.raw));
+    if (dup) return;
+    r.vulns.push(vuln);
+    eventBus.emit(scanId, 'sqlmap_vuln', vuln);
+  });
+}
+
+/**
  * sqlmap 桥：把前端的结构化请求翻译为 sqlmap CLI 调用，流式采集输出并转为
  * 与内置引擎兼容的 eventBus 事件，供同一套 SSE 推送给前端。
  */
@@ -386,12 +559,16 @@ export class SqlmapBridge {
     if (!fs.existsSync(script)) {
       // [防泄露] 不返回脚本绝对路径（状态接口已不暴露路径，启动错误同一策略）
       throw new Error(
-        '未找到 sqlmap 脚本。请设置环境变量 SQLMAP_PATH（指向 sqlmap.py）或将 sqlmap 克隆到 tools/sqlmap。'
+        '未找到 sqlmap 脚本。请设置环境变量 SQLMAP_PATH（指向 sqlmap.py）或将 sqlmap 克隆到 server/tools/sqlmap。'
       );
     }
     if (this._running >= this.maxConcurrent) {
       throw new Error(`sqlmap 并发已达上限（${this.maxConcurrent}），请先停止其它扫描或稍后再试。`);
     }
+    // [D405] 参数校验提前到建会话之前：非法输入（缺 url / 非 http(s)）直接抛错给路由回非零错误码，
+    // 不再先建 scanId 再回 code:0（此前只在没装 sqlmap 时被「未找到脚本」挡住，装了才暴露）。
+    const args = buildArgs(input);
+    const py = resolveInterpreter();
 
     const scanId = nanoid(12);
     const rec = { logs: [], vulns: [], state: 'running', child: null, startedAt: Date.now() };
@@ -403,17 +580,6 @@ export class SqlmapBridge {
       engine: 'sqlmap',
       target: { url: input.target && input.target.url },
     });
-
-    const py = resolveInterpreter();
-    let args;
-    try {
-      args = buildArgs(input);
-    } catch (e) {
-      eventBus.emit(scanId, 'scan_error', { message: e.message });
-      rec.state = 'error';
-      this.scans.delete(scanId);
-      return scanId;
-    }
 
     const outDir = path.join(os.tmpdir(), `sqli-scanner-sqlmap-${scanId}`);
     args.push('--output-dir', outDir);
@@ -471,6 +637,9 @@ export class SqlmapBridge {
     };
 
     let buf = '';
+    // [D409] 漏洞解析改为「收集摘要块」：旧实现只认 `is vulnerable ... [y/N]` 提示行，
+    // 报告里 technique 变成 "(if any)"、raw 是交互提示，对小白毫无意义。
+    const collector = createVulnSink(this.scans, scanId);
     const onChunk = (chunk) => {
       buf += chunk.toString();
       let idx;
@@ -479,12 +648,7 @@ export class SqlmapBridge {
         buf = buf.slice(idx + 1);
         if (!line.trim()) continue;
         emitLog(classify(line), line);
-        const vuln = tryParseVuln(line);
-        if (vuln) {
-          const r = this.scans.get(scanId);
-          if (r) r.vulns.push(vuln);
-          eventBus.emit(scanId, 'sqlmap_vuln', vuln);
-        }
+        collector.feed(line);
       }
     };
 
@@ -499,6 +663,7 @@ export class SqlmapBridge {
 
     child.on('close', (code, signal) => {
       clearTimeout(runtimeTimer);
+      collector.finish(); // [D409] 落盘残留摘要块 / 兜底提示行（停止/异常退出也不丢命中）
       const r = this.scans.get(scanId);
       const killed = r && (r.state === 'killed' || r._forceTimedOut);
       if (!killed) {

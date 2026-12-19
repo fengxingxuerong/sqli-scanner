@@ -12,63 +12,26 @@ import { useCallback } from 'react';
 import { apiClient } from '../shared/apiClient';
 import { ApiError } from '../shared/apiClient';
 import { useScanStore } from '../store/scanStore';
+import { startScanSession, type ScanStartPayload } from '../store/scanSession';
 import { getApiBase, getApiToken } from '../shared/apiClient';
 import { tauriBridge } from '../shared/tauriBridge';
-import { DEFAULT_CONFIG, DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
-import { buildStartConfig } from '../shared/scanConfig';
+import { wrapSqlmapReport } from '../shared/sqlmapReport';
 import i18n from '../i18n';
 import type {
   ReportModel,
-  ScanConfig,
   EngineType,
-  SqlmapConfig,
   SqlmapReportData,
-  SqlmapVulnEntry,
-  MethodType,
-  RiskLevel,
-  Target,
 } from '../shared/types';
 import { ErrorCode } from '../shared/types';
+
+// [D404] wrapSqlmapReport 已挪到 shared/sqlmapReport.ts（store/batchRunner 复用）；这里原样再导出，
+// hooks/useEvents 与既有测试的 `import { wrapSqlmapReport } from './useScan'` 不用改。
+export { wrapSqlmapReport };
 
 // P1-1：模块级「最新报告请求」标记。getReport 并发时（快速切换报告页），
 // 响应返回后若 latestReportRequestId 已不是本次 scanId，说明已被更新的请求取代，
 // 丢弃该响应，避免旧报告覆盖 store 中较新的报告。
 let latestReportRequestId = '';
-
-// 包装 sqlmap 桥原始报告 {logs,vulns} 为前端可渲染的 ReportModel（与内置引擎报告同构）
-export function wrapSqlmapReport(
-  scanId: string,
-  raw: Partial<SqlmapReportData>,
-  meta?: { targetUrl?: string; method?: MethodType; riskLevel?: RiskLevel }
-): ReportModel {
-  const logs = Array.isArray(raw.logs) ? raw.logs : [];
-  const vulns: SqlmapVulnEntry[] = Array.isArray(raw.vulns) ? raw.vulns : [];
-  // 无明确风险标注时：命中注入点视为高危，否则低危
-  const riskLevel: RiskLevel = meta?.riskLevel ?? (vulns.length ? 'High' : 'Low');
-  const target: Target = {
-    id: scanId,
-    baseUrl: meta?.targetUrl ?? '',
-    method: meta?.method ?? 'GET',
-    bodyParams: {},
-    cookieParams: {},
-    headerParams: {},
-    config: { ...DEFAULT_CONFIG },
-  };
-  return {
-    scanId,
-    engine: 'sqlmap',
-    target,
-    startedAt: logs[0]?.ts ?? new Date().toISOString(),
-    finishedAt: new Date().toISOString(),
-    dbms: null,
-    points: [],
-    vulns: [],
-    data: null,
-    riskLevel,
-    summary: {},
-    sqlmap: { status: raw.status ?? 'completed', logs, vulns },
-  } as ReportModel;
-}
 
 // ── 引擎 → 端点前缀：单一真源 ───────────────────────────────────────────────
 // [DRY-2026-10-06] 此前 `engine === 'sqlmap' ? '/sqlmap' : '/scan'` 在本文件里
@@ -117,99 +80,33 @@ async function cachedReport(scanId: string, force?: boolean): Promise<ReportMode
   return st.loadHistoryReport(scanId);
 }
 
+// [D409] 导出地址按引擎路由（sqlmap 报告走 /sqlmap/:id/report/export，旧实现固定 /scan
+// 导致 sqlmap 报告点导出 404/SCAN_NOT_FOUND）。抽成纯函数，避免 useScan 函数体继续长高。
+function exportUrl(scanId: string, format: string): string {
+  const engine = reportEngine(useScanStore.getState(), scanId);
+  return `${getApiBase()}${engineBase(engine)}/${scanId}/report/export?format=${format}`;
+}
+
 export function useScan() {
   // 启动扫描（按 engine 选择后端与请求体）
   // [P0-FIX] 所有函数用 useCallback([]) 包裹：它们内部全部通过 useScanStore.getState()
   // 取值，不依赖闭包变量，空依赖数组安全。否则每次渲染产生新引用，导致 ScanWizard
   // 的 React.memo 失效，SSE 高频期间整棵表单子树无效重渲染。
-  const startScan = useCallback(async (payload: {
-    engine: EngineType;
-    url: string;
-    method: MethodType;
-    bodyParams?: Record<string, string>;
-    cookieParams?: Record<string, string>;
-    headerParams?: Record<string, string>;
-    config: ScanConfig;
-    sqlmapConfig?: SqlmapConfig;
-  }): Promise<string> => {
+  const startScan = useCallback(async (payload: ScanStartPayload): Promise<string> => {
     const st = useScanStore.getState();
     // 重复扫描守卫：正在运行时不允许再次启动（防止并发槽耗尽 + UI 混乱）
     if (st.status === 'running' && st.scanId) {
       throw new Error(i18n.t('common.scanRunning'));
     }
+    // [D403] 批量队列在跑时不允许再手工起一条：批量执行器自己保证串行，手工插入会
+    // 和它的下一条撞成并发会话（界面上还会互相覆盖）。
+    if (st.batchRunning) {
+      throw new Error(i18n.t('batch.errors.busy'));
+    }
     // 同步 UI 上的引擎选择（此时扫描尚未开始，scanEngine 仍为 null）
     st.setEngine(payload.engine);
-
-    try {
-      // ── 高级模式：后端 sqlmap ──
-      if (payload.engine === 'sqlmap') {
-        const target: Record<string, unknown> = {
-          url: payload.url,
-          method: payload.method,
-        };
-        if (
-          payload.method === 'POST' &&
-          payload.bodyParams &&
-          Object.keys(payload.bodyParams).length
-        ) {
-          target.data = new URLSearchParams(payload.bodyParams).toString();
-        }
-        const cookie = payload.config.auth?.cookie;
-        if (cookie) target.cookie = cookie;
-        // Basic Auth 透传：sqlmap --auth-type=basic + --auth-cred=user:pass（或走 header 注入）
-        const basic = payload.config.auth?.basic;
-        if (basic && basic.username) {
-          const cred = `${basic.username}:${basic.password ?? ''}`;
-          // sqlmap 识别 Authorization header 形态，直接拼入 target.headers
-          const existingHeaders = target.headers ? target.headers + '\n' : '';
-          target.headers = existingHeaders + `Authorization: Basic ${btoa(cred)}`;
-        }
-        const headers = payload.config.auth?.headers;
-        if (headers && Object.keys(headers).length) {
-          // [P1-FIX] 追加而非覆盖：原实现直接赋值会丢掉 Basic Auth 的 Authorization 头
-          const headerText = Object.entries(headers)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join('\n');
-          target.headers = target.headers ? `${target.headers}\n${headerText}` : headerText;
-        }
-        // P0-U2：透传 sqlmap 配置（含 proxy/timeoutMs/retry/randomUA）。
-        // 代理留空时复用内置面板「扫描配置」里的代理，避免 sqlmap 模式下该配置失效。
-        const sqlmap: SqlmapConfig = {
-          ...(payload.sqlmapConfig ?? DEFAULT_SQLMAP_CONFIG),
-          proxy: payload.sqlmapConfig?.proxy ?? payload.config.proxy ?? null,
-        };
-        // S11：ScanConfig 的 prefix/suffix（对标 sqlmap --prefix/--suffix）一并透传，
-        // 由后端 buildArgs 消费；空串省略。
-        const config: Record<string, unknown> = { sqlmap };
-        if (payload.config.prefix) config.prefix = payload.config.prefix;
-        if (payload.config.suffix) config.suffix = payload.config.suffix;
-        const data = await apiClient.post<{ scanId: string }>('/sqlmap/start', {
-          target,
-          config,
-        });
-        // P0-1：scanId 与启动时引擎快照原子写入（含 status=running）
-        st.startSession(data.scanId, 'sqlmap');
-        return data.scanId;
-      }
-
-      // ── 默认模式：自带引擎 ──
-      // [P0-FIX 2026-09-09] config 不再原样丢给后端，而是过 buildStartConfig：
-      //   ① 面板键逐键规范化落位（类型与后端 sanitizeStart 对齐、空串/undefined 省略）；
-      //   ② 前端未建模的键（历史回显里的 delay/reqRate/blindRobust 等）原样透传，不手抄字段表。
-      //   后端只认 KNOWN_CFG_KEYS，白名单外的键被静默丢弃，所以下游新增开关必须同步
-      //   src/shared/constants.ts 的 SCAN_CONFIG_KEYS（契约测试会抱）。
-      const { config: scanCfg, ...restPayload } = payload;
-      const data = await apiClient.post<{ scanId: string }>('/scan/start', {
-        ...restPayload,
-        config: buildStartConfig(scanCfg),
-      });
-      st.startSession(data.scanId, 'builtin');
-      return data.scanId;
-    } catch (e: unknown) {
-      // API 失败时设置错误状态，让 UI 能感知并展示
-      st.setStatus('error');
-      throw e;
-    }
+    // [D403] 组装请求体与发起会话的逻辑已提到 store/scanSession.ts，与批量执行器共用同一份
+    return startScanSession(payload);
   }, []);
 
   // 停止扫描（P0-1：按启动时引擎快照选端点，而非当前 UI 选择）
@@ -300,7 +197,9 @@ export function useScan() {
   ): Promise<void> => {
     // [桌面版断链修复] 同 SSE：这里是绕开 apiClient 的那一处 fetch，base 也必须取运行期值，
     // 否则随机端口下导出永远 404（而界面其它部分看起来一切正常）。
-    const url = `${getApiBase()}/scan/${scanId}/report/export?format=${format}`;
+    // [D409] 导出端点同样按引擎路由（见 exportUrl）：旧实现固定打 /scan，sqlmap 报告点导出
+    // 直接 404 / SCAN_NOT_FOUND（「一键出报告」在最后一步断链）。
+    const url = exportUrl(scanId, format);
     // 这是 src/ 里**唯一一处绕开 apiClient 的 fetch**（因为它要拿原始响应体做另存盘，
     // 而 apiClient 的拦截器按 JSON 解包）。代价是它历史上从不带鉴权头：一旦服务端设了
     // SCAN_API_TOKEN，所有导出直接 401（实测：裸 fetch 401 / 带 x-api-token 200）。

@@ -836,7 +836,7 @@ test('exploit', 'POST /exploit/file-read：真实读取 secure_file_priv 目录�
   assert.equal(r.json?.code, 0, `file-read 应成功：${JSON.stringify(r.json).slice(0, 240)}`);
   assert.equal(d.ok, true, `fileRead 应 ok:true（secure_file_priv 已放行），实得 ${JSON.stringify(d).slice(0, 300)}`);
   assert.equal(String(d.value), content, '读回内容必须与磁盘逐字节一致');
-  fs.rmSync(marker.replace(/\//g, path.sep), { force: true });
+  try { fs.rmSync(marker.replace(/\//g, path.sep), { force: true }); } catch { /* 宿主批量删除守卫可能拒绝清理 */ }
 });
 
 test('exploit', 'POST /exploit/file-write：真实落盘并回读闭环', async (ctx) => {
@@ -859,7 +859,9 @@ test('exploit', 'POST /exploit/file-write：真实落盘并回读闭环', async 
     `fileWrite 必须真写入（接口回报 ${JSON.stringify(d).slice(0, 200)}；磁盘 ${onDisk ? '存在' : '不存在'}）`
   );
   assert.ok(onDisk && onDisk.includes(payload.trim().slice(0, 30)), `文件系统侧必须能看到写入内容，实得 ${JSON.stringify(onDisk?.slice(0, 80))}`);
-  if (onDisk !== null) fs.rmSync(target.replace(/\//g, path.sep), { force: true });
+  if (onDisk !== null) {
+    try { fs.rmSync(target.replace(/\//g, path.sep), { force: true }); } catch { /* 宿主批量删除守卫可能拒绝清理 */ }
+  }
 });
 
 test('exploit', 'POST /exploit/os-shell：能力缺失时如实失败（不得假成功）', async (ctx) => {
@@ -1094,8 +1096,10 @@ test('sqlmap', 'POST /api/sqlmap/start --file-write：真写文件到 secure_fil
     assert.equal(written, payload, '落盘内容（去除 sqlmap 的 NUL 对齐 padding 后）必须与本地源文件逐字节一致');
     ctx.state.sqlmapScan = { scanId: id, report: rep.json?.data };
   } finally {
-    fs.rmSync(local, { force: true });
-    fs.rmSync(dest.replace(/\//g, path.sep), { force: true });
+    // 宿主 safe-delete 批量守卫可能在累计删除达阈值后拒绝清理；断言已跑完，
+    // 清理失败不得把一条通过的用例判成 FAIL（CI 无守卫时行为不变）。
+    try { fs.rmSync(local, { force: true }); } catch { /* 宿主守卫拒绝清理 */ }
+    try { fs.rmSync(dest.replace(/\//g, path.sep), { force: true }); } catch { /* 宿主守卫拒绝清理 */ }
   }
 });
 
@@ -1116,8 +1120,15 @@ test('sqlmap', 'GET /api/sqlmap/:id/report/export 与 /diff：真实报告的导
   assert.equal(json.status, 200, `json 导出应 200，实得 ${json.status}`);
   assert.equal(json.json?.engine, 'sqlmap', 'json 导出返回文档本体（与内置 /report/export 下载语义一致）');
 
-  const bad = await ctx.get(`/api/sqlmap/${id}/report/export?format=html`);
-  assert.equal(bad.status, 400, 'html 是内置渲染器的交付面，桥侧必须显式 400 而非静默降级');
+  // [D409] 桥侧新增独立 HTML 漏洞报告（小白向：白话说明 + 修复建议），不再是 400 降级面；
+  // 仍不支持内置引擎专属的 csv/sarif → 必须显式 400。
+  const html = await ctx.get(`/api/sqlmap/${id}/report/export?format=html`);
+  assert.equal(html.status, 200, `html 导出应 200，实得 ${html.status}`);
+  assert.match(String(html.headers?.['content-type'] || ''), /text\/html/);
+  assert.match(String(html.text || ''), /sqlmap 漏洞扫描报告/);
+  assert.match(String(html.text || ''), /修复建议/);
+  const bad = await ctx.get(`/api/sqlmap/${id}/report/export?format=csv`);
+  assert.equal(bad.status, 400, 'csv 是内置引擎专属交付面，桥侧必须显式 400 而非静默降级');
 
   // 自比对：added/removed 必须为空（同一条报告跟自己 diff），真实数据走一遍 diff 契约
   const diff = await ctx.get(`/api/sqlmap/${id}/diff?base=${id}`);
@@ -1258,7 +1269,7 @@ test('persist', '上下文回收后：报告与导出走台账，且如实标注
   const path = await import('node:path');
   const fs = await import('node:fs');
   const isolateLedger = path.join(ctx.ledgerDir, 'ttl-probe');
-  fs.rmSync(isolateLedger, { recursive: true, force: true });
+  try { fs.rmSync(isolateLedger, { recursive: true, force: true }); } catch { /* 宿主批量删除守卫可能拒绝清理 */ }
   // 用一台"回收窗口 1s"的实例真跑：证明这不是靠等待 30s 侥幸通过
   const eng = await startEngine({
     name: 'ttl-probe',

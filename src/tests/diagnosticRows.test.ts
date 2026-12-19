@@ -108,4 +108,28 @@ describe('diagnosticRows 行判读', () => {
     expect(rows.logs.status).toBe('na');
     expect(rows.engine.status).toBe('ok');
   });
+
+  it('[D408] 引擎不可用的建议区分模式：桌面端指向顶部「重启引擎」，浏览器模式不能叫用户点不存在的按钮', () => {
+    const down = { health: { ok: false as const, error: 'Request failed with status code 502' }, mcp: { ok: false as const } };
+    const desktop = rowMap(baseSnapshot(down)).engine;
+    expect(desktop.advice).toBe('diagnostics.engineDownAdvice');
+    const web = rowMap(baseSnapshot({ ...down, isTauri: false, desktop: null, logs: null })).engine;
+    expect(web.status).toBe('error');
+    expect(web.advice).toBe('diagnostics.engineDownAdviceWeb');
+  });
+
+  it('[D408] 台账只有重复行（同一扫描重复登记）不算损坏：状态正常并说明已自动去重', () => {
+    const rows = rowMap(baseSnapshot({
+      health: {
+        ok: true,
+        data: {
+          status: 'up', version: APP_VERSION,
+          ledger: { entries: 3, queue: { failed: 0, dropped: 0 }, integrity: { badLines: 0, tornTail: false, duplicateLines: 1, backupPresent: false } },
+        },
+      },
+    }));
+    expect(rows.ledger.status).toBe('ok');
+    expect(rows.ledger.value).toContain('diagnostics.ledgerDuplicate');
+    expect(rows.ledger.advice).toBe('diagnostics.ledgerDuplicateAdvice');
+  });
 });

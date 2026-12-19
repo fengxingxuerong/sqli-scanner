@@ -6,7 +6,7 @@
 // ============================================================================
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { withFileLock } from '../src/services/fileLock.js';
@@ -63,4 +63,20 @@ test('[D356-4] fileLock：活锁超过 timeoutMs 抛 AppError（不是裸 Error�
   } finally {
     rmSync(file, { force: true });
   }
+});
+
+test('[D356-4] fileLock：stale 锁无法 unlink（目录占位）必须超时或改名兜底，不得死循环', () => {
+  // 用目录充当锁路径：openSync('wx') → EEXIST；stale 后 unlinkSync 对目录抛 EPERM/EISDIR。
+  // 旧实现在 catch 里无条件 continue（跳过超时判定）→ 同步死循环把事件循环钉死
+  // （2026-12-19 实测：宿主删除守卫拒绝 unlink 后 api-range-lab 引擎卡死、请求 60s 超时）。
+  // 现实现：unlink 失败时把 stale 锁改名挪走（固定 .stale 落点）→ 锁路径释放后可正常获取。
+  const dir = join(DIR, 'stale-dir.lock');
+  mkdirSync(dir);
+  const old = new Date(Date.now() - 20_000);
+  utimesSync(dir, old, old);
+  const t0 = Date.now();
+  const value = withFileLock(dir, () => 'recovered', { timeoutMs: 300, staleMs: 1000 });
+  assert.equal(value, 'recovered');
+  assert.ok(Date.now() - t0 < 5000, '必须在超时附近收场（旧实现会死循环）');
+  assert.equal(existsSync(dir), false, '锁路径必须已释放');
 });

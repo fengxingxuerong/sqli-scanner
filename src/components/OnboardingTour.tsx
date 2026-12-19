@@ -65,7 +65,7 @@ export default function OnboardingTour() {
 
   return (
     <Dialog open={open} onClose={close} maxWidth="sm" fullWidth>
-      <DialogTitle sx={{ color: '#00d4ff', fontWeight: 800 }}>
+      <DialogTitle sx={{ color: 'var(--cy-cyan)', fontWeight: 800 }}>
         {t('onboarding.welcomeTitle')}
       </DialogTitle>
       <DialogContent>
@@ -89,9 +89,9 @@ export default function OnboardingTour() {
               sx={{
                 width: 48, height: 48, borderRadius: 2, flexShrink: 0,
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                background: 'linear-gradient(135deg, rgba(0,212,255,0.2) 0%, rgba(139,92,246,0.2) 100%)',
-                border: '1px solid rgba(0, 212, 255, 0.3)',
-                color: '#00d4ff',
+                background: 'var(--cy-cyan-faint)',
+                border: '1px solid var(--cy-line-strong)',
+                color: 'var(--cy-cyan)',
               }}
             >
               {STEP_ICONS[step]}

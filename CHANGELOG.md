@@ -7,13 +7,36 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 55 个批次（D321–D388，2026-11-25 → 2026-12-17）**。正文按时间倒序排列；
+**本段覆盖 78 个批次（D321–D411，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D411 | 12-19 | CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap |
+| D410 | 12-19 | 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐） |
+| D409 | 12-19 | 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析） |
+| D408 | 12-19 | 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导） |
+| D407 | 12-19 | 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复 |
+| D406 | 12-19 | 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍） |
+| D405 | 12-19 | 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复 |
+| D404 | 12-18 | 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认） |
+| D403 | 12-18 | 桌面端批量扫描：集合导入 + 串行队列 |
+| D402 | 12-18 | 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名） |
+| D401 | 12-18 | 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明 |
+| D400 | 12-18 | 真机验收修复（注释泄漏 / 事件行 [object Object] / 扫描页留白与滚动遮挡 / 英文单复数） |
+| D399 | 12-18 | 用户视角体验修复（结果卡前置 / 事件日志截断 / 报告工具栏与失败页） |
+| D398 | 12-18 | 对标同类项目优化前端（Hero 工作流预览 / 强度卡片 / 扫描摘要 / 暗色报告对比度） |
+| D397 | 12-18 | AI 报告读取支持台账兜底，修复桌面端报「扫描任务不存在」 |
+| D396 | 12-18 | 前端视觉美化（环境光晕 / 玻璃顶栏 / 卡片层次 / 主题按钮） |
+| D395 | 12-18 | 扫描页高级设置新增 LLM API 配置与热重载 |
+| D394 | 12-18 | 修复白天 / 浅色主题多处低对比度与深底失配 |
+| D393 | 12-18 | 修复暗色 / 浅色主题低对比度文字看不清 |
+| D392 | 12-18 | 移除利用台前端入口 |
+| D391 | 12-18 | 无参数目标自动发现：给一个根 URL 就能扫描 |
+| D390 | 12-18 | 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观 |
+| D389 | 12-17 | MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复 |
 | D388 | 12-17 | 本地靶场实测与 WebView2 未保存确认框修复 |
 | D387 | 12-17 | 历史检索与操作保护、缩放适配与桌面验收自动化 |
 | D386 | 12-17 | 系统诊断中心、数据安全与桌面稳定性 |
@@ -70,6 +93,229 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D411 · CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap
+
+- **背景**：D409 的 sqlmap 一键出报告只在 GUI / REST 可用；CLI（智能体/CI 常用）与 MCP 只能跑内置引擎。上批真机验证后补齐两条入口，并在同一专属靶场与 sqlmap 同题对比。
+- **CLI `--engine sqlmap`**（`server/bin/cli/sqlmapMode.js`、`bin/cli.js`、`bin/cli/args.js`、`bin/cli/help.js`）：单目标（`-u` 或 `-r`）切到本机 sqlmap 桥，复用 `--method/--body/--cookie/--header/--level/--risk/--technique/--http-timeout/--out/--format`；报告 json/markdown/md/html；与 REST 同源的 SSRF + `--scope` 守卫；未知名技术位显式报错；批量/直连/csv/sarif 显式拒绝。退出码：命中 2 / 无命中 0 / 失败或超时 1（sqlmap 无风险分级，命中按高危门禁处理）。真机实测：扫 `/product?id=1` exit 2、1 个注入点（boolean/error/union）。
+- **MCP `sqlmap_scan`（第 12 个工具）**（`server/src/mcp/tools.js`）：同步等到终态返回注入点 + 日志尾部；只开放检测型参数（拖库/文件读写/OS Shell 不暴露）；`risk=3` 必须显式 `confirmDestructive=true`；SSRF/scope 同源；超时如实 `timedOut=true` 并停任务。真机 stdio 实测：12 个工具、2.3s 完成、1 个注入点，risk=3 未确认被拒。
+- **共用等待/映射**（`server/src/engine/sqlmapBridge.js`）：`mapSqlmapTechniques` + `waitForSqlmapReport`（CLI/MCP 共用，不静默丢技术位、不误报完成）。
+- **同靶场对标 sqlmap**（新增 `e2e/dedicated-lab/sqlmap-compare.mjs` + `npm run lab:dedicated:compare`）：我方 `lab:dedicated:verify` **11/11**（8 注入面全中 + 3 安全对照 0 误报，含二阶）；sqlmap 1.10.12 给各面最佳配置（Cookie `--skip-urlencode`、Header `*` 标记 + `--level 3`）后单请求面 **7/7**、安全对照 **0/3**；二阶 sqlmap 不支持单列 skip；默认参数下 sqlmap 漏 Cookie/Header（5/7）。本地观测，不外推通用检出率。
+- **测试与文档**：新增 11 例单测（CLI 5 + MCP 6）；工具数 11→12 同步到测试/README/api/装载文档/技能/用户指南；`cli.js::main` 复杂度基线**下调**（241→236 行、86→85 圈）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4711 用例（4705 pass / 0 fail / 6 skip）**、徽章 5492，README / `_facts.json` / `_facts.sources.json`（668 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 869.4s）。
+- **边界**：CLI sqlmap 只支持单目标；MCP `sqlmap_scan` 是同步工具（异步进度走 GUI/REST 或内置引擎 `run_scan`）；对标靶站自研、真值自证，不构成第三方检出率背书。
+
+### 2026-12-19 批次 D410 · 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐）
+
+- **sqlmap 对拍脚本去写死**（`e2e/recall-lab/sqlmap-benchmark.e2e.js`、`e2e/sqlmap-benchmark/run.mjs`）：版本号改为实跑 `sqlmap --version` 解析（旧模板写死 1.10.7）；11 场景结论段全部由本次 rows 计算（双方均检中 / 仅引擎 / 仅 sqlmap、请求占比、更快场景数、sqlmap 检出数），23 关报告头 `--level/--risk` 取实际配置（旧模板 L3 模式也写死 level=1）。重跑：11 场景 sqlmap 1.10.12、双方均检中 8 / 仅引擎 3（orderby/time/stacked）/ 仅 sqlmap 0、请求 655 vs 688（≈95%，旧模板写死「40%（347 vs 862）」已严重失真）、11/11 场景耗时更短；23 关单轮我方 100.0%（23/23）vs sqlmap 65.2%（15/23），平均耗时 260ms vs 3.5s（产物不入库）。
+- **fileLock 死循环与锁残留修复**（`server/src/services/fileLock.js`、`server/tests/fileLock.test.js`）：stale 锁 `unlinkSync` 失败（宿主批量删除守卫 / 文件被占用）时旧实现在 catch 里无条件 `continue` 跳过超时判定 → 同步死循环钉死事件循环（全量 e2e 中 api-range-lab 实测：锁残留后 `/scan/start` 连续 2002、`GET /api/scans` 60s 超时）。同步/异步两版共用 `tryClearStale`：unlink 失败时改名挪走 stale 锁（固定 `.stale` 落点）；`release` 在 unlink 被拒时改名到 `.old` 释放锁路径；新增「目录占位」用例（unlink 对目录必失败）5/5。
+- **api-range-lab 对齐 D409 导出面**（`e2e/api-range-lab/cases.mjs`）：`format=html` 由「必须 400」改为 200 + `text/html` + 「sqlmap 漏洞扫描报告 / 修复建议」，改测 `format=csv` 仍 400；四处 `rmSync` 清理加 try/catch，宿主批量删除守卫拒绝清理时不再把已通过用例判红。
+- **concurrent-isolation 端口动态分配**（`e2e/concurrent-isolation/e2e.mjs`）：写死 8272/8273 在本机撞上 Windows 动态排除端口段 → `listen EACCES`；改为默认 `listen(0)` 由内核分配（`CONC_PG_PORT` / `CONC_MY_PORT` 仍可显式固定）。
+- **补齐 `/api/scans` 路由单测**（新增 `server/tests/scanRoutes.list.test.js` 4 例）：台账新→旧 + limit、坏行/尾部半行跳过、live 覆盖 ledger 同名条目 + live-only、reportToken 401/200。
+- **全量 e2e 复跑**（`node e2e/run-all.mjs`）：首轮 31 通过 / 6 跳过 / 2 失败 / 4 未跑（跳过 = 外部裁判服务未起：juice-shop / vampi / dvwa / benchmark / extract-proof / oob-interactsh；未跑 = MSSQL ×3 + Oracle:1521 未起）；2 条失败（api-range-lab 300s 超时、concurrent-isolation EACCES）修复后单跑均通过：api-range-lab **49/49**（84.1s）、concurrent-isolation PASS（15.0s）→ 本轮环境可跑 33/33 通过。新增外部裁判证据 `e2e/vulnlab-lab/results/external-judge-2026-12-19-d156.md`（low/medium 检出、high 零误报）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4700 用例（4694 pass / 0 fail / 6 skip）**、徽章 5481，README / `_facts.json` / `_facts.sources.json`（666 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 695.9s）。
+- **边界**：6 个外部裁判套件本轮因服务未起而跳过（D407 曾 40/40）；MSSQL ×3 需管理员起服务、Oracle 服务本轮未起；对拍结果为本地观测单轮，不构成对外检出率声明。
+
+### 2026-12-19 批次 D409 · 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析）
+
+- **背景**：用户问「sqlmap 链接进去了吗，需要的是图形化的 sqlmap，方便小白给一个目标一键出漏洞报告」。核查：sqlmap 已装且桥接/组件齐全（D404/D405），但入口藏在扫描页「高级设置」折叠里且叫「sqlmap 高级模式」→ 本轮把入口前置并打通「目标 URL → 选 sqlmap → 开始扫描 → 报告页 → 导出 HTML」。
+- **引擎入口前置**（`EnginePicker.tsx` / `ScanWizard.tsx`）：两个引擎芯片提到主区（目标 URL 下方），文案改「内置引擎（快速）」/「sqlmap 深度检测」；选中即显示一行小白说明；sqlmap 预检可用显示绿字「sqlmap 已就绪：默认参数即可一键出报告…」。sqlmap 选中时隐藏无关的自动发现开关（`ScanAutoDiscovery.tsx`）与右栏摘要「自动发现」行（`ScanSummaryPanel.tsx`）。
+- **导出断链修复**（`useScan.ts` / `ReportExportButtons.tsx` / `ReportExport.tsx` / `sqlmapRoutes.js`）：`exportReport` 旧实现固定打 `/scan/:id/report/export` → sqlmap 报告导出 404/SCAN_NOT_FOUND；改按 `reportEngine` 路由到 `/sqlmap/:id/report/export`，sqlmap 工具条只留 JSON / HTML / Markdown。服务端新增 `renderSqlmapHtml`（独立 HTML 漏洞报告：白话说明 + 修复建议 + 可折叠原始 Payload，字段全 HTML 转义）与 `format=html` 白名单（csv/sarif 仍 400）。
+- **命中解析修复**（`sqlmapBridge.js`）：旧 `tryParseVuln` 只认 `is vulnerable … [y/N]` 提示行 → technique 变成 `(if any)`、raw 是交互提示。新增 `parseSqlmapSummaryBlock` + `createSqlmapVulnCollector` 收集 `Parameter:` / `Type:` / `Payload:` 摘要块（同参数多技术合并、raw 取真实 Payload）；摘要缺失用提示行兜底 `unknown`。
+- **报告页小白化**（新增 `SqlmapVulnCard.tsx`、`SqlmapTechChart.tsx`、`sqlmapTechnique.ts`；改 `sqlmapReport.ts`、`ReportSummarySection.tsx`）：漏洞卡片常驻白话说明 + 修复建议 + 中文技术名；`wrapSqlmapReport` 从日志回填 DBMS 与注入点（不再「未知数据库 / 0 个注入点」）；sqlmap 报告不再显示「无漏洞数据」→ 技术分布条形图；顺带拆 `TechniqueBar` / `SummaryMetaChips` 压复杂度（187→160 行、圈 31→25）。
+- **验证**：前端 **97 文件 / 787 用例全绿**（+5）；服务端 `sqlmapRoutes.test.js` 18/18（+5）；`typecheck`（前端/测试/服务端）通过、`eslint src` 0 问题、四项结构门禁通过（complexity 基线下调 3 项，dup 2906→2903）、`npm run build` 成功。真实端到端实测 DVWA：不展开高级设置直接选 sqlmap → 19s 完成（High / 1 注入点 / MySQL）→ 报告页展示 4 项中文技术 + 说明 + 修复建议 + 4 条 Payload → 点 HTML 导出得到 `report_<id>.html`；双主题截图核对。
+- **真机复核（重打 sidecar + 桌面壳）**：`npm run build` → `npm run build:engine && npm run build:sidecar` → `npx tauri build --debug --no-bundle`（只重打壳不重打 sidecar 时桌面端仍走旧解析器、technique 显示 `if any`——首次真机复核踩到，已重打）；AppData 启动器拉起后走查：主区直接选「sqlmap 深度检测」→ 绿字就绪 + 自动发现隐藏 → DVWA 扫描 19.5s 完成 → 报告页 MySQL / 1 个注入点 / 四项中文技术分布 / 白话说明 + 修复建议 / 导出仅 JSON·HTML·Markdown。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4695 用例（4689 pass / 0 fail / 6 skip）**、徽章 5476，README / `_facts.json` / `_facts.sources.json` / `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 652.7s）。顺带修 `server/tests/support/listenSafe.test.js` 用例 ③：写死 blocked 端口 2049 在本机 Windows 排除端口段（`netsh` 实测 1992–2091）下 bind 报 EACCES 恒红，改为从高位 blocked 端口候选逐个尝试取首个可绑定者（全部绑不上仍判失败，不跳过），与用例 ① 同口径。
+- **边界**：sqlmap 报告无逐条风险分级（桥不提供，不伪造）；报告页「AI 分析」仍只支持内置引擎；批量扫描 sqlmap 入口未动；旧 sqlmap 历史记录 technique 为 `(if any)` 的兜底显示「未记录（旧版扫描）」。
+
+### 2026-12-19 批次 D408 · 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导）
+
+- **首页数据源与历史页统一**（`HomePage.tsx` / `HomeStats.tsx` / `HomeRecent.tsx` + 新增 `HomeRecentRow.tsx`）：首页此前只读 zustand 本地历史 —— 引擎在跑、历史页列着 50 条记录，首页四张统计卡却全是 0、最近扫描写「还没有扫描记录」（换浏览器/清缓存后更明显）。现与历史页同一入口 `useServerHistory()` + `mergeHistory(server.rows, history)`：服务端清单驱动统计与最近 5 条（真实台账实测 50 总扫描 / 24 漏洞 / 10 高危 / 12 目标）；首次读取显示「正在读取扫描记录…」不闪空态；服务端读不到且本机无记录时在空态下补「本地引擎未响应…」；inconclusive 且 0 漏洞的行不编风险等级（「风险未知」+「结论不可信（未完成有效检测）」），与 HistoryRowCard 同口径。单行渲染拆到 `HomeRecentRow.tsx`（HomeRecent 原函数体 113 行 > 复杂度软上限 100）。
+- **历史页降级横幅人话化**（`HistoryPage.tsx`）：不再把 axios 原文拼进句子（「服务端清单读取失败…：Request failed with status code 502」）→ 结论「本地引擎未响应，当前只显示本机保存的历史记录」+ 一句下一步提示 + 原始错误弱化 caption（沿用 D399 ReportLoadError 范式）。首次读取服务端清单时显示读取态（页头副标题 + 进度环），不再先闪空态；无记录时页头不放 CTA（与空态卡片重复的两个「开始第一次扫描」）、有记录时页头按钮改叫「新建扫描」。
+- **诊断页三处**（`src/shared/diagnosticRows.ts`）：① 引擎未响应建议分模式 —— 浏览器模式不再说「请点击顶部提示中的『重启引擎』」（浏览器里没有该提示），改为「请确认本地检测引擎已启动（默认端口 4567）后点『重新检测』；浏览器模式不会自动拉起后台进程」，桌面端保留原文案；② 台账仅「重复 1 行」（同一扫描被重复登记，`listScans` 按 scanId 去重）由「警告 + 损坏行会被跳过/留备份恢复」改为「正常 + 同一扫描被重复登记，列表展示时已按扫描 ID 自动去重，不影响使用」，坏行/尾部半行/落盘失败仍报异常；③ 行名「历史数据」→「本机历史」，避免 0 条本地记录与历史页 50 条服务端台账各说各话。
+- **i18n**（`zh.json` + `en.json` 同步）：新增 `home.loadingRecent`、`history.loading`、`history.newScan`、`history.serverUnavailableHint`、`diagnostics.engineDownAdviceWeb`、`diagnostics.ledgerDuplicateAdvice`；改写 `history.serverUnavailable`、`home.stats.totalScansHint`、`home.recentScansDesc`、`diagnostics.rows.history`。
+- **验证**：前端 **97 文件 / 782 用例全绿**（+8，见 TODO D408）；`typecheck:frontend` / `typecheck:tests` 通过、`eslint src` 0 问题、`complexity-guard` 通过（863 文件）、`nesting-guard --fix-baseline` 重生成（HomeRecent 7→5 移出基线，全量重扫补入 `scripts/ui-layout-check.mjs: 7`，基线 14 文件）、`npm run build` 成功、`npm run test:layout` **54/54**；真实台账（`/api/scans` 50 条 + High 报告 `HxaBbKTEAmNb`）双主题走查首页/历史/诊断/报告，并用 Playwright 拦 `/api/**` 造 502 复核降级态截图。
+- **真机复核（重新打包）**：`npm run build` 后 `npx tauri build --debug --no-bundle` 重建桌面壳（本机需显式注入 MSVC `cl.exe`/SDK 与 `RUSTUP_HOME` / `CARGO_HOME`，rustup 代理 `D:\Tools\rust\cargo\bin` 排在 `actual-bin` 前）→ 经 AppData 启动器拉起真机走查：WebView2 首页显示 **52 总扫描 / 117 漏洞 / 30 高危 / 10 目标**；历史页「共 52 条记录」+ 页头「新建扫描」（「仅本机」与「服务端」行合并正确）；诊断页 **11/11 正常、需关注 0 项**（桌面壳构建于 2026-12-19 03:39:36、后台进程「运行中 · v1.4.2」、「本机历史」行名生效）。
+- **边界**：`GET /api/scans` 默认只取最近 50 条（上限 500），首页统计与历史页同口径都只覆盖这 50 条，且 `data.total` 目前等于返回行数（非全量台账条数）——分页/全量计数未在本轮做；诊断页「本机历史」仍只检查本地 IndexedDB/旧 localStorage 缓存。
+
+### 2026-12-19 批次 D407 · 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复
+
+- **Benchmark-lab**：根因是上一轮 `HSQL_JAR` 指进 `tomcat9x/webapps/benchmark/WEB-INF/lib/`，先把 `webapps/benchmark` 空壳目录造出来且只含一个 jar → Tomcat 把已存在目录当已解压应用部署（无 class/web.xml），`/benchmark/*` 全 404 而 cargo.log 仍写部署完成。恢复默认 `.m2` 的 HSQLDB jar、清空壳目录重启两服务 → HTTP 200 → `benchmark-lab` ✅ 22.6s。
+- **多引擎 / 方言模板**：补齐 `D:\engines\jars`（H2 2.2.224、Derby 10.16.1.1、derbyshared、HSQLDB 2.7.4）→ `multi-engine-lab` ✅、`-no-waf` ✅（9/9 + 定库基线）、`-crs-pl1` ✅、`dialect-templates` ✅。
+- **Oracle 真机**：拉起本机停着的 `OracleServiceFREE` + 监听 → 等 PDB `freepdb1` 在监听器注册 READY 后 `oracle-lab` ✅（检测 + 拖库）。**MSSQL ×3** 仍因当前账户无权启动 `MSSQL$SQLI` 服务（Access denied）保持未跑。
+- **全量 e2e**：通过 39 / 跳过 0 / 失败 1（waf-lab 与 DVWA 抢 8099；`WAF_LAB_PORT=8199` 重跑 ✅）/ 未跑 3。
+- **`scripts/lib/labs.mjs`**：benchmark-app 配方补 `-Dtomcat.url=${BENCHMARK_TOMCAT_URL}`（archive 9.0.122，env 可覆盖；与 ci-benchmark.mjs 同口径），补注释说明 HSQL_JAR 不能指进 webapps；`ciBenchmarkWiring.guard.test.js` 加 D407-1/2。
+- **`scripts/labs.mjs`**：`fs.cpSync` → `copyTree`（mkdir+readdir+copyFile）：本机 `%TEMP%` 路径含非 ASCII，Node 22 Windows 下 cpSync 直接崩溃 / EIO，`labs --selftest`（gate:close 必过项）必挂；修后 13+4 条判据全过。
+- **facts**：服务端 4691 用例（4685 pass / 0 fail / 6 skip）、徽章 5459；README / `_facts.json` / 台账同步。
+- **收口与冒烟**：`gate:close` 57/57 项全过（含 `labs:selftest`、`lint`、`typecheck`、`server-coverage`）；短时 soak（5 分钟 / 20 采样）PASS；8h `acceptance:soak` 未跑。
+
+---
+
+### 2026-12-19 批次 D406 · 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍）
+
+- **清 3 条服务端单测红**（全量 4689 用例：4680 pass / 3 fail → **4683 pass / 0 fail / 6 skip**）：① `src/tests/useEvents.test.tsx` D402 夹具 3 处 `as any` 改为合法类型（`ScanEvent` 补 `ts` + `payload`、`wafSuggestion` 用 `WafDetectedPayload` 形状），castBudget 守卫 `src/tests` 94→91；② `docs/_complexity-baseline.json` 重生成（删 3 腐烂项 / 下调 11 / 新增 0，205 个函数），`complexityGuard.wiring.test.js` 形态-7 转绿；③ `server/tests/httpClient.protocol.test.js` 重定向 Location 改公网 IP 字面量 `93.184.216.34`（每跳 SSRF 走真实 DNS，本机 Fake-IP 下 example.com→198.18.2.17 被拦恒红；IP 字面量不解析、离线稳定）。
+- **`scripts/ui-layout-check.mjs`**：矩阵里去掉 D392 已移除的 `/exploit` 路由（无此路由 → 3 视口 × 双主题 6 条等 `#main-content` 超时，`test:layout` 长期红）；`--selftest` + `test:layout` 54 项全过。
+- **`facts:refresh`**：README 前端 723→774 / 服务端 4667→4689 / 覆盖率数字 / tests badge 5384→5457，`_facts.json`、`_facts.sources.json`、`docs/质量台账.md` 同步，`facts:check` 转绿。
+- **重测试实测**：`test:coverage:all` frontend exit 0（277.4s）+ server exit 0（312.2s）；`node e2e/run-all.mjs` 通过 28 / 跳过 9 / 失败 2 / 未跑 4（real-mysql-lab 被遗留 dedicated-lab 进程占用 8140、file-read MySQL 沙箱启动超时——均环境原因，停进程 / 单跑复验通过 → 可跑 30/30；未跑 4 缺 MSSQL/Oracle；跳过 9 需外部靶场或按设计）；`acceptance:desktop` 50/50；`acceptance:inject` corrupt-data + engine-crash 全过；`perf:gate` 3/3；`test:layout` 54 项、`test:history` 9 场景、`mutation:quick` PASS 无存活变异；`sqlmap-benchmark`（Python39 pip sqlmap 1.10.7→1.10.12 同版本）：11 场景双方均检中 8 / 仅引擎 3（orderby/time/stacked）/ 仅 sqlmap 0，请求 655 vs 688。新增证据 `e2e/vulnlab-lab/results/external-judge-2026-12-18-d156.md`。
+- **边界**：`acceptance:soak` 未跑；`check:all` 前序门禁全过、唯 `lint:rust` 因本机 cargo 无 `fmt` 子命令跑不了（`rustfmt --check` 单独通过）；sqlmap-benchmark 报告模板写死版本 1.10.7 与「347 vs 862」结论文字陈旧未改。
+
+---
+
+### 2026-12-19 批次 D405 · 安装 sqlmap 环境 + 桌面端默认路径 / 解释器解析修复
+
+- **安装**：sqlmap 1.10.12 装到 `server/tools/sqlmap`（FAQ 方式二默认回退目录，898 文件 / 14.5MB），`.gitignore` 新增 `server/tools/sqlmap/`；默认环境（不设 `SQLMAP_PATH` / `PYTHON_PATH`）下 `GET /api/sqlmap/status` → `available:true`。
+- **服务端**（`server/src/engine/sqlmapBridge.js`）：新增导出 `resolveInterpreter(env, platform)`（显式 `PYTHON_PATH` / `SQLMAP_PYTHON` 优先；Windows 默认 `python` 而非 `python3`——官方安装无 `python3.exe`，启动器最小 PATH 只带进 pythonw 同目录的 python.exe；非 Windows 仍 `python3`）与 `resolveSqlmapScript(env, dirname, cwd)`（`SQLMAP_PATH` 优先；否则按「源码形态 `server/src/engine` → 仓库根 `server/tools/sqlmap`」「`<cwd>/server/tools/sqlmap`（启动器 Popen cwd=仓库根）」「`<exe 目录>/tools/sqlmap`（打包预留）」取首个存在者）。原因：桌面端 sidecar 是 Node SEA 单文件 exe（`__dirname` = exe 所在目录），旧代码只算 `__dirname/../../tools/sqlmap` → `src-tauri/target/tools/...` 永远不命中，装好 sqlmap 仍报「未找到脚本」。同时把 `start()` 的 `buildArgs` 校验提到建会话之前（顺带修缺陷：此前非法输入会先建 scanId 再回 `code:0`，只被「未找到脚本」错误掩盖；装上 sqlmap 后 `sqlmapRoutes.test.js`「无 url 返回错误」立即复现）。
+- **文档**：`docs/faq.md` 更新 sqlmap 定位顺序与 Windows 解释器默认值，修正 `engines` → `engine` 路径笔误。
+- **验证**：新增 `server/tests/sqlmapBridge.resolve.test.js`（5 条：解释器显式/平台默认、`SQLMAP_PATH` 优先、源码形态 / SEA 回退 cwd / exe 同目录兜底）；sqlmap 相关 + 集合解析 / 接口清单 / 安全守卫 103 条测试全绿；重建 sidecar + 桌面端，以快捷方式同款启动器（Python39 pythonw、默认环境）复核：`/api/sqlmap/status` → `available:true`，扫描页 sqlmap 模式无「不可用」警告，真机单扫 `http://127.0.0.1:8140/product?id=1` 12.1s 完成 →「扫描完成 风险 高危 命中注入点 1 个 日志 30 条」，报告页「1 个漏洞（sqlmap）/ 参数 id 已确认注入（sqlmap）/ SQLMAP 日志 (30)」。复杂度 / 嵌套 / 死代码 / 架构 / 错误契约 / 模块引用 / README / 版本门禁全过；`lint` 该文件通过。
+- **边界**：`server/tools/sqlmap` 不入库，换机器需按 FAQ 重新安装或设 `SQLMAP_PATH`；`facts:check` 仍为既有红未处理。
+
+---
+
+### 2026-12-18 批次 D404 · 批量扫描放开 sqlmap 引擎 + 拖库（整批二次确认）
+
+- **服务端**：`server/src/api/sqlmapRoutes.js` 新增 `GET /api/sqlmap/:id/status`（`requireReport`，返回 `{code:0,data:{scanId,status,vulnCount,logCount}}`，未知 id → `SCAN_NOT_FOUND(2001)`「sqlmap 任务不存在或已结束」），供批量执行器轻量轮询；`openApi.js` SUMMARY 加 `get /sqlmap/{id}/status`（端点数 42→43），`openapi.d357.test.js` / `sqlmapRoutes.test.js` 补测；README 端点表与 `docs/api.md` 4.3 节同步；`sqlmapBridge.js` 找不到脚本的提示改为 `server/tools/sqlmap`（与界面警告一致）。
+- **前端**：新增 `src/shared/scanDestructive.ts`（`destructiveKind(engine, config, sqlmapConfig)`：sqlmap 的 dump / osShell / fileRead 或自带的 `enableExtract` → 破坏性）、`src/shared/sqlmapReport.ts`（`wrapSqlmapReport` 抽为纯函数，`useScan` re-export）；`batchRunner` 双引擎（`ENDPOINT_BASE` 端点前缀、`waitForScanEnd` 轮询 `/status`、`fetchBatchReport` 包装 sqlmap 报告、`mapStatus` 把 `killed → stopped` 归一、`stopBatchScan` 按会话引擎选停止端点）；`scanSession.startScanSession` 按引擎走 `/sqlmap/start`；`ScanBatchPanel` 去掉 sqlmap/拖库禁用，新增 `sqlmapConfig` 透传、引擎/破坏性 Alert 与 `handleStart → ScanBatchConfirmDialog`；新增 `src/components/ScanBatchConfirmDialog.tsx`；zh/en `batch` 段调整并加 `engineSqlmapNote` / `destructive.*` / `confirm.*`。
+- **真机实测发现并修复**：取消 sqlmap 整批确认弹窗时，关闭退场动画期间 `kind` 为 null 导致标题闪成「确认对整批目标开启「拖库」？」→ 用 `useRef` 记住最后一次非空 kind，新增单测「关闭退场期间不会闪成另一套确认文案」。
+- **验证**：sqlmap 可用环境（launcher 注入 `SQLMAP_PATH` / `SQLMAP_PYTHON`）→ 批量 1 条真跑完成、条目「已完成 1 个参数 0 个漏洞 查看报告」、报告页「SQLMAP 日志 (12)」；默认无 sqlmap 环境 → 引擎区显示「sqlmap 不可用…」、批量确认后条目可读失败「未找到 sqlmap 脚本… server/tools/sqlmap」、取消不启动。前端 **97 文件 / 774 测试全绿**，服务端 `sqlmapRoutes` / `openapi.d357` / `sqlmapBridge.args` 47 条全绿；`typecheck:frontend` / `lint` / 复杂度 / 嵌套 / 架构 / 重复代码 / 死代码 / 错误契约 / 模块可加载 / 版本 / README 等门禁通过。
+- **边界**：批量仍一次一个（串行）；sqlmap 的 osShell / fileRead 同样视为破坏性并原样透传；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
+
+### 2026-12-18 批次 D403 · 桌面端批量扫描：集合导入 + 串行队列
+
+- **服务端**（`server/src/api/collectionRoutes.js`）：新增 `POST /api/collection/parse`，只解析不发包——Burp XML / HAR / Postman / OpenAPI / 每行一个 URL 统一经 `parseRequestCollection(text, { includeRaw })` 归一成 `{method, url, label, raw}`；上限 500 条 / 32mb，非 http(s) 与越界方法进 `warnings`；缺 `text` 返回 400 + `1003`。顺带修 HAR 分支不校正 URL（裸域名 https 被报文重建降级成 http）；OpenAPI 端点数 41→42。
+- **前端**：`src/shared/scanBatch.ts`（清单上限 200、单批上限 50）、`scanBatchSlice` / `scanSession` / `scanStartError` / `batchRunner`（模块级串行执行器，切页不中断）、`ScanBatchPanel` / `ScanSideColumn`；`ScanPage` 右栏改用 `ScanSideColumn` 并加 sticky 溢出保护；zh/en `batch` 段。sqlmap 引擎或开启拖库时禁用并给出提示。
+- **真机实测发现并修复**：① 导入清单后右栏被 flex 压扁（`scrollHeight == clientHeight`），「开始批量扫描」被裁在窗口外且滚不动 → 两个面板改为自然高度、超出交给右栏滚动，导入成功后自动滚入可视区（含面板已展开时再导入）；② 顶栏呼吸灯在批量两条扫描交接的间隙熄灭 → 改为 `status === 'running' || batchRunning`；③ 英文界面「Batch scan（2）」全角括号与「1 params」→ 计数文案走 i18n、参数/漏洞计数改中性写法。
+- **验证**：真机（靶场 `127.0.0.1:8140`）粘贴 3 条串行得 2 / 3 / 0 漏洞、切到历史页不中断；5 条跑到第 4 条时「停止整批」→ 第 4 条已停止、第 5 条已跳过；HAR 经原生文件对话框导入；sqlmap 下禁用提示正常。前端 **97 文件 / 768 测试全绿**，服务端相关 42 条全绿；`typecheck:frontend` / `lint`（4 个既有 warning）/ 复杂度 / 嵌套 / 架构 / 重复代码门禁通过。
+- **边界**：首版不支持 sqlmap 引擎与拖库；`typecheck:tests` 与 `facts:check` 为 HEAD 既有红，本次未处理。
+
+---
+
+### 2026-12-18 批次 D402 · 真机实测体验修复（终态会话 SSE 噪音 / 地址跨路由保留 / 报错提示 / PoC 说明去内部名）
+
+- **终态会话不再重开 SSE**（`src/hooks/useEvents.ts`）：回到扫描页时若当前会话已 `completed / stopped / error`，不再按 scanId 重订阅；终态下收到的「扫描不存在或已结束」型 `scan_error`（`SCAN_NOT_FOUND=2001`）视为订阅噪音不入事件流。真机实测旧行为会让已完成扫描冒出「错误 2 个」、总耗时从 11.2s 被拉到 5m57s。
+- **目标地址跨路由保留**：`formUrl` / `setFormUrl` 移入 `scanStore`（`reset()` 时清空），离开扫描页再回来输入框不再被清空。
+- **可操作提示**：启动扫描返回 `INVALID_PARAM` 且消息含 URL 时追加 `scan.errors.urlFormatHint`（「请填写以 http:// 或 https:// 开头的完整地址…」）；新增 `ClosableAlert`，提示框关闭按钮 aria-label 跟随界面语言（中文界面不再出现英文 "Close"）。
+- **内部标记不进用户界面**：诊断页引擎版本不再透出 `versionSource`（如 `env:ENGINE_VERSION`）；`server/src/engine/pocBuilder.js` 的 PoC 说明不再出现内部函数名 `buildInjectionRequest` 与配置键 `pocRedactAuth`（改为「由引擎按扫描时的实际请求还原」「凭据头（Cookie / Authorization 等）已脱敏」，note 为空时不留前导分号）。
+- **验证**：新增 `src/tests/useEvents.test.tsx`，`src/tests/scanPage.test.tsx` 补「离开再回来目标地址保留」。
+
+---
+
+### 2026-12-18 批次 D401 · 收起扫描页侧栏说明面板 + 报告页 AI 行补流水线说明
+
+- **扫描页右栏**（`ScanSidebar` / `CyberPanel`）：`CyberPanel` 新增 `collapsed` 属性（只渲染头部）；「授权与扫描边界」「CI 门禁退出码」两块改为可折叠且默认收起，手风琴（一次只开一块，`aria-expanded` 与展开/收起 aria-label 跟随界面语言）。原因：空闲态右栏比左侧向导高出一大截，左下方空出约 300px 白。
+- **报告页 AI 行**（`AiReportSection`）：右侧补 `reportExport.aiPipelineHint` 流水线说明（原来右半边全空，用户不知道点了会得到什么）。
+- **验证**：新增 `src/tests/scanSidebar.test.tsx`、`src/tests/aiReportSection.test.tsx`；zh/en 文案同步。
+
+---
+
+### 2026-12-18 批次 D400 · 真机验收修复（注释泄漏 / 事件行 [object Object] / 扫描页留白与滚动遮挡 / 英文单复数）
+
+- **注释泄漏**：`ReportVerdictHint` 里一行 `// [D399] …` 写进了 JSX 子节点被当成页面文字渲染 → 移到函数外；标签沿用 `report.overview`（「报告概览」）。
+- **事件行 `[object Object]`**：D399 的 320 字符截断把 `ReactNode` 用 `String(...)` 转成字符串，`http_request` 行整屏变成 `[object Object]` → 改为 CSS 两行截断（`-webkit-line-clamp: 2`），完整原文放 `title`（最多 2000 字符），复制 / 下载日志仍走 `formatEvents` 全量。
+- **扫描页留白与滚动遮挡**：结果卡 + 进度区收进左栏（右栏 sticky 比左栏高约 300px 的留白消失）；结果卡 `scrollMarginTop: 96`，`scrollIntoView` 不再把「扫描完成」标题顶到固定导航栏底下。
+- **导出工具条**：拖库不可用提示 `dumpHint` 直接跟在拖库按钮后面，不再另起一行留白。
+- **英文单复数**：`eventsCount` / `injectionPointCount` / `vulnCount` / `vulnCountSqlmap` / `history.subtitle` / `history.vulns` 补 `_one` / `_other`；`scan.builtinStatus` 改写为中性措辞。
+- **验证**：新增 `src/tests/eventTimelinePreview.test.tsx`、`src/tests/reportVerdictHint.test.tsx`。
+
+---
+
+### 2026-12-18 批次 D399 · 用户视角体验修复（结果卡前置 / 事件日志截断 / 报告工具栏与失败页）
+
+- **扫描页**：结果卡移到进度区之前，并在 `completed / stopped` 时自动 `scrollIntoView`——扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
+- **事件时间线**：单行预览截断到 320 字符，完整原文放 `title` 悬停可见（引擎原始事件常夹带 3000+ 字符的 HTML / JSON）。
+- **报告页**：页头改用 `PageHeader`；竖向三块按钮收成一层横向工具条（`ReportExportBar`）；返回 / 刷新 / 续跑拆到 `ReportHeaderActions`；加载失败改用 `ReportLoadError`（人话提示 + `report.loadErrorHint` 指引 + 重试 / 回首页），不再直接显示 axios 原文；`AiReportSection` 标题与按钮同排；新增 `report.overview`（「报告概览」，避免与页头「检测报告」重名）。
+- **验证**：浅色 / 暗色两版报告加载失败页截图目检。
+
+---
+
+### 2026-12-18 批次 D398 · 对标同类项目优化前端（Hero 工作流预览 / 强度卡片 / 扫描摘要 / 暗色报告对比度）
+
+- **首页 Hero**：右侧新增终端风「本地扫描工作流」预览卡 `HeroPreview`（引擎 / 检测 / 报告 / 自动化四行 + 授权脚注，纯展示无副作用），Hero 改两栏网格填补右侧留白。
+- **扫描强度预设**：三档 `ToggleButton` 加图标与短标签（`scan.presetTagQuick/Standard/Deep`），`fullWidth`，未选时按 `standard` 高亮（`ScanWizardControls`）。
+- **扫描页右栏**：新增「本次扫描摘要」`ScanSummaryPanel`（目标地址 / 检测引擎 / 扫描强度 / 自动发现）；`ScanWizardHeader` 改用 `PageHeader`（新增 `titleEnd` 属性放 `InfoHint`）。
+- **报告对比度**：`VulnDetail` 的复制框与 PoC 块由固定 `#f5f5f5` / `#1e1e1e` 改为 `--cy-bg` / `--cy-text` 变量；`index.css` 把 `bg-gray-50` / `text-gray-700` 等旧 Tailwind 固定色类统一覆写为 `--cy-*` 变量，`terminal-block` 补浅色样式。
+- **验证**：首页浅色、扫描页暗色截图目检。
+
+---
+
+### 2026-12-18 批次 D397 · AI 报告读取支持台账兜底，修复桌面端报「扫描任务不存在」
+
+- **问题**：桌面端 Worker 模式下扫描结束后内存镜像会按 TTL 回收（`scans` 里已无该 id），`POST /api/scan/:id/report/ai` 只查 `sm.scans` ⇒ 已完成扫描也回 404「扫描任务不存在」。
+- **修法**：`server/src/api/reportAiRoutes.js` 新增 `resolveReportForAi`——内存 `sm.getReport` 优先，未命中读台账 `readReport(scanId)` 并 `attachTriage`；错误 → HTTP 状态映射拆成 `aiErrorStatus` / `respondAiError`（429 / 404 / 409 / 503 / 502）。
+- **验证**：新增 `server/tests/reportAiLedgerFallback.test.js`。
+
+---
+
+### 2026-12-18 批次 D396 · 前端视觉美化（环境光晕 / 玻璃顶栏 / 卡片层次 / 主题按钮）
+
+- **环境光晕与点阵**：`index.css` 给 body 叠低饱和径向渐变（暗色偏青紫、浅色偏蓝紫）+ 顶部椭圆遮罩点阵；`::selection`、滚动条、字体平滑同步。
+- **玻璃顶栏**：`TopBar` 改 `position: sticky` 半透明渐变 + `backdrop-filter: blur(18px) saturate(160%)` + 底部投影（暗 / 浅两套）。
+- **组件层次**：`App.tsx` 的主题覆写按明暗拆成 `buildThemeComponents(dark)`（主按钮 `PRIMARY_BTN_*`、输入框 `INPUT_FIELD_*`、卡片 `CARD_*`、进度条 / 滚动条分别取色）；`.glass` 改渐变玻璃 + 内高光；`CyberPanel` 头部、`CyberStat` 图标底、`PageHeader`、`HomeGuide`、`TopNav` 激活态渐变、`HistoryRowCard` 悬停阴影、Hero `heroRootSx` / `ctaSx` 跟随主题；`LlmSettingsSection` 对缺失 `apiClient.llmSettings` 的测试 / 精简环境静默跳过。
+- **验证**：首页浅色、暗色两版截图目检。
+
+---
+
+### 2026-12-18 批次 D395 · 扫描页高级设置新增 LLM API 配置与热重载
+
+- **背景**：AI 报告此前只能通过 `AI_REPORT_*` 环境变量启用，桌面端用户没有可填入口。
+- **服务端**：新增 `server/src/services/llmSettings.js`——设置落盘 `<ledger>/llm-settings.json`（`SQLI_LLM_SETTINGS_FILE` 可覆盖），字段 `apiBase` / `apiKey` / `models{analyst,writer,reviewer}`（默认模型与 ReportAI 历史默认一致）；`maskApiKey` 只回 `****末4位`；`saveLlmSettings` 校验 `apiBase` 必须 http(s)，`apiKey` 留空沿用已保存 Key、`clearKey: true` 清除；`applyLlmSettingsToEnv` 启动时只补齐未设置的环境变量、保存时强制回写。新增 `server/src/api/settingsRoutes.js`：`GET /api/settings/llm`、`PUT /api/settings/llm`（保存后 `reloadAiConfig()` 立即生效，无需重启）；`loadEnv.js` 在业务模块求值前套用已存设置。
+- **前端**：新增 `LlmSettingsSection`（接口地址 / API Key / 三角色模型，挂进 `ScanConfigPanel` 高级设置）；`apiClient.llmSettings.get()/save()`；zh/en 文案与 README 端点表、`docs/api.md` 同步。
+- **验证**：新增 `server/tests/llmSettings.test.js`、`src/tests/llmSettingsSection.test.tsx`；`server/tests/openapi.d357.test.js` 同步。
+
+---
+
+### 2026-12-18 批次 D394 · 修复白天 / 浅色主题多处低对比度与深底失配
+
+- **问题**：白天模式下顶栏两支都是暗底、主色仍是霓虹青 `#00d4ff`（白底上 < 2:1）、Hero `.glass` 写死暗底（深色标题落在深灰底上）、`InfoHint` Popover 固定深底上正文仍是深色，导航 / 链接 / 帮助图标发白看不清。
+- **修法**：`App.tsx` 色盘按模式分流 `DARK_PALETTE_EXTRA` / `LIGHT_PALETTE_EXTRA`（浅色 primary `#0369a1`、secondary `#6d28d9`、error `#dc2626`、warning `#b45309`、success `#15803d`、info `#0369a1`）；`TopBar` 按实际生效主题取白底深字 / 暗底浅字；`TopNav` / `TopBarControls` / `MobileNavigation` / `HelpCenter` / `OnboardingTour` / `InfoHint` 的固定色改走 `--cy-*` 变量；`InfoHint` Popover 正文显式 `#e2e8f0`；`index.css` 补 `[data-theme='light'] .glass` 浅色玻璃。
+
+---
+
+### 2026-12-18 批次 D393 · 修复暗色 / 浅色主题低对比度文字看不清
+
+- **问题**：暗色 `text.secondary` `#64748b` 在 `#0a0e16` / `#111827` 上约 3.7:1；浅色 `text.disabled` 默认 `rgba(0,0,0,0.38)` 约 2.8:1；事件时间线 / sqlmap 日志写死 Material 旧色板（`#1565c0` / `#2e7d32` / `#374151` …），在暗色终端底 `#0b0d13` 上只有 2~3:1；报告风险等级文字（Low `#2e7d32`）在暗卡片上约 2.6:1。
+- **修法**：`App.tsx` 暗色 `text.secondary → #94a3b8`（≈6.4:1）、`disabled → #7d8ba1`（≈4.9:1），浅色 `disabled → #64748b`（≈4.8:1）；`progressUtils.tsx` 的 `EVENT_STYLE` / `LOG_COLOR` / `renderSecondary` 与 `ReportPage.tsx` 的 `SQLMAP_LOG_COLOR` 改走 `--cy-*` 变量；`cyber.css` 提亮 `--cy-text-faint`（`#64748b → #8494ab`）并新增 `--risk-text-critical/high/medium/low`（暗 / 浅两套）；`ReportSummarySection` 风险等级文字改用该变量。
+- **验证**：`src/tests/liveActivity.test.tsx`、`src/tests/progressUtils.test.tsx` 期望值同步。
+
+---
+
+### 2026-12-18 批次 D392 · 移除利用台前端入口
+
+- **改动**：从顶栏导航、路由表和报告详情「在利用台打开」按钮中移除 `/exploit` 入口；`src/pages/ExploitPage.tsx` 与后端 `/api/exploit/*` 保留，便于以后恢复。
+- **边界**：服务端 `EXPLOIT_ENABLED` / `AUTH_DECLARATION_STRICT` 门控未改；CLI/MCP/REST 利用能力不受影响。
+
+---
+### 2026-12-18 批次 D391 · 无参数目标自动发现：给一个根 URL 就能扫描
+
+- **问题与修法**：扫描页只填根 URL（无 query / Body / Cookie / Header 参数）时，默认 0 注入点 ⇒ 立即 `inconclusive`；新增纯函数 `planBareTargetDiscovery`，仅在此形态自动补 `crawlDepth=1 + crawlForms=true`（首页同域链接 + 表单，受既有 20 页/层、50 页总量上限约束）。显式参数、快速预设、手动爬虫/参数挖掘、sqlmap 引擎一律不覆盖；CLI / API 默认行为零变化。
+- **接线与复杂度**：`ScanPage` 启动链路统一套用；`ScanWizard` 显示开关和「本次将自动发现」提示（拆为 `ScanAutoDiscovery` 组件）；`useScanFormGuard` 把关闭自动发现视为未保存。`ScanPage` / `ScanWizardInner` 已贴复杂度基线，启动请求与 URL 粘贴识别分别外移到 `useScanStartRequest` / `useScanUrlInput`，两者行数与圈复杂度均下降。
+- **验证**：真靶场 `dedicated-lab` 根 URL：基线 0 点 / 0 洞 / `inconclusive`；自动发现等价参数（真 CLI `--crawl 1 --level 1 --forms`，未提 request budget）实测 8 个注入点、21 条命中、verdict=`vulnerability_detected`、exit 2。前端新增 7 条纯函数守卫 + 3 条组件/页面接线测试，全部通过；`typecheck` / `complexity:guard` 通过。
+- **口径边界**：自动发现只扩大「找点位」面，不把未测面写成无漏洞；不自动开启 `paramMine` / `testPath` / `testHeaders` / level 提升。
+
+---
+### 2026-12-18 批次 D390 · 专属靶场（dedicated-lab）：8 注入面 + 3 参数化安全对照 + 正常商城外观
+
+- **靶场本体**（`e2e/dedicated-lab/`）：零外部依赖（sql.js / SQLite WASM），只监听 `127.0.0.1`，默认端口 8140。对外是正常「优选商城」：首页商品列表、搜索、登录、会员中心、商品详情与评价，页面不标注靶点；靶场控制台挪到 `/__lab`（页脚「站点说明」低调入口），列真值卡片、手动表单/curl 与扫描命令。`/__lab/health` `/__lab/targets` `/__lab/stats` `/__lab/reset` 提供真值清单、按路径计数与数据重置。
+- **注入面覆盖（8）**：`query-num`（`/product?id=`）、`query-str`（`/search?q=`）、`form-login`（`POST /login` 双字段）、`json-body`（`POST /api/item`）、`cookie-uid`（Cookie `uid`，level 2）、`header-xff`（`X-Forwarded-For`，`--test-headers`）、`path-seg`（`/user/1/profile`，`--test-path`）、`second-order`（`POST /comment` 参数化存储 → `GET /panel` 读取最新评论拼接触发）。
+- **安全对照（3）**：`/safe/product` `/safe/search` `/safe/login` 与注入点同表同形态，仅改为预编译绑定参数，验收要求 0 误报。
+- **报错页形态**：SQL 报错 HTTP 200 页内回显 `Query failed: ...`（sqli-labs 形态），避免 500+JSON 被 prefilter 误剪；CSS 外链 `/assets/lab.css`，防止基线页与报错页共享内联 CSS 前缀被 `prefilterSimilar` 判同构（开发时实测 `path-seg` 两点被剪，外链后恢复 union/error/boolean 三通道）。
+- **自动验收**（`verify.mjs` / `npm run lab:dedicated:verify`）：自起临时端口靶站，逐靶点 spawn 真 CLI（`--format json`），断言注入点必中（参数/技术位匹配）、安全对照 0 误报、结论非 inconclusive、靶站侧对应路径请求计数增长；默认 4 路并发，`--only` / `--list` 可筛选，产物落 `results/`。
+- **接线与文档**：`package.json` 增 `lab:dedicated` / `lab:dedicated:verify`；`e2e/run-all.mjs` 注册 `dedicated-lab`（`deps: []`）；`e2e/README.md`、`README.md` 增入口说明；`.gitignore` 忽略 `results/` 与 `results.prev-*/`。
+- **验证**：`npm run lab:dedicated:verify` **11/11 通过**（4 路并发约 50s；注入点 8/8 命中、安全对照 0 误报、靶站侧计数全部增长；商城外观改造后原样重跑仍 11/11）；`gate:fast` **19/19**、`orphanScripts.guard` 5/5、`e2e/run-all.mjs --list` 已收录 `dedicated-lab`；`refs` / `e2e-wiring` / `readme:check` / `changelog:index` / `nesting` / `complexity` / `deadcode` 均通过。
+
+---
+
+### 2026-12-17 批次 D389 · MCP 拖库参数与报告落盘、SQLite/JSON 报错检测修复
+
+- **MCP 拖库/定库参数补齐**：`run_scan` 的 schema 新增 `dbms` / `unionCols`（1..200）/ `hex` / `knownPoint`（`{param, quote?, paren?, techniques?}`）/ `dumpWhere`（禁分号，≤2000）/ `extractScope`（模式白名单，隐含开启 `enableExtract`）；经 `applyDumpParams` 透传到 `sanitizeStart` 既有白名单，`extractScope` 只搬运 `mode/keyword/user/dbs/tables/cols/excludeDbs/excludeSysdbs`，不接受夹带 `blindDump`（盲注拖库仍须顶层 `blindDump: true` 且用户明确同意）；schema 常量 `MCP_DUMP_SCHEMA_PROPERTIES` 抽出，`buildTools` 有效行数保持 151 行基线。
+- **MCP 报告落盘 `save_report`**：工具集 10→11。把 `get_report` 同源内容（json/markdown/md/html/csv/sarif/db-json）落盘并返回 `{scanId, format, savedPath, reportDir, bytes, chars, savedAt}`；默认目录 `<cwd>/reports/mcp`（`SQLI_MCP_REPORT_DIR` 可覆盖），`fileName` 只允许纯文件名（拒绝 `/ \ ..` 与控制字符，≤160 字符），缺省 `<scanId>.<ext>`；`get_report` / `save_report` 共用 `validateReportFormat` / `renderReportContent`；`createSaveReportTool` 独立成函数守住 `buildTools` 行数基线。
+- **SQLite / JSON 报错检测与定库**：`server/src/core/errorSig.js` 的 `near "..." syntax error` 正则允许 JSON 转义反斜杠（`near \"...\"`）；`server/src/engine/payloads/index.js` 的 SQLite DBMS 指纹补 `near ... syntax error` / `SQL logic error`。桌面靶场 JSON 接口 `/api/item` 扫描由 `[boolean,union]` → `[boolean,error,union]`（dbms=SQLite）；`/search`、`/login` 报错通道同样命中并带 `vuln.dbms=SQLite`。
+- **文档/清单同步**：工具数 10→11 与 `save_report`/拖库参数同步到 `AGENTS.md`、`README.md`、`skills/sqli-scan/SKILL.md`、`docs/agent-装载.md`、`docs/api.md`、`.claude-plugin/plugin.json`、`server/bin/cli/help.js`；测试期望列表同步 `server/tests/mcp.server.test.js`、`server/tests/healthRoutes.test.js`（11 个工具）。
+- **构建配置**：`vite.config.ts` 的 `/api` 代理目标支持 `VITE_API_PROXY_TARGET` 覆盖；dev watcher 用路径段判据忽略 `node_modules` / `dist*` / `.verify-labs` / `server/data` 等重型目录，避免 Vite 8 dev server 扫描卡死。
+- **验证**：新增 `server/tests/mcp.d389.dumpSave.test.js` 4 例、`errorSig.specificity.test.js` 补 SQLite JSON 转义报错用例；服务端 **4667 用例（4661 pass / 0 fail / 6 skip）**、前端 **712/712**（87 文件）；`gate:fast`、`agent:check`、`complexity:guard`、`readme:check`、`facts:check` 通过。实跑：靶场 `/api/item` 三通道命中（exit 2）、MCP `run_scan(dump:true, dbms:'SQLite', unionCols:5, hex:true)` + `save_report` 落盘 10798 bytes、CLI `--dump --dbms SQLite --union-cols 5` 得 `databases=["main"]`、`tables={main:["products","users","secrets"]}` 与实际行数据。
+
+---
 
 ### 2026-12-17 批次 D388 · 本地靶场实测与 WebView2 未保存确认框修复
 

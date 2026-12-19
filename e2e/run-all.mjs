@@ -90,6 +90,10 @@ const LABS = [
   { name: 'dialect-templates', desc: '方言模板真机可执行性 + 反证（H2/HSQLDB/Derby/MonetDB，真 JDBC）', entry: 'e2e/multi-engine-lab/verify-dialect-templates.mjs', deps: ['java'], env: multiEngineJarEnv },
   { name: 'tamper-matrix', desc: 'tamper × WAF 规则绕过矩阵', entry: 'e2e/tamper-matrix/tamper-test.mjs', deps: [] },
   { name: 'real-world-lab', desc: '拟真靶场（登录/搜索/上传，PGlite 内置）', entry: 'e2e/real-world-lab/verify.mjs', deps: [] },
+  // [D390] 专属靶场：零外部依赖（sql.js/SQLite），11 靶点 = 8 注入面（query/str/form/json/cookie/
+  // header/path/二阶）+ 3 参数化安全对照；外观是正常的「优选商城」，控制台低调放在 /__lab，
+  // 逐靶点 spawn 真 CLI 断言「有洞必中、无洞零误报」+ 靶站侧请求计数增长。不替代外部裁判。
+  { name: 'dedicated-lab', desc: '专属靶场（正常商城外观 + 8 注入面 + 3 参数化对照，SQLite 内置）', entry: 'e2e/dedicated-lab/verify.mjs', deps: [] },
   { name: 'real-mysql-lab', desc: '真实 MySQL 驱动靶场验证', entry: 'e2e/real-mysql-lab/verify.mjs', deps: ['sandbox'] },
   // [D95] D93 的参数名注入真靶场：自带幂等夹具（自建 paramname_lab + 种子），
   // 只要有可连的 mysqld 就能真跑（原先复用 blackbox_lab 表 ⇒ 未跑过黑盒靶场的环境永久 SKIP）。

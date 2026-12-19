@@ -19,6 +19,22 @@ export interface EventTimelineProps {
   running?: boolean;
 }
 
+// [D399] 单行预览截断：引擎原始事件会夹带整段 HTML/JSON（常见 3000+ 字符），
+// 原样铺进终端会把控制台撑成横向滚动的乱码墙 —— 普通用户根本读不下去。
+// 截断靠 CSS 行数限制（maxLines）而不是把 ReactNode 转字符串：
+//   真机验收发现 `String(renderPointActivityLine(...))` 会把 <span> 节点变成
+//   "[object Object]"，整屏 http_request 行全部失去 method/url/status —— 比原来的乱码更糟。
+// 完整原文放 title 悬停可见，复制/下载日志仍走 formatEvents 拿全量。
+const MAX_TITLE_CHARS = 2000;
+const MAX_LINES = 2;
+
+function eventTitle(e: ScanEvent): string | undefined {
+  const raw = typeof e.payload === 'string' ? e.payload : (() => {
+    try { return JSON.stringify(e.payload) ?? ''; } catch { return ''; }
+  })();
+  return raw.length > MAX_LINES * 160 ? raw.slice(0, MAX_TITLE_CHARS) : undefined;
+}
+
 export default function EventTimeline({ events, running = false }: EventTimelineProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -88,16 +104,30 @@ export default function EventTimeline({ events, running = false }: EventTimeline
         {events.map((e) => {
           const style = getEventStyle(e.type);
           const stableKey = typeof e.seq === 'number' ? e.seq : `${e.ts}-${e.type}-${e.scanId ?? ''}`;
+          const line = renderPointActivityLine(e, t) ?? renderSecondary(e, t) ?? '';
           return (
             <Box key={stableKey} className="evt-row" sx={{ display: 'flex', gap: 1.5, alignItems: 'baseline' }}>
-              <Typography component="span" variant="caption" sx={{ color: 'text.disabled', flexShrink: 0 }}>
+              <Typography component="span" variant="caption" sx={{ color: 'var(--cy-text-dim)', flexShrink: 0 }}>
                 {e.ts}
               </Typography>
               <Typography component="span" variant="caption" sx={{ color: style.color, fontWeight: 700, flexShrink: 0, minWidth: 132 }}>
                 {e.type}
               </Typography>
-              <Typography component="span" variant="caption" sx={{ color: 'text.secondary', minWidth: 0 }}>
-                {renderPointActivityLine(e, t) ?? renderSecondary(e, t)}
+              <Typography
+                component="span"
+                variant="caption"
+                title={eventTitle(e)}
+                sx={{
+                  color: 'var(--cy-text)',
+                  minWidth: 0,
+                  wordBreak: 'break-word',
+                  display: '-webkit-box',
+                  WebkitBoxOrient: 'vertical',
+                  WebkitLineClamp: MAX_LINES,
+                  overflow: 'hidden',
+                }}
+              >
+                {line}
               </Typography>
             </Box>
           );
