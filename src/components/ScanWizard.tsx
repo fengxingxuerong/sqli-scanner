@@ -120,6 +120,10 @@ function ScanWizardInner(props: ScanWizardProps) {
             onChange={(v) => onAutoDiscoverChange?.(v)}
           />
 
+          {/* [D409] 引擎选择常驻主区（原先埋在「高级设置」折叠里，小白找不到 sqlmap）：
+              目标地址 → 选引擎（内置快速 / sqlmap 深度检测）→ 强度 → 一键开始 */}
+          <Box sx={{ mt: 3 }}><EnginePicker engine={engine} running={running} onEngineChange={onEngineChange} /></Box>
+
           {/* [D107] 扫描强度三档：原本预设 chips 埋在「高级设置」折叠里，
               新用户第一次打开只看到一个 URL 框，不知道该选多重。提到主区后，
               「快 / 标准 / 深」一眼可选，选中档位即时显示它改了什么。 */}
@@ -151,13 +155,6 @@ function ScanWizardInner(props: ScanWizardProps) {
           <Collapse in={advancedOpen}>
             <Box className="pt-2 space-y-4">
               <Divider />
-              {/* [D85] 引擎选择区拆至 ../EnginePicker（含 sqlmap 预检） */}
-              <EnginePicker
-                engine={engine}
-                running={running}
-                onEngineChange={onEngineChange}
-              />
-
               <TargetForm
                 url={url} method={method} bodyText={bodyText}
                 cookieText={cookieText} headerText={headerText}

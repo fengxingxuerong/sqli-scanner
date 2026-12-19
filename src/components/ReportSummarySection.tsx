@@ -12,6 +12,7 @@ import ValidityBanner from './ValidityBanner';
 import CyberPanel from './cyber/CyberPanel';
 import CyberStat from './cyber/CyberStat';
 import RiskRing from './RiskRing';
+import SqlmapTechChart from './SqlmapTechChart';
 
 // 风险等级 → 颜色（与 ReportPage 原 RISK_COLORS 一致，导出供 ReportPage 复用防漂移）
 // 注：为保证漏洞列表卡片与摘要卡片的 WCAG 对比度一致，采用 ReportPage 原值（AA 达标）。
@@ -45,6 +46,58 @@ interface Props {
   onToggleCharts: () => void;
 }
 
+// [D409] 单条技术分布条（自 ReportSummarySection 抽出的展示子组件：给 sqlmap 图表分支
+// 腾出函数体/圈复杂度预算，避免主函数突破存量基线）。
+function TechniqueBar({ tech, count, max }: { tech: string; count: number; max: number }) {
+  const { t } = useTranslation();
+  return (
+    <Box className="flex items-center" sx={{ gap: 1.5 }}>
+      <Typography
+        variant="caption"
+        sx={{ width: 130, flexShrink: 0, textAlign: 'right', color: 'text.secondary', lineHeight: '18px' }}
+      >
+        {t(`technique.${tech}`, { defaultValue: tech })}
+      </Typography>
+      <Box sx={{ flex: 1, height: 18, borderRadius: 1, backgroundColor: 'var(--cy-line)', overflow: 'hidden' }}>
+        <Box
+          sx={{
+            width: `${max > 0 ? (count / max) * 100 : 0}%`,
+            height: '100%',
+            backgroundColor: TECHNIQUE_COLORS[tech] || '#888',
+            transition: 'width 0.4s ease',
+          }}
+        />
+      </Box>
+      <Typography variant="caption" sx={{ width: 36, flexShrink: 0, textAlign: 'right', fontWeight: 600 }}>
+        {count}
+      </Typography>
+    </Box>
+  );
+}
+
+// [D409] 风险卡下方元信息 chips（漏洞数/DBMS/注入点/时间）抽成子组件，压主函数圈复杂度
+function SummaryMetaChips({ report, isSqlmap, effectiveVulnCount }: {
+  report: ReportModel; isSqlmap: boolean; effectiveVulnCount: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const fmt = (iso: string | undefined) =>
+    iso ? new Date(iso).toLocaleString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US') : '';
+  return (
+    <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
+      <Chip
+        label={isSqlmap
+          ? t('report.vulnCountSqlmap', { count: effectiveVulnCount })
+          : t('report.vulnCount', { count: effectiveVulnCount })}
+        color={effectiveVulnCount > 0 ? 'error' : 'success'}
+        size="small"
+      />
+      <Chip label={report.dbms || t('report.unknownDbms')} variant="outlined" size="small" />
+      <Chip label={t('report.injectionPointCount', { count: report.points?.length || 0 })} variant="outlined" size="small" />
+      <Chip label={fmt(report.startedAt)} variant="outlined" size="small" />
+    </Stack>
+  );
+}
+
 export default function ReportSummarySection({
   report,
   isSqlmap,
@@ -52,7 +105,7 @@ export default function ReportSummarySection({
   chartCollapsed,
   onToggleCharts,
 }: Props) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const vulns: Vulnerability[] = useMemo(() => report.vulns || [], [report.vulns]);
   const sqlmapVulns: SqlmapVulnEntry[] = (report.sqlmap?.vulns || []).filter((v) => !!v && !!v.raw);
   const riskLevel = report.riskLevel || 'Low';
@@ -92,8 +145,6 @@ export default function ReportSummarySection({
     };
     return { techniqueEntries, maxTechCount, riskRing, ringSegments, totalVulns, ringCirc, ringRadius, riskCounts };
   }, [vulns]);
-  const fmt = (iso: string | undefined) =>
-    iso ? new Date(iso).toLocaleString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US') : '';
 
   return (
     <>
@@ -118,18 +169,7 @@ export default function ReportSummarySection({
                 <Typography variant="h6" sx={{ fontWeight: 600 }}>
                   {report.target?.baseUrl || t('report.unknownTarget')}
                 </Typography>
-                <Stack direction="row" spacing={2} sx={{ flexWrap: "wrap" }}>
-                  <Chip
-                    label={isSqlmap
-                      ? t('report.vulnCountSqlmap', { count: effectiveVulnCount })
-                      : t('report.vulnCount', { count: effectiveVulnCount })}
-                    color={effectiveVulnCount > 0 ? 'error' : 'success'}
-                    size="small"
-                  />
-                  <Chip label={report.dbms || t('report.unknownDbms')} variant="outlined" size="small" />
-                  <Chip label={t('report.injectionPointCount', { count: report.points?.length || 0 })} variant="outlined" size="small" />
-                  <Chip label={fmt(report.startedAt)} variant="outlined" size="small" />
-                </Stack>
+                <SummaryMetaChips report={report} isSqlmap={isSqlmap} effectiveVulnCount={effectiveVulnCount} />
               </Stack>
             </Grid>
           </Grid>
@@ -173,8 +213,16 @@ export default function ReportSummarySection({
         </Grid>
       </Grid>
 
-      {/* 可视化图表：技术分布条形图 + 风险等级环形图 */}
-      {vulns.length === 0 ? (
+      {/* 可视化图表：sqlmap 报告走技术分布专用图（无分级风险）；内置引擎走原有双图 */}
+      {isSqlmap ? (
+        sqlmapVulns.length === 0 ? (
+          <Alert severity="info" variant="outlined" className="mb-4">
+            {t('report.charts.noData')}
+          </Alert>
+        ) : (
+          <SqlmapTechChart vulns={sqlmapVulns} />
+        )
+      ) : vulns.length === 0 ? (
         <Alert severity="info" variant="outlined" className="mb-4">
           {t('report.charts.noData')}
         </Alert>
@@ -198,29 +246,7 @@ export default function ReportSummarySection({
                 {!chartCollapsed && (
                   <Stack spacing={1.5}>
                     {techniqueEntries.map(([tech, count]) => (
-                      <Box key={tech} className="flex items-center" sx={{ gap: 1.5 }}>
-                        <Typography
-                          variant="caption"
-                          sx={{ width: 130, flexShrink: 0, textAlign: 'right', color: 'text.secondary', lineHeight: '18px' }}
-                        >
-                          {t(`technique.${tech}`, { defaultValue: tech })}
-                        </Typography>
-                        <Box
-                          sx={{ flex: 1, height: 18, borderRadius: 1, backgroundColor: 'var(--cy-line)', overflow: 'hidden', }}
-                        >
-                          <Box
-                            sx={{
-                              width: `${maxTechCount > 0 ? (count / maxTechCount) * 100 : 0}%`,
-                              height: '100%',
-                              backgroundColor: TECHNIQUE_COLORS[tech] || '#888',
-                              transition: 'width 0.4s ease',
-                            }}
-                          />
-                        </Box>
-                        <Typography variant="caption" sx={{ width: 36, flexShrink: 0, textAlign: 'right', fontWeight: 600 }}>
-                          {count}
-                        </Typography>
-                      </Box>
+                      <TechniqueBar key={tech} tech={tech} count={count} max={maxTechCount} />
                     ))}
                   </Stack>
                 )}

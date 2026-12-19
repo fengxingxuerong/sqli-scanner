@@ -29,6 +29,8 @@ export default function ScanAutoDiscovery({
   config, activePreset, enabled, running, onChange,
 }: ScanAutoDiscoveryProps) {
   const { t } = useTranslation();
+  // [D409] sqlmap 自身负责探测参数（桥不消费 autoDiscover），展示这个开关只会误导小白
+  if (engine === 'sqlmap') return null;
   // 解析失败与显式参数都不提示：避免「其实不会自动发现」却给用户假承诺。
   const parsed = parseScanFormInputs({ url, bodyText, cookieText, headerText });
   const applied = 'errorKey' in parsed ? false : planBareTargetDiscovery({

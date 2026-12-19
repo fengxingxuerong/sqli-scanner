@@ -216,7 +216,7 @@ describe('ScanPage · sqlmap 破坏性二次确认', () => {
     startScanMock.mockResolvedValueOnce('m1');
     renderPage();
     fireEvent.click(screen.getAllByText('高级设置')[0]);
-    fireEvent.click(screen.getByText('sqlmap 高级模式'));
+    fireEvent.click(screen.getByText('sqlmap 深度检测'));
     await waitFor(() => expect(screen.getByText('拖库 --dump')).toBeTruthy());
     fireEvent.click(screen.getByText('拖库 --dump'));
     fireEvent.change(screen.getAllByPlaceholderText('http://example.com/item.php?id=1')[0], {
@@ -238,7 +238,7 @@ describe('ScanPage · sqlmap 破坏性二次确认', () => {
     startScanMock.mockResolvedValueOnce('m1');
     renderPage();
     fireEvent.click(screen.getAllByText('高级设置')[0]);
-    fireEvent.click(screen.getByText('sqlmap 高级模式'));
+    fireEvent.click(screen.getByText('sqlmap 深度检测'));
     fireEvent.change(screen.getAllByPlaceholderText('http://example.com/item.php?id=1')[0], {
       target: { value: 'http://t/item.php?id=1' },
     });

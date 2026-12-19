@@ -730,16 +730,16 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
   "data": {
     "status": "completed",
     "logs": [ { "level": "success", "text": "…", "ts": "…" } ],
-    "vulns": [ { "param": "id", "technique": "U", "raw": "…" } ]
+    "vulns": [ { "param": "id", "technique": "boolean-based blind / error-based", "raw": "id=1' AND …" } ]
   },
   "message": "ok"
 }
 ```
 
-#### `GET /sqlmap/:id/report/export?format=json|markdown|md`
+#### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 
-导出为附件（`content-disposition`）。格式**白名单只有 json / markdown / md** ——
-html / csv / sarif 是内置引擎报告渲染器的交付面，桥侧不假装支持，传了返回 `400`（不做静默降级成 json）。
+导出为附件（`content-disposition`）。格式**白名单是 json / markdown / md / html** ——
+`html`（D409）是面向小白的独立漏洞报告（含白话说明 + 修复建议 + 可折叠原始 Payload，所有来自 sqlmap 输出的字段做 HTML 转义）；csv / sarif 是内置引擎报告渲染器的交付面，桥侧不假装支持，传了返回 `400`（不做静默降级成 json）。
 
 ```bash
 curl -OJ "http://127.0.0.1:4567/api/sqlmap/sq1/report/export?format=markdown"

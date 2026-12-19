@@ -969,8 +969,8 @@
       "limitComplexity": 15
     },
     "server/src/engine/sqlmapBridge.js::SqlmapBridge.start": {
-      "lines": 107,
-      "complexity": 36,
+      "lines": 104,
+      "complexity": 34,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1101,13 +1101,13 @@
       "limitComplexity": 15
     },
     "src/components/ReportSummarySection.tsx::ReportSummarySection": {
-      "lines": 187,
-      "complexity": 31,
+      "lines": 160,
+      "complexity": 25,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "src/components/ScanWizard.tsx::ScanWizardInner": {
-      "lines": 135,
+      "lines": 132,
       "complexity": 20,
       "limitLines": 100,
       "limitComplexity": 15

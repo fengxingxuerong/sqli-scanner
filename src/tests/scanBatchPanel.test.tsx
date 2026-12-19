@@ -160,7 +160,7 @@ describe('ScanBatchPanel · 引擎与破坏性整批确认', () => {
   it('sqlmap 引擎可以开始批量：engine / sqlmapConfig 交给执行器，并提示当前引擎', () => {
     seedOne();
     renderPanel({ engine: 'sqlmap' });
-    expect(screen.getByText(/当前引擎：sqlmap 高级模式/)).toBeTruthy();
+    expect(screen.getByText(/当前引擎：sqlmap 深度检测（图形化）/)).toBeTruthy();
     const btn = screen.getByRole('button', { name: '开始批量扫描（1）' }) as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
     fireEvent.click(btn);

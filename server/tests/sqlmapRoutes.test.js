@@ -58,7 +58,10 @@ test('POST /sqlmap/:id/stop 不存在时返回 SCAN_NOT_FOUND（不得报成功�
 
 // ── [F2 2026-10-03] /sqlmap/:id/diff 与 /sqlmap/:id/report/export ──
 import { bridge } from '../src/api/sqlmapRoutes.js';
-import { diffSqlmapVulns, renderSqlmapMarkdown } from '../src/engine/sqlmapBridge.js';
+import {
+  diffSqlmapVulns, renderSqlmapMarkdown, renderSqlmapHtml,
+  parseSqlmapSummaryBlock, createSqlmapVulnCollector,
+} from '../src/engine/sqlmapBridge.js';
 import { listenAppSafe } from './support/listenSafe.js';
 
 const seed = (id, vulns) => {
@@ -116,13 +119,38 @@ test('★diffSqlmapVulns 纯函数：畸形条目（缺 param/technique）不崩
   assert.equal(d.removed.length, 0);
 });
 
-test('export：format 白名单外（html）显式 400 —— 不静默降级成 json', async () => {
+test('export：format 白名单外（csv）显式 400 —— 不静默降级成 json', async () => {
   seed('f2-x', []);
   try {
-    const r = await req(buildApp(), 'GET', '/sqlmap/f2-x/report/export?format=html');
+    const r = await req(buildApp(), 'GET', '/sqlmap/f2-x/report/export?format=csv');
     assert.equal(r.status, 400);
     assert.match(r.json.message, /json\/markdown/);
   } finally { unseed('f2-x'); }
+});
+
+test('★[D409] export html：独立漏洞报告（attachment 头 + 规则/修复建议 + 不可信字段转义）', async () => {
+  seed('f2-html', [
+    { param: '<script>alert(1)</script>', technique: 'boolean-based blind', raw: '<img src=x onerror=alert(1)>' },
+  ]);
+  try {
+    const server2 = await listenAppSafe(buildApp());
+    const { port } = server2.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/sqlmap/f2-html/report/export?format=html`);
+      assert.equal(res.status, 200);
+      assert.match(res.headers.get('content-type') || '', /text\/html/);
+      assert.match(res.headers.get('content-disposition') || '', /attachment; filename="sqlmap-f2-html\.html"/);
+      const html = await res.text();
+      assert.match(html, /sqlmap 漏洞扫描报告/);
+      assert.match(html, /确认注入点：1 个/);
+      assert.match(html, /修复建议/);
+      assert.ok(!html.includes('<script>alert(1)</script>'), 'param 必须 HTML 转义');
+      assert.ok(!html.includes('<img src=x onerror=alert(1)>'), 'raw 必须 HTML 转义');
+      assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+    } finally {
+      await new Promise((r) => server2.close(r));
+    }
+  } finally { unseed('f2-html'); }
 });
 
 test('export：未知 id ⇒ SCAN_NOT_FOUND', async () => {
@@ -161,6 +189,45 @@ test('renderSqlmapMarkdown 纯函数：空报告渲染「无发现」行', () =>
   const md = renderSqlmapMarkdown({ status: 'completed', vulns: [] });
   assert.match(md, /无发现/);
   assert.match(md, /completed/);
+});
+
+test('★[D409] renderSqlmapHtml 纯函数：空报告渲染「未确认注入点」', () => {
+  const html = renderSqlmapHtml({ status: 'completed', vulns: [], logs: [] });
+  assert.match(html, /sqlmap 未确认注入点/);
+  assert.match(html, /状态：completed/);
+});
+
+test('★[D409] sqlmap 漏洞摘要解析：多技术合并 + Payload 作 raw，交互提示行不污染', () => {
+  const lines = [
+    "GET parameter 'id' is vulnerable. Do you want to keep testing the others (if any)? [y/N] N",
+    'Parameter: id (GET)',
+    '    Type: boolean-based blind',
+    '    Title: OR boolean-based blind - WHERE or HAVING clause',
+    "    Payload: id=1' OR NOT 4140=4140#&Submit=Submit",
+    '    Type: error-based',
+    "    Payload: id=1' AND GTID_SUBSET(1,4477)-- FmsT&Submit=Submit",
+    'back-end DBMS: MySQL >= 5.6',
+  ];
+  const got = [];
+  const c = createSqlmapVulnCollector((v) => got.push(v));
+  for (const l of lines) c.feed(l);
+  c.finish();
+  assert.equal(got.length, 1, '同一参数块的多种 Type 合并成一条发现（不虚增命中数）');
+  assert.equal(got[0].param, 'id');
+  assert.equal(got[0].technique, 'boolean-based blind / error-based');
+  assert.match(got[0].raw, /GTID_SUBSET/);
+  assert.ok(!got[0].raw.includes('[y/N]'), 'raw 不应再是交互提示行');
+  assert.equal(parseSqlmapSummaryBlock(['Parameter: q (POST)', '    Type: time-based blind']).technique, 'time-based blind');
+});
+
+test('★[D409] 摘要块缺失时用 is vulnerable 行兜底（不丢命中）', () => {
+  const got = [];
+  const c = createSqlmapVulnCollector((v) => got.push(v));
+  c.feed("GET parameter 'id' is vulnerable. Do you want to keep testing the others (if any)? [y/N] N");
+  c.finish();
+  assert.equal(got.length, 1);
+  assert.equal(got[0].param, 'id');
+  assert.equal(got[0].technique, 'unknown');
 });
 
 // ── [D404] GET /sqlmap/:id/status：批量队列轮询用的轻量运行态 ──

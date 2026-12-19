@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 75 个批次（D321–D408，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 76 个批次（D321–D409，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D409 | 12-19 | 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析） |
 | D408 | 12-19 | 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导） |
 | D407 | 12-19 | 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复 |
 | D406 | 12-19 | 全量测试清红 + 重测试全量回归（覆盖率 / e2e / 桌面验收 / 性能 / sqlmap 对拍） |
@@ -90,6 +91,18 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D409 · 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析）
+
+- **背景**：用户问「sqlmap 链接进去了吗，需要的是图形化的 sqlmap，方便小白给一个目标一键出漏洞报告」。核查：sqlmap 已装且桥接/组件齐全（D404/D405），但入口藏在扫描页「高级设置」折叠里且叫「sqlmap 高级模式」→ 本轮把入口前置并打通「目标 URL → 选 sqlmap → 开始扫描 → 报告页 → 导出 HTML」。
+- **引擎入口前置**（`EnginePicker.tsx` / `ScanWizard.tsx`）：两个引擎芯片提到主区（目标 URL 下方），文案改「内置引擎（快速）」/「sqlmap 深度检测」；选中即显示一行小白说明；sqlmap 预检可用显示绿字「sqlmap 已就绪：默认参数即可一键出报告…」。sqlmap 选中时隐藏无关的自动发现开关（`ScanAutoDiscovery.tsx`）与右栏摘要「自动发现」行（`ScanSummaryPanel.tsx`）。
+- **导出断链修复**（`useScan.ts` / `ReportExportButtons.tsx` / `ReportExport.tsx` / `sqlmapRoutes.js`）：`exportReport` 旧实现固定打 `/scan/:id/report/export` → sqlmap 报告导出 404/SCAN_NOT_FOUND；改按 `reportEngine` 路由到 `/sqlmap/:id/report/export`，sqlmap 工具条只留 JSON / HTML / Markdown。服务端新增 `renderSqlmapHtml`（独立 HTML 漏洞报告：白话说明 + 修复建议 + 可折叠原始 Payload，字段全 HTML 转义）与 `format=html` 白名单（csv/sarif 仍 400）。
+- **命中解析修复**（`sqlmapBridge.js`）：旧 `tryParseVuln` 只认 `is vulnerable … [y/N]` 提示行 → technique 变成 `(if any)`、raw 是交互提示。新增 `parseSqlmapSummaryBlock` + `createSqlmapVulnCollector` 收集 `Parameter:` / `Type:` / `Payload:` 摘要块（同参数多技术合并、raw 取真实 Payload）；摘要缺失用提示行兜底 `unknown`。
+- **报告页小白化**（新增 `SqlmapVulnCard.tsx`、`SqlmapTechChart.tsx`、`sqlmapTechnique.ts`；改 `sqlmapReport.ts`、`ReportSummarySection.tsx`）：漏洞卡片常驻白话说明 + 修复建议 + 中文技术名；`wrapSqlmapReport` 从日志回填 DBMS 与注入点（不再「未知数据库 / 0 个注入点」）；sqlmap 报告不再显示「无漏洞数据」→ 技术分布条形图；顺带拆 `TechniqueBar` / `SummaryMetaChips` 压复杂度（187→160 行、圈 31→25）。
+- **验证**：前端 **97 文件 / 787 用例全绿**（+5）；服务端 `sqlmapRoutes.test.js` 18/18（+5）；`typecheck`（前端/测试/服务端）通过、`eslint src` 0 问题、四项结构门禁通过（complexity 基线下调 3 项，dup 2906→2903）、`npm run build` 成功。真实端到端实测 DVWA：不展开高级设置直接选 sqlmap → 19s 完成（High / 1 注入点 / MySQL）→ 报告页展示 4 项中文技术 + 说明 + 修复建议 + 4 条 Payload → 点 HTML 导出得到 `report_<id>.html`；双主题截图核对。
+- **真机复核（重打 sidecar + 桌面壳）**：`npm run build` → `npm run build:engine && npm run build:sidecar` → `npx tauri build --debug --no-bundle`（只重打壳不重打 sidecar 时桌面端仍走旧解析器、technique 显示 `if any`——首次真机复核踩到，已重打）；AppData 启动器拉起后走查：主区直接选「sqlmap 深度检测」→ 绿字就绪 + 自动发现隐藏 → DVWA 扫描 19.5s 完成 → 报告页 MySQL / 1 个注入点 / 四项中文技术分布 / 白话说明 + 修复建议 / 导出仅 JSON·HTML·Markdown。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4695 用例（4689 pass / 0 fail / 6 skip）**、徽章 5476，README / `_facts.json` / `_facts.sources.json` / `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 652.7s）。顺带修 `server/tests/support/listenSafe.test.js` 用例 ③：写死 blocked 端口 2049 在本机 Windows 排除端口段（`netsh` 实测 1992–2091）下 bind 报 EACCES 恒红，改为从高位 blocked 端口候选逐个尝试取首个可绑定者（全部绑不上仍判失败，不跳过），与用例 ① 同口径。
+- **边界**：sqlmap 报告无逐条风险分级（桥不提供，不伪造）；报告页「AI 分析」仍只支持内置引擎；批量扫描 sqlmap 入口未动；旧 sqlmap 历史记录 technique 为 `(if any)` 的兜底显示「未记录（旧版扫描）」。
 
 ### 2026-12-19 批次 D408 · 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导）
 

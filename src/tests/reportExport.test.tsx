@@ -110,6 +110,22 @@ describe('ReportExport · 深链报告（store.scanId 为空）', () => {
   });
 });
 
+describe('ReportExport · [D409] sqlmap 报告导出面', () => {
+  it('只展示 JSON / HTML / Markdown（隐藏内置引擎专属 CSV / SARIF / 拖库导出）', () => {
+    useScanStore.setState({
+      scanId: 'sm1',
+      report: { scanId: 'sm1', engine: 'sqlmap' } as ReportModel,
+    });
+    render(<ReportExport />);
+    for (const label of ['JSON', 'HTML', 'Markdown']) {
+      expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(false);
+    }
+    for (const label of ['CSV', 'SARIF', '拖库 CSV', '拖库 JSON', '拖库 db-json']) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
+  });
+});
+
 describe('ReportExport · AI 报告', () => {
   beforeEach(() => {
     useScanStore.setState({ scanId: 's1' });

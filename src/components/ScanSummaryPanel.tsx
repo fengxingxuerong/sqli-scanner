@@ -24,6 +24,7 @@ export default function ScanSummaryPanel({
   const { t } = useTranslation();
   const hasTarget = url.trim().length > 0;
   const preset = getScanPreset(activePreset ?? 'standard');
+  // [D409] sqlmap 不消费 autoDiscover（桥里没有自动发现逻辑），不展示这一行避免误导
   const rows = [
     {
       label: t('scan.sidebar.summaryEngine'),
@@ -33,10 +34,10 @@ export default function ScanSummaryPanel({
       label: t('scan.sidebar.summaryIntensity'),
       value: preset ? t(preset.labelKey) : t('scanConfig.presetStandard'),
     },
-    {
+    ...(engine === 'sqlmap' ? [] : [{
       label: t('scan.sidebar.summaryAutoDiscover'),
       value: autoDiscover ? t('scan.sidebar.summaryOn') : t('scan.sidebar.summaryOff'),
-    },
+    }]),
   ];
 
   return (

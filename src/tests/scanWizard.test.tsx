@@ -109,15 +109,30 @@ describe('ScanWizard 组件', () => {
     expect(onStop).toHaveBeenCalledTimes(1);
   });
 
-  it('引擎切换：点击 sqlmap / builtin Chip 触发 onEngineChange', () => {
+  it('引擎切换：点击 sqlmap / builtin Chip 触发 onEngineChange（常驻主区，无需展开高级设置）', () => {
     const onEngineChange = vi.fn();
     render(<ScanWizard {...makeProps({ onEngineChange })} />);
-    // 展开高级设置，使引擎 Chip 出现且可交互
-    fireEvent.click(screen.getByRole('button', { name: '高级设置' }));
-    fireEvent.click(screen.getByText('sqlmap 高级模式'));
+    // [D409] 引擎入口已提到主区：不点「高级设置」也能直接看到并切换
+    fireEvent.click(screen.getByText('sqlmap 深度检测'));
     expect(onEngineChange).toHaveBeenCalledWith('sqlmap');
-    fireEvent.click(screen.getByText('自带引擎（教学/合规）'));
+    fireEvent.click(screen.getByText('内置引擎（快速）'));
     expect(onEngineChange).toHaveBeenCalledWith('builtin');
+  });
+
+  it('[D409] 选中 sqlmap 时隐藏无关的自动发现开关（sqlmap 自己探测参数）', () => {
+    render(<ScanWizard {...makeProps({ engine: 'sqlmap' })} />);
+    expect(screen.queryByRole('switch', { name: '无参数目标自动发现（爬首页链接与表单）' })).toBeNull();
+  });
+
+  it('[D409] 选中 sqlmap 显示小白引导与就绪提示；sqlmap 专属选项仍在高级设置内', async () => {
+    render(<ScanWizard {...makeProps({ engine: 'sqlmap' })} />);
+    expect(screen.getByText(/图形化调用 sqlmap/)).toBeTruthy();
+    expect(await screen.findByText(/sqlmap 已就绪/)).toBeTruthy();
+    // MUI Collapse 子节点始终挂载：用折叠根 class 判断初始处于收起态，展开后移除
+    const collapse = screen.getByTestId('sqlmap-options').closest('.MuiCollapse-root') as HTMLElement;
+    expect(collapse.className).toContain('MuiCollapse-hidden');
+    fireEvent.click(screen.getByRole('button', { name: '高级设置' }));
+    expect(collapse.className).not.toContain('MuiCollapse-hidden');
   });
 
   it('高级设置展开/收起：点击切换 ExpandMore ↔ ExpandLess 图标', () => {

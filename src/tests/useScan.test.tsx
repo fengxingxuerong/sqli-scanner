@@ -235,4 +235,19 @@ describe('wrapSqlmapReport 纯函数', () => {
     expect(r2.sqlmap!.logs).toEqual([]);
     expect(r2.riskLevel).toBe('Low');
   });
+
+  it('[D409] 从 sqlmap 日志回填 DBMS + 注入点（同参数多技术只算一个注入点）', () => {
+    const r = wrapSqlmapReport('m3', {
+      status: 'completed',
+      logs: [{ level: 'info', text: 'back-end DBMS: MySQL >= 5.6', ts: 't' }],
+      vulns: [
+        { param: 'id', technique: 'boolean-based blind / error-based', raw: 'x' },
+        { param: 'id', technique: 'time-based blind', raw: 'y' },
+        { param: 'q', technique: 'union', raw: 'z' },
+      ],
+    });
+    expect(r.dbms).toBe('MySQL');
+    expect(r.points).toHaveLength(2);
+    expect(r.points[0]).toMatchObject({ param: 'id', location: 'url', confirmed: true, technique: 'boolean', dbms: 'MySQL' });
+  });
 });

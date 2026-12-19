@@ -80,6 +80,13 @@ async function cachedReport(scanId: string, force?: boolean): Promise<ReportMode
   return st.loadHistoryReport(scanId);
 }
 
+// [D409] 导出地址按引擎路由（sqlmap 报告走 /sqlmap/:id/report/export，旧实现固定 /scan
+// 导致 sqlmap 报告点导出 404/SCAN_NOT_FOUND）。抽成纯函数，避免 useScan 函数体继续长高。
+function exportUrl(scanId: string, format: string): string {
+  const engine = reportEngine(useScanStore.getState(), scanId);
+  return `${getApiBase()}${engineBase(engine)}/${scanId}/report/export?format=${format}`;
+}
+
 export function useScan() {
   // 启动扫描（按 engine 选择后端与请求体）
   // [P0-FIX] 所有函数用 useCallback([]) 包裹：它们内部全部通过 useScanStore.getState()
@@ -190,7 +197,9 @@ export function useScan() {
   ): Promise<void> => {
     // [桌面版断链修复] 同 SSE：这里是绕开 apiClient 的那一处 fetch，base 也必须取运行期值，
     // 否则随机端口下导出永远 404（而界面其它部分看起来一切正常）。
-    const url = `${getApiBase()}/scan/${scanId}/report/export?format=${format}`;
+    // [D409] 导出端点同样按引擎路由（见 exportUrl）：旧实现固定打 /scan，sqlmap 报告点导出
+    // 直接 404 / SCAN_NOT_FOUND（「一键出报告」在最后一步断链）。
+    const url = exportUrl(scanId, format);
     // 这是 src/ 里**唯一一处绕开 apiClient 的 fetch**（因为它要拿原始响应体做另存盘，
     // 而 apiClient 的拦截器按 JSON 解包）。代价是它历史上从不带鉴权头：一旦服务端设了
     // SCAN_API_TOKEN，所有导出直接 401（实测：裸 fetch 401 / 带 x-api-token 200）。

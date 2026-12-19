@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Container, Paper, Button, Stack, Typography, Chip,
-  Alert, Card, CardContent, Divider, LinearProgress, Tab, Tabs
+  Alert, Divider, LinearProgress, Tab, Tabs
 } from '@mui/material';
 import { ArrowBack } from '@mui/icons-material';
 import AssessmentOutlinedIcon from '@mui/icons-material/AssessmentOutlined';
@@ -20,6 +20,7 @@ import ReportExportBar from '../components/ReportExportBar';
 import ReportLoadError from '../components/ReportLoadError';
 import ReportHeaderActions from '../components/ReportHeaderActions';
 import VulnCard from '../components/VulnCard';
+import SqlmapVulnCard from '../components/SqlmapVulnCard';
 import DbTree, { extractedDbModel } from '../components/DbTree';
 import ReportSummarySection from '../components/ReportSummarySection';
 import ReportVerdictHint from '../components/ReportVerdictHint';
@@ -48,59 +49,7 @@ function fmtDate(iso?: string | null): string {
   return d.toLocaleString(i18n.language.startsWith('zh') ? 'zh-CN' : 'en-US');
 }
 
-// sqlmap 命中行 → 漏洞卡片（param / technique / raw 原文）
-function SqlmapVulnCard({ v }: { v: SqlmapVulnEntry }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <Card
-      variant="outlined"
-      className="cursor-pointer"
-      sx={{ borderLeft: '4px solid #d32f2f' }}
-      onClick={() => setOpen(!open)}
-      aria-expanded={open}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          setOpen(!open);
-        }
-      }}
-    >
-      <CardContent className="py-3">
-        <Stack direction="row" sx={{ justifyContent: "space-between", alignItems: "center" }}>
-          <Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
-              {v.param ? t('report.sqlmapVuln.param', { param: v.param }) : t('report.sqlmapVuln.unknownParam')}
-            </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.confirmedInjection')}</Typography>
-          </Box>
-          <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <Chip label={v.technique} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
-            {/* [D366 F-4] 原固定渲染 Critical 徽章，与内置引擎「按技术位 + 可达数据分级」的
-                口径冲突：同一份报告两种风险语义。sqlmap 桥只输出 param/technique/raw，
-                没有风险字段 ⇒ 这里不伪造等级，改为「已确认注入（sqlmap）」标签。 */}
-            <Chip label={t('report.sqlmapVuln.confirmedBadge')} size="small" sx={{ backgroundColor: '#1565c0', color: '#fff' }} />
-          </Stack>
-        </Stack>
-        {open && (
-          <Box className="mt-3 pt-3 border-t border-gray-200">
-            <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.sqlmapVuln.rawHitLine')}</Typography>
-            {/* [D107] 原为硬编码白底 #f5f5f5，暗色主题下是一大块刺眼白斑 */}
-            <Box
-              component="pre"
-              className="cyber-terminal mt-1 p-2"
-              sx={{ fontSize: '0.75rem', whiteSpace: 'pre-wrap', wordBreak: 'break-all' }}
-            >
-              {v.raw}
-            </Box>
-          </Box>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+// sqlmap 命中行 → 漏洞卡片：见 components/SqlmapVulnCard（D409 拆出，含白话说明 + 修复建议）
 
 // TECHNIQUE_COLORS 已由 ReportSummarySection 导出（单一事实源），此处不再重复定义（防漂移）。
 

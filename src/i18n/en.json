@@ -92,7 +92,7 @@
       "stopped": "Stopped",
       "skipped": "Skipped"
     },
-    "engineSqlmapNote": "Engine: sqlmap (advanced mode). Each target is scanned by sqlmap in turn and takes longer than the built-in engine.",
+    "engineSqlmapNote": "Engine: sqlmap deep scan (graphical). Each target is scanned by sqlmap in turn and takes longer than the built-in engine.",
     "destructive": {
       "extract": "Data extraction is on: every target in this batch will attempt extraction; you will be asked to confirm before it starts.",
       "sqlmap": "Destructive sqlmap options are on (dump / OS Shell / file read): every target in this batch will run them; you will be asked to confirm before it starts."
@@ -135,8 +135,11 @@
     "advanced": "Advanced Settings",
     "advancedHint": "Default config works for most cases, no adjustments needed",
     "engine": "Engine",
-    "engineBuiltin": "Built-in (Educational/Compliant)",
-    "engineSqlmap": "sqlmap Advanced Mode",
+    "engineBuiltin": "Built-in (Fast)",
+    "engineSqlmap": "sqlmap Deep Scan",
+    "engineBuiltinHint": "Zero dependencies and results in seconds — good for a quick first check; full report and advanced options are available after the scan.",
+    "engineSqlmapHint": "Graphical sqlmap: just enter the target and click Start Scan — no command line needed, and a vulnerability report is generated automatically.",
+    "engineSqlmapReady": "sqlmap is ready: one click with default options produces a report; fine-tune options under Advanced Settings below.",
     "sqlmapUnavailable": "sqlmap is unavailable: sqlmap script or Python interpreter not found. Set SQLMAP_PATH or clone sqlmap to server/tools/sqlmap.",
     "progress": "Scan Progress",
     "pointsProcessed": "Processed {{processed}}/{{total}} injection points ({{pct}}%)",
@@ -291,6 +294,7 @@
     "charts": {
       "title": "Distribution view",
       "desc": "Break down findings by technique and risk level",
+      "sqlmapDesc": "Confirmed injection techniques reported by sqlmap (sqlmap does not grade risk, so no risk ring chart)",
       "techniqueDistribution": "Technique Distribution",
       "riskDistribution": "Risk Distribution",
       "noData": "No vulnerability data to display charts",
@@ -303,7 +307,25 @@
       "unknownParam": "Unknown parameter",
       "confirmedInjection": "sqlmap confirmed injection",
       "confirmedBadge": "Confirmed injection (sqlmap)",
-      "rawHitLine": "Raw hit line"
+      "rawHitLine": "Raw hit line",
+      "showRaw": "Show raw hit line",
+      "hideRaw": "Hide raw hit line",
+      "unknownTechnique": "Unknown (sqlmap printed no summary)",
+      "legacyTechnique": "Not recorded (older scan)",
+      "what": "What this means: parameter {{param}} is SQL-injectable, so an attacker could read, tamper with, or even delete database data.",
+      "whatUnknown": "What this means: the target is SQL-injectable, so an attacker could read, tamper with, or even delete database data.",
+      "technique": "Technique: {{technique}}",
+      "fixTitle": "How to fix",
+      "fix": "Use parameterized queries (prepared statements or ORM-bound parameters) instead of concatenating user input into SQL; grant the database account least privilege and validate input at the entry point.",
+      "tech": {
+        "boolean": "Boolean-based blind",
+        "error": "Error-based",
+        "union": "UNION query",
+        "stacked": "Stacked queries",
+        "time": "Time-based blind",
+        "inline": "Inline query",
+        "oob": "Out-of-band"
+      }
     },
     "overview": "Report overview",
     "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page."
@@ -1239,7 +1261,7 @@
   "configHints": {
     "intensity": "Presets only touch detection-intensity keys (level / risk / techniques / crawler / prefilter). Your proxy, auth and scope settings are left untouched.",
     "wizard": "Paste a target URL to start; defaults are already tuned — beginners can leave them untouched.",
-    "enginePick": "Built-in: zero dependencies, first choice for teaching / compliance. sqlmap: more complete, but requires local Python and sqlmap.",
+    "enginePick": "The built-in engine has zero dependencies and is fast — good for a quick first check. sqlmap deep scan runs sqlmap for you through the GUI: default options produce a full vulnerability report with one click, no command line needed.",
     "detectionIntensity": "Detection intensity: higher level tries more payloads — slower but broader. Default 3 balances speed and coverage; use the \"Quick Sweep\" preset when in a hurry.",
     "safetyGuard": "Safety rails: rate limits, timeouts, retries — keeps you from knocking the target over; also gates destructive payloads.",
     "injectionScope": "Injection scope: which parameter positions to test (query string / form / headers, etc.). All by default; exclude noisy params later.",
