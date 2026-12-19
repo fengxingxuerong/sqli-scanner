@@ -15,12 +15,17 @@ import EnginePicker from './EnginePicker';
 import { ScanWizardHeader, ScanIntensitySelector, ScanActionButtons } from './ScanWizardControls';
 import { useScanUrlInput } from '../hooks/useScanUrlInput';
 import ScanAutoDiscovery from './ScanAutoDiscovery';
+import ScanSessionBar from './ScanSessionBar';
+import { isActiveScan } from '../shared/scanSession';
 import type { ScanPresetId } from '../shared/scanPresets';
 import type { MethodType, ScanConfig, SqlmapConfig, WafDetectedPayload, EngineType } from '../shared/types';
 
 // ── Props ──
 interface ScanWizardProps {
   url: string;
+  /** [D418] 当前扫描会话 id：有会话且非 pending/error 时切换为紧凑任务条（由 ScanWizardSwitch 判定） */
+  scanId?: string | null;
+  onRestart?: () => void;
   method: MethodType;
   bodyText: string;
   cookieText: string;
@@ -219,5 +224,24 @@ function ScanWizardInner(props: ScanWizardProps) {
   );
 }
 
-const ScanWizard = memo(ScanWizardInner);
+// [D418] 会话态切换壳：空闲/出错展示完整向导（ScanWizardInner 保持原样守基线），
+// 开始后展示紧凑任务条，避免整块配置表单+过期右栏挤走进度和结果。
+function ScanWizardSwitch(props: ScanWizardProps) {
+  if (!isActiveScan(props.scanId, props.status)) return <ScanWizardInner {...props} />;
+  return (
+    <ScanSessionBar
+      url={props.url}
+      engine={props.engine}
+      status={props.status}
+      activePreset={props.activePreset}
+      sqlmapConfig={props.sqlmapConfig}
+      onStop={props.onStop}
+      onPause={props.onPause}
+      onResume={props.onResume}
+      onRestart={() => props.onRestart?.()}
+    />
+  );
+}
+
+const ScanWizard = memo(ScanWizardSwitch);
 export default ScanWizard;

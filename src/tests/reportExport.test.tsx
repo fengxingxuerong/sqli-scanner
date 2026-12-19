@@ -39,13 +39,15 @@ beforeEach(() => {
 });
 
 describe('ReportExport · 无 scanId', () => {
-  it('整份导出与 db-json 按钮禁用；无拖库数据时拖库导出禁用并提示', () => {
+  it('[D418] 整份导出按钮禁用；无拖库数据时整组拖库控件隐藏（不再留一排禁用按钮+灰提示）', () => {
     render(<ReportExport />);
     for (const label of ['JSON', 'HTML', 'CSV', 'Markdown', 'SARIF']) {
       expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(true);
     }
-    expect((screen.getByRole('button', { name: '拖库 CSV' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByText('本次扫描未提取到拖库数据，不可导出')).toBeTruthy();
+    for (const label of ['拖库 CSV', '拖库 JSON', '拖库 db-json']) {
+      expect(screen.queryByRole('button', { name: label })).toBeNull();
+    }
+    expect(screen.queryByText('本次扫描未提取到拖库数据，不可导出')).toBeNull();
   });
 });
 

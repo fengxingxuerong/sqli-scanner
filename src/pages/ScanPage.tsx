@@ -4,10 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import {
-  Container, Stack, Box,
+  Container, Box,
 } from '@mui/material';
 import ScanWizard from '../components/ScanWizard';
-import ScanSideColumn from '../components/ScanSideColumn';
+import ScanWorkbench from '../components/ScanWorkbench';
 import ScanConfirmDialogs from '../components/ScanConfirmDialogs';
 import ScanProgress from '../components/ScanProgress';
 import { useScanActivity } from '../hooks/useScanActivity';
@@ -22,6 +22,7 @@ import { useScanFormGuard } from '../hooks/useScanFormGuard';
 import { useScanStartRequest } from '../hooks/useScanStartRequest';
 import { parseScanFormInputs } from '../shared/scanFormParse';
 import { destructiveKind } from '../shared/scanDestructive';
+import { isActiveScan } from '../shared/scanSession';
 
 export default function ScanPage() {
   const { t } = useTranslation();
@@ -34,6 +35,7 @@ export default function ScanPage() {
   const engine = useScanStore((s) => s.engine);
   const setEngine = useScanStore((s) => s.setEngine);
   const setStatus = useScanStore((s) => s.setStatus);
+  const resetSession = useScanStore((s) => s.resetSession);
   const wafSuggestion = useScanStore((s) => s.wafSuggestion);
   // H3：不再订阅 events 数组 —— SSE 高峰期整页（含向导表单树）随每个事件重渲染的
   // 问题就此消除。进度展示只消费 store 增量维护的聚合值（H2），仅在点级事件时更新。
@@ -60,6 +62,8 @@ export default function ScanPage() {
   const [autoDiscover, setAutoDiscover] = useState(true);
 
   const running = status === 'running';
+  // [D418] 会话态（扫描中/暂停/完成/停止）：隐藏向导大表单与过期右栏，进度/结果占满整行
+  const active = isActiveScan(scanId, status);
   // progressTotal/processedCount 由 ProgressView 自行订阅（H2 聚合值），此处不再中转
   // [D80] pct/progressValue 已随进度条留在 ProgressView（单一真源），此处不再重复计算
   // [D404] 破坏性开关判据提成共享纯函数：单条二次确认与批量整批二次确认同一口径
@@ -119,72 +123,66 @@ export default function ScanPage() {
 
   return (
     <Container maxWidth="lg" className="py-6">
-      {/* 双栏：左扫描向导，右授权边界 / CI 退出码信息栏（sticky，宽屏下消除右侧死白） */}
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: { xs: '1fr', md: '1.9fr 1fr' },
-          gap: 3,
-          alignItems: 'start',
-        }}
+      {/* [D418] 双栏骨架抽到 ScanWorkbench：空闲态左向导+右侧摘要；会话态隐藏右栏并整行展示进度/结果 */}
+      <ScanWorkbench
+        sidebarHidden={active}
+        url={url}
+        engine={engine}
+        activePreset={activePreset}
+        autoDiscover={autoDiscover}
+        config={config}
+        sqlmapConfig={sqlmapConfig}
       >
-        {/* [D399] 结果卡 + 进度区收进左栏：原先它们横跨整页、排在双栏之后，
-            右栏 sticky 信息比左栏高，中间就空出一大块白（真机实测约 300px，
-            看起来像页面渲染坏了）。收进左栏后扫描过程中视线一路向下即可。 */}
-        <Stack spacing={2} sx={{ minWidth: 0 }}>
-          <ScanWizard
-            url={url}
-            method={method}
-            bodyText={bodyText}
-            cookieText={cookieText}
-            headerText={headerText}
-            config={config}
-            sqlmapConfig={sqlmapConfig}
-            engine={engine}
-            running={running}
-            starting={starting}
-            error={error}
-            wafSuggestion={wafSuggestion}
+        <ScanWizard
+          scanId={scanId}
+          onRestart={resetSession}
+          url={url}
+          method={method}
+          bodyText={bodyText}
+          cookieText={cookieText}
+          headerText={headerText}
+          config={config}
+          sqlmapConfig={sqlmapConfig}
+          engine={engine}
+          running={running}
+          starting={starting}
+          error={error}
+          wafSuggestion={wafSuggestion}
+          status={status}
+          activePreset={activePreset}
+          autoDiscover={autoDiscover}
+          onAutoDiscoverChange={setAutoDiscover}
+          onUrlChange={setUrl}
+          onMethodChange={setMethod}
+          onBodyTextChange={setBodyText}
+          onCookieTextChange={setCookieText}
+          onHeaderTextChange={setHeaderText}
+          onConfigChange={handleConfigChange}
+          onSqlmapConfigChange={handleSqlmapConfigChange}
+          onEngineChange={setEngine}
+          onErrorClear={handleErrorClear}
+          onStart={handleStartStable}
+          onStop={handleStop}
+          onPause={handlePause}
+          onResume={handleResume}
+          onApplyPreset={handleApplyPreset}
+        />
+
+        {/* 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
+            scrollMarginTop 给顶部固定导航让位 —— 否则 scrollIntoView 会把「扫描完成」标题
+            顶到导航栏底下（真机实测卡片标题被遮住一截）。 */}
+        <Box ref={resultRef} sx={{ scrollMarginTop: 96 }}>
+          <ScanResult
+            report={report}
             status={status}
-            activePreset={activePreset}
-            autoDiscover={autoDiscover}
-            onAutoDiscoverChange={setAutoDiscover}
-            onUrlChange={setUrl}
-            onMethodChange={setMethod}
-            onBodyTextChange={setBodyText}
-            onCookieTextChange={setCookieText}
-            onHeaderTextChange={setHeaderText}
-            onConfigChange={handleConfigChange}
-            onSqlmapConfigChange={handleSqlmapConfigChange}
-            onEngineChange={setEngine}
-            onErrorClear={handleErrorClear}
-            onStart={handleStartStable}
-            onStop={handleStop}
-            onPause={handlePause}
-            onResume={handleResume}
-            onApplyPreset={handleApplyPreset}
+            navigate={navigate}
           />
+        </Box>
 
-          {/* 结果卡在进度区之前：扫完第一眼就是结论与「查看报告」，不用先滚过整块事件日志。
-              scrollMarginTop 给顶部固定导航让位 —— 否则 scrollIntoView 会把「扫描完成」标题
-              顶到导航栏底下（真机实测卡片标题被遮住一截）。 */}
-          <Box ref={resultRef} sx={{ scrollMarginTop: 96 }}>
-            <ScanResult
-              report={report}
-              status={status}
-              navigate={navigate}
-            />
-          </Box>
-
-          {scanId && (
-            <ScanProgress ref={progressRef} running={running} />
-          )}
-        </Stack>
-
-        <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 88 }, maxHeight: { md: 'calc(100vh - 104px)' }, overflowY: { md: 'auto' } }}>
-          <ScanSideColumn url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} config={config} sqlmapConfig={sqlmapConfig} />
-        </Stack>
-      </Box>
+        {scanId && (
+          <ScanProgress ref={progressRef} running={running} />
+        )}
+      </ScanWorkbench>
 
       {/* 两类破坏性操作二次确认（D79 拆至 ../components/ScanConfirmDialogs） */}
       <ScanConfirmDialogs

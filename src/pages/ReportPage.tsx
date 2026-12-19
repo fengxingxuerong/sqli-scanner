@@ -100,7 +100,8 @@ export default function ReportPage() {
   // [D125] 选中态只存 id：裁决保存后刷新报告，详情必须跟着最新 vuln 对象走（不能拿旧快照）
   const [selectedVulnId, setSelectedVulnId] = useState<string | null>(null);
   const [tab, setTab] = useState(0);
-  const [chartCollapsed, setChartCollapsed] = useState(false);
+  // [D418] 图表默认收起：首屏优先露出「漏洞列表」，想看分布再点展开
+  const [chartCollapsed, setChartCollapsed] = useState(true);
 
   useEffect(() => {
     if (!id) {

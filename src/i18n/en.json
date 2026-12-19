@@ -205,6 +205,10 @@
       "summaryOff": "Off",
       "summaryHint": "Fine-tune more options under Advanced on the left"
     },
+    "session": {
+      "rerun": "Edit settings",
+      "runningHint": "Scan in progress: pause or stop if needed. A \"View Report\" button appears when it finishes."
+    },
     "presetTagQuick": "2 fast checks · no crawl",
     "presetTagStandard": "5 techniques · recommended",
     "presetTagDeep": "All techniques · crawl + forms"
@@ -281,6 +285,18 @@
     "sqlmapLogsTab": "sqlmap Logs ({{count}})",
     "sqlmapNoInjection": "sqlmap found no injection points",
     "techniqueInjection": "{{technique}} Injection",
+    "affectedParam": "Affected parameter: ",
+    "plainSummary": {
+      "union": "Query results are reflected in the page, so an attacker can read data directly.",
+      "error": "Database errors leak database details that an attacker can use to read data.",
+      "boolean": "Confirmed via true/false response differences (blind); the page does not echo data.",
+      "time": "Confirmed via response timing differences (time-based blind); the page does not echo data.",
+      "stacked": "Multiple SQL statements can run at once, potentially modifying or deleting data.",
+      "oob": "Confirmed via an out-of-band channel; useful when responses show no echo or timing gap.",
+      "inline": "Confirmed via inline subquery output, so query results can be read directly.",
+      "second_order": "Malicious input is executed by a later query (second-order injection).",
+      "nosql": "Non-SQL query injection (NoSQL) that can bypass login or read data."
+    },
     "noExtractedData": "No extracted data (enable \"Data Extraction\" in scan config)",
     "scanTarget": "Scan Target",
     "scanDbms": "Database",

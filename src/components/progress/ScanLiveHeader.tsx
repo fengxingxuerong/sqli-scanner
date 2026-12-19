@@ -11,13 +11,16 @@ export interface ScanLiveHeaderProps {
   currentPhase: string | null;
   pct: number | null;
   events: ScanEvent[];
+  /** [D418] 完成后只保留结果卡+进度统计，不再展示「最近活动」里的内部 id/技术名 */
+  status?: string;
 }
 
-export default function ScanLiveHeader({ running, currentPhase, pct, events }: ScanLiveHeaderProps) {
+export default function ScanLiveHeader({ running, currentPhase, pct, events, status }: ScanLiveHeaderProps) {
+  const finished = status === 'completed' || status === 'stopped';
   return (
     <>
       <PhaseAlert running={running} currentPhase={currentPhase} pct={pct} />
-      <LiveActivity events={events} running={running} />
+      {!finished && <LiveActivity events={events} running={running} />}
     </>
   );
 }

@@ -159,6 +159,40 @@ describe('ScanPage · 组装与进度', () => {
   });
 });
 
+// [D418] 会话态：隐藏整块配置表单与过期右栏；紧凑任务条保留停止/暂停与「修改配置」
+describe('ScanPage · 扫描会话条', () => {
+  it('扫描中：隐藏向导与右栏摘要，紧凑条展示目标/状态/停止/暂停', () => {
+    resetStore({
+      scanId: 's1', scanEngine: 'builtin', status: 'running',
+      progressTotal: 2, processedCount: 1, formUrl: 'http://t/?id=1',
+    });
+    renderPage();
+    expect(screen.queryByPlaceholderText('http://example.com/item.php?id=1')).toBeNull();
+    expect(screen.queryByRole('button', { name: '开始扫描' })).toBeNull();
+    expect(screen.queryByText('本次扫描摘要')).toBeNull();
+    expect(screen.getByText('http://t/?id=1')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /停止扫描/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /暂停扫描/ })).toBeTruthy();
+    expect(screen.getAllByText('扫描进度').length).toBeGreaterThan(0);
+  });
+
+  it('完成态点「修改配置」回到向导且 URL 保留', () => {
+    resetStore({
+      scanId: 's1', scanEngine: 'builtin', status: 'completed', formUrl: 'http://t/?id=1',
+      report: {
+        scanId: 's1', engine: 'builtin', riskLevel: 'High',
+        target: { baseUrl: 'http://t/?id=1' }, vulns: [], points: [], summary: {},
+      } as any,
+    });
+    renderPage();
+    fireEvent.click(screen.getByRole('button', { name: /修改配置/ }));
+    expect(useScanStore.getState().status).toBe('pending');
+    expect(useScanStore.getState().scanId).toBeNull();
+    expect((screen.getAllByPlaceholderText('http://example.com/item.php?id=1')[0] as HTMLInputElement).value).toBe('http://t/?id=1');
+    expect(screen.getByRole('button', { name: '开始扫描' })).toBeTruthy();
+  });
+});
+
 describe('ScanPage · 拖库二次确认（builtin）', () => {
   // [P1-CFG] enableExtract 默认已翻转为 false（安全基线：不显式开启就不拖库）。
   // 两个用例随新默认重写场景，护栏双向都钉住：关 = 无框直发；开 = 必过确认框。

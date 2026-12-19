@@ -2,6 +2,7 @@
 // UnionDetector.js —— UNION 注入检测器
 // =====================================================================
 import { Detector } from '../Detector.js';
+import { attributeHitDbms } from '../detectorSupport/dbmsAttribution.js';
 import { createDetectionResult } from '../models.js';
 import { binaryGuessColumns, colGuessExtra } from '../columnGuess.js';
 import { _colGuessCache, colGuessScopeKey } from '../Extractor.js';
@@ -309,13 +310,12 @@ export class UnionDetector extends Detector {
 
     if (hitCols.length > 0) {
       result.vulnerable = true;
-      result.dbms = dbms;
+      attributeHitDbms(point, result, dbms);
       const styleNote = located.style === 'numeric' ? '，数值型回显列（INT 兼容）' : '';
       result.evidence = `UNION 注入成功，回显列：${hitCols.join(',')}（列数 ${columns}${styleNote}）`;
       result.payloads = [unionPayload, `${point.originalValue || '1'}${boundary} ORDER BY ${columns}-- -`];
       point.confirmed = true;
       point.technique = 'union';
-      point.dbms = dbms;
       // 记录回显列与列数，供 Extractor/DBFingerprinter 复用（避免各自硬编第 2 列）
       // 注意：echoCols 保持「可回显文本的列」语义（数值列无法回显文本，拖库/版本提取不可用）；
       // 仅数值回显命中时置空数组——UNION 注入本身已确认（confirmed=true），但提取走不了文本列

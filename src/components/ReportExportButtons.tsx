@@ -8,8 +8,6 @@ interface ReportExportButtonsProps {
   scanId: string | null;
   canExportDump: boolean;
   busy: string | null;
-  /** [D399] 拖库不可用时的原因说明；直接跟在拖库按钮后面，避免另起一行留下大片空白 */
-  dumpHint?: string;
   /** [D409] sqlmap 报告只支持 JSON / HTML / Markdown，且没有内置引擎的拖库/提取数据概念 */
   sqlmap?: boolean;
   onExport: (format: ExportFormat) => void;
@@ -17,7 +15,7 @@ interface ReportExportButtonsProps {
 }
 
 export default function ReportExportButtons({
-  scanId, canExportDump, busy, dumpHint, sqlmap = false, onExport, onDumpExport,
+  scanId, canExportDump, busy, sqlmap = false, onExport, onDumpExport,
 }: ReportExportButtonsProps) {
   const { t } = useTranslation();
   const disabled = busy !== null;
@@ -50,8 +48,8 @@ export default function ReportExportButtons({
         </Button>
       )}
 
-      {/* [D399] 拖库导出与报告导出同排：旧实现另起一块标题+按钮，独占一行高度 */}
-      {!sqlmap && (
+      {/* [D418] 没有拖库数据时整组隐藏：旧实现留一排禁用按钮 + 灰提示，占满首屏且像调试界面 */}
+      {!sqlmap && canExportDump && (
         <>
           <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.5 }} />
           <Typography variant="caption" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>
@@ -60,7 +58,7 @@ export default function ReportExportButtons({
           <Button
             variant="outlined"
             size="small"
-            disabled={!canExportDump || disabled}
+            disabled={disabled}
             loading={busy === 'dump-csv'}
             onClick={() => onDumpExport('csv')}
           >
@@ -69,7 +67,7 @@ export default function ReportExportButtons({
           <Button
             variant="outlined"
             size="small"
-            disabled={!canExportDump || disabled}
+            disabled={disabled}
             loading={busy === 'dump-json'}
             onClick={() => onDumpExport('json')}
           >
@@ -85,11 +83,6 @@ export default function ReportExportButtons({
           >
             {t('reportExport.dumpDbJson')}
           </Button>
-          {dumpHint && (
-            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-              {dumpHint}
-            </Typography>
-          )}
         </>
       )}
     </Box>

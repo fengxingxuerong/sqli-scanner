@@ -103,18 +103,16 @@ describe('P2-S7 ReportExport 拖库导出入口', () => {
     expect(jsonMime).toBe('application/json; charset=utf-8');
   });
 
-  it('无拖库数据：按钮禁用，点击不触发导出', () => {
+  // [D418] 无拖库数据：整组拖库控件隐藏（旧实现留禁用按钮+灰提示，占满报告首屏）
+  it('无拖库数据：不渲染拖库按钮/灰提示，只保留报告导出', () => {
     useScanStore.setState({ scanId: 's1', report: { scanId: 's1', data: EMPTY } as any });
     render(<ReportExport />);
 
-    const csvBtn = screen.getByText('拖库 CSV') as HTMLButtonElement;
-    const jsonBtn = screen.getByText('拖库 JSON') as HTMLButtonElement;
-    expect(csvBtn.disabled).toBe(true);
-    expect(jsonBtn.disabled).toBe(true);
-    expect(screen.getByText(/未提取到拖库数据/)).toBeTruthy();
-
-    fireEvent.click(csvBtn);
-    fireEvent.click(jsonBtn);
+    expect(screen.queryByText('拖库 CSV')).toBeNull();
+    expect(screen.queryByText('拖库 JSON')).toBeNull();
+    expect(screen.queryByText('拖库 db-json')).toBeNull();
+    expect(screen.queryByText(/未提取到拖库数据/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'JSON' })).toBeTruthy();
     expect(tauriBridge.saveFile).not.toHaveBeenCalled();
   });
 });

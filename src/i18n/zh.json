@@ -205,6 +205,10 @@
       "summaryOff": "关闭",
       "summaryHint": "更多参数可在左侧「高级设置」中调整"
     },
+    "session": {
+      "rerun": "修改配置",
+      "runningHint": "扫描进行中：可暂停或停止；完成后会自动出现「查看报告」。"
+    },
     "presetTagQuick": "2 类快检 · 零爬虫",
     "presetTagStandard": "5 类技术 · 默认推荐",
     "presetTagDeep": "全技术 · 爬虫表单"
@@ -281,6 +285,18 @@
     "sqlmapLogsTab": "sqlmap 日志 ({{count}})",
     "sqlmapNoInjection": "sqlmap 未确认注入点",
     "techniqueInjection": "{{technique}} 注入",
+    "affectedParam": "受影响参数：",
+    "plainSummary": {
+      "union": "页面回显了数据库查询结果，攻击者可直接读取数据。",
+      "error": "页面报错暴露了数据库信息，攻击者可借此读取数据。",
+      "boolean": "通过“真/假”条件响应差异确认可注入（盲注），页面不回显数据。",
+      "time": "通过响应延迟差异确认可注入（时间盲注），页面不回显数据。",
+      "stacked": "可一次执行多条 SQL，可能改写或删除数据，风险最高。",
+      "oob": "通过带外通道确认可注入，适用于不回显且无时间差的目标。",
+      "inline": "通过内联子查询回显确认可注入，可直接读取查询结果。",
+      "second_order": "恶意输入会在后续查询中被执行（二阶注入），入口与触发点不同。",
+      "nosql": "非 SQL 的查询注入（NoSQL），可绕过登录或读取数据。"
+    },
     "noExtractedData": "未提取数据（需在扫描配置中启用「拖库」功能）",
     "scanTarget": "扫描目标",
     "scanDbms": "检测数据库",

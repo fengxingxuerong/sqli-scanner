@@ -588,6 +588,11 @@ export interface Vulnerability {
   triage?: FindingTriage;
   // 可复现 PoC（仅导出路径由 ReportGenerator 惰性挂载；UI 侧报告可能缺失，缺失时不渲染复现区）
   poc?: VulnPoc;
+  // [D418] 引擎 attachVulnContext 回填的可读上下文（老报告/测试夹具可缺失）
+  vulnType?: { key: string; nameZh: string; nameEn?: string; cwe?: string; owasp?: string; descZh?: string };
+  param?: string;
+  locationText?: string;
+  affectedParam?: string;
 }
 
 /** 提取数据 */
@@ -618,6 +623,10 @@ export interface ReportSummary {
   validity?: ScanValidity;
   // [D125] 人工裁决计数（不改变 verdict/风险/条数）
   triage?: { total: number; open: number; confirmed: number; falsePositive: number; acceptedRisk: number };
+  // [D418] 方言验证等级汇总（旧报告可缺失）
+  dbmsEvidence?: {
+    dbms: string | null; level: string; levelText?: string; evidence?: string | null; caveat?: string | null; all?: string[];
+  };
 }
 
 export interface ReportModel {

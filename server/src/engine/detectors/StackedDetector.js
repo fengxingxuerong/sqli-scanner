@@ -1,4 +1,5 @@
 import { Detector } from '../Detector.js';
+import { attributeHitDbms } from '../detectorSupport/dbmsAttribution.js';
 import { createDetectionResult } from '../models.js';
 import { PAYLOADS, fillPayload } from '../payloads.js';
 import { defaults } from '../../config/defaults.js';
@@ -239,7 +240,7 @@ export class StackedDetector extends Detector {
           continue; // 复验未通过：偶发排队，不确认，尝试下一个 DBMS
         }
         result.vulnerable = true;
-        result.dbms = dbmsKey;
+        attributeHitDbms(point, result, dbmsKey);
         result.evidence =
           `堆叠注入确认：${dbmsKey} 连续 ${stable}/${samples} 次响应延迟 ≥ ${Math.round(effectiveThreshold)}ms` +
           `（基线 ${Math.round(baselineMs)}ms + 配置阈值 ${thresholdMs}ms 补偿），` +
@@ -248,7 +249,6 @@ export class StackedDetector extends Detector {
         // 标记注入点已确认（与经典检测器一致，便于报告/进度展示）
         point.confirmed = true;
         point.technique = 'stacked';
-        point.dbms = dbmsKey;
         return result;
       }
     }

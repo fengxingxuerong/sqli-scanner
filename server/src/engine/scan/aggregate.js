@@ -41,7 +41,7 @@ export function aggregateVulns(run) {
               createVulnerability(point.id, f.technique, 'Medium', f.result.payloads, f.result.evidence, f.result.trace),
             ]);
       const vuln = createVulnerability(point.id, f.technique, risk, f.result.payloads, f.result.evidence, f.result.trace);
-      vuln.dbms = f.result.dbms;
+      vuln.dbms = f.result.dbms || point.dbms || null;
       // [G4 对标 sqlmap --parse-errors] 透传错误详情（opt-in）：错误原文/上下文/SQL 片段
       if (f.result.errorDetail) vuln.errorDetail = f.result.errorDetail;
       finalVulns.push(vuln);

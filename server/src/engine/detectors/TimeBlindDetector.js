@@ -1,4 +1,5 @@
 import { Detector } from '../Detector.js';
+import { attributeHitDbms } from '../detectorSupport/dbmsAttribution.js';
 import { createDetectionResult } from '../models.js';
 import { PAYLOADS, fillPayload, getClauseTemplates } from '../payloads.js';
 import { selectPayloads, orderEntriesByBoundary, registryMode } from '../payloadRegistry.js';
@@ -178,12 +179,11 @@ export class TimeBlindDetector extends Detector {
     const signal = this.matchMetrics(baseRes, injectRes, ctx.config);
     if (signal === true) {
       result.vulnerable = true;
-      result.dbms = dbms;
+      attributeHitDbms(point, result, dbms);
       result.evidence = `时间盲注确认(响应匹配多指标): 基线/注入响应命中显式匹配指标（${this._metricLabels(ctx.config)}）`;
       result.payloads = [payload];
       point.confirmed = true;
       point.technique = 'time';
-      point.dbms = dbms;
     }
     return result;
   }
@@ -242,12 +242,11 @@ export class TimeBlindDetector extends Detector {
 
     if (stable >= Math.ceil(samples / 2)) {
       result.vulnerable = true;
-      result.dbms = dbms;
+      attributeHitDbms(point, result, dbms);
       result.evidence = `时间盲注确认：连续 ${stable}/${samples} 次延迟 ≥ 基线(${baseMean.toFixed(2)}s)+${threshold.toFixed(1)}s`;
       result.payloads = [payload];
       point.confirmed = true;
       point.technique = 'time';
-      point.dbms = dbms;
     }
     return result;
   }
@@ -368,12 +367,11 @@ export class TimeBlindDetector extends Detector {
 
     if (stableRatio >= rb.minStableRatio) {
       result.vulnerable = true;
-      result.dbms = dbms;
+      attributeHitDbms(point, result, dbms);
       result.evidence = `时间盲注确认(统计${rb.adaptive ? '·自适应' : ''}): μ=${mu.toFixed(2)}s σ=${sigma.toFixed(2)}s z=${rb.timeConfidenceZ} 阈值=${threshold.toFixed(2)}s 自适应下限=${floor.toFixed(2)}s 稳定率${stableRatio.toFixed(2)}`;
       result.payloads = [payload];
       point.confirmed = true;
       point.technique = 'time';
-      point.dbms = dbms;
     }
     // 结构化轨迹（命中/未命中均透传，供前端时间线可视化）
     result.trace = {
@@ -459,12 +457,11 @@ export class TimeBlindDetector extends Detector {
       }
       if (stable >= Math.ceil(samples / 2)) {
         result.vulnerable = true;
-        result.dbms = dbms;
+        attributeHitDbms(point, result, dbms);
         result.evidence = `时间盲注确认(扩展轮·level≥2): 变体连续 ${stable}/${samples} 次延迟 ≥ 基线(${baseMean.toFixed(2)}s)+${threshold.toFixed(1)}s`;
         result.payloads = [payload];
         point.confirmed = true;
         point.technique = 'time';
-        point.dbms = dbms;
         if (result.trace) result.trace.decision = 'vulnerable';
         return result;
       }

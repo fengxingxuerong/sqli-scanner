@@ -136,8 +136,8 @@ describe('P0-U1 ReportPage sqlmap 报告分支', () => {
       </MemoryRouter>
     );
 
-    // 报告页渲染风险等级卡片
-    expect(await screen.findByText(/High/)).toBeTruthy();
+    // 报告页渲染风险等级卡片（[D418] 中文界面风险等级统一显示中文「高危」）
+    expect((await screen.findAllByText('高危')).length).toBeGreaterThan(0);
     expect(screen.getByText(/http:\/\/target\/app\?id=1/)).toBeTruthy();
     // 漏洞列表标签页
     expect(screen.getByText(/漏洞列表/)).toBeTruthy();

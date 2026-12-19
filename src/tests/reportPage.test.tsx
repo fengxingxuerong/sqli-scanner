@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import ReportPage from '../pages/ReportPage';
+import VulnCard from '../components/VulnCard';
 import { useScanStore } from '../store/scanStore';
 import type { ReportModel } from '../shared/types';
 import { DEFAULT_CONFIG } from '../shared/constants';
@@ -191,5 +192,45 @@ describe('ReportPage · 续跑', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('刷新')).toBeTruthy());
     expect(screen.queryByText('续跑')).toBeNull();
+  });
+});
+
+// [D418] 小白可读性：中文标题/受影响参数/白话结论/中文徽标，不再拿内部 pointId 当标题
+describe('ReportPage · VulnCard 可读性', () => {
+  const cardVuln = (overrides: Record<string, unknown> = {}) => ({
+    id: 'v1', pointId: '283e732d', technique: 'error', dbms: 'MySQL', riskLevel: 'High',
+    payloads: ["1' AND extractvalue(1,concat(0x7e,version()))-- -"],
+    description: '数据库报错回显：XPATH syntax error（识别为 MySQL）',
+    vulnType: { key: 'error', nameZh: 'SQL 注入（报错注入）', nameEn: 'SQL Injection (Error-based)' },
+    param: 'id', locationText: 'URL 查询参数（GET query）',
+    affectedParam: 'id · URL 查询参数（GET query）',
+    ...overrides,
+  }) as any;
+
+  it('中文标题 + 受影响参数 + 白话结论 + 中文技术/风险徽标', () => {
+    render(<VulnCard vuln={cardVuln()} expanded={false} onToggle={vi.fn()} scanId="s1" />);
+    expect(screen.getByText('SQL 注入（报错注入）')).toBeTruthy();
+    expect(screen.getByText(/受影响参数：id · URL 查询参数（GET query）/)).toBeTruthy();
+    expect(screen.getByText(/页面报错暴露了数据库信息/)).toBeTruthy();
+    expect(screen.getByText('报错注入')).toBeTruthy();
+    expect(screen.getByText('高危')).toBeTruthy();
+    expect(screen.queryByText('283e732d')).toBeNull();
+    expect(screen.queryByText('High')).toBeNull();
+  });
+
+  it('时间盲注折叠态不展示统计参数串（留在展开详情给工程师看）', () => {
+    render(
+      <VulnCard
+        vuln={cardVuln({
+          technique: 'time', riskLevel: 'Medium',
+          description: '时间盲注确认(统计·自适应): μ=0.18s σ=0.03s z=2 阈值=1.73s',
+          vulnType: { key: 'time', nameZh: 'SQL 注入（时间盲注）', nameEn: 'SQL Injection (Time-based)' },
+        })}
+        expanded={false} onToggle={vi.fn()} scanId="s1"
+      />
+    );
+    expect(screen.getByText(/响应延迟差异/)).toBeTruthy();
+    expect(screen.queryByText(/μ=0.18s/)).toBeNull();
+    expect(screen.getByText('中危')).toBeTruthy();
   });
 });

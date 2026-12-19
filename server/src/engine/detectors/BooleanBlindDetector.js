@@ -1,4 +1,5 @@
 import { Detector } from '../Detector.js';
+import { attributeHitDbms } from '../detectorSupport/dbmsAttribution.js';
 import { createDetectionResult } from '../models.js';
 import { PAYLOADS, fillPayload, buildClausePairs } from '../payloads.js';
 import { selectPayloads, orderEntriesByBoundary, registryMode } from '../payloadRegistry.js';
@@ -111,14 +112,13 @@ export class BooleanBlindDetector extends Detector {
       if (this.matchNullConnection(rFalse, base)) continue;
       if (this.matchNullConnection(rTrue, base)) {
         result.vulnerable = true;
-        result.dbms = ctx.dbms;
+        attributeHitDbms(point, result, ctx.dbms);
         result.evidence =
           `布尔注入确认(null-connection 元数据判定): HEAD 状态码/Content-Length 与基线可区分` +
           `（真条件 ${rTrue.status}/${this._contentLengthOf(rTrue) ?? '-'} vs 基线 ${base.status}/${this._contentLengthOf(base) ?? '-'}；假条件与基线一致）`;
         result.payloads = [truePayload, falsePayload];
         point.confirmed = true;
         point.technique = 'boolean';
-        point.dbms = ctx.dbms;
         return true;
       }
     }
@@ -371,13 +371,12 @@ export class BooleanBlindDetector extends Detector {
    */
   _applyBooleanHit(result, point, dbms, evidence, payloads, trace) {
     result.vulnerable = true;
-    result.dbms = dbms;
+    attributeHitDbms(point, result, dbms);
     result.evidence = evidence;
     result.payloads = payloads;
     if (trace) result.trace = trace;
     point.confirmed = true;
     point.technique = 'boolean';
-    point.dbms = dbms;
   }
 
   /**
@@ -555,12 +554,11 @@ export class BooleanBlindDetector extends Detector {
   // 子句轮命中：统一回填结果（evidence 标注 clause 位置，便于前端审计）
   _markClauseHit(result, point, dbms, pair, truePayload, falsePayload, detail) {
     result.vulnerable = true;
-    result.dbms = dbms;
+    attributeHitDbms(point, result, dbms);
     result.evidence = `布尔注入确认(子句位置 clause=${pair.clause}): ${detail}`;
     result.payloads = [truePayload, falsePayload];
     point.confirmed = true;
     point.technique = 'boolean';
-    point.dbms = dbms;
   }
 
   // —— 响应匹配多指标判定路径：逐真假对采样 1 次，用 matchMetrics（显式指标）判定真≠假 ——
@@ -589,12 +587,11 @@ export class BooleanBlindDetector extends Detector {
       const signal = this.matchMetrics(rTrue, rFalse, ctx.config);
       if (signal === true) {
         result.vulnerable = true;
-        result.dbms = dbms;
+        attributeHitDbms(point, result, dbms);
         result.evidence = `布尔注入确认(响应匹配多指标): 真/假响应命中显式匹配指标（${this._metricLabels(ctx.config)}）`;
         result.payloads = [truePayload, falsePayload];
         point.confirmed = true;
         point.technique = 'boolean';
-        point.dbms = dbms;
         break;
       }
     }
@@ -899,12 +896,11 @@ export class BooleanBlindDetector extends Detector {
         // （waf-real echo 安全对照误报根因：echo 页回显 key=abc AND 1=1/1=2，差异可复现但只是反射）
         if (sd && !this._isReflectedDiff(sd.tSpan, sd.fSpan, truePayload, falsePayload)) {
           result.vulnerable = true;
-          result.dbms = dbms;
+          attributeHitDbms(point, result, dbms);
           result.evidence = `布尔注入确认(组间稳定差异): 真/假响应在差异片段[${this._sdPreview(sd.tSpan)}]vs[${this._sdPreview(sd.fSpan)}]可复现（真组${tBodies.length}样本一致、假组${fBodies.length}样本一致；非数值噪声）`;
           result.payloads = [truePayload, falsePayload];
           point.confirmed = true;
           point.technique = 'boolean';
-          point.dbms = dbms;
           result.trace = {
             technique: 'boolean',
             adaptive: !!rb.adaptive,

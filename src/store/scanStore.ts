@@ -55,6 +55,8 @@ interface ScanState extends BatchState, BatchActions {
   saveScanToHistory: (report: ReportModel) => void;
   // 删除本机记录及其 IndexedDB 正文；失败可通过全局提示重试。
   removeHistory: (scanId: string) => void;
+  // [D418] 只结束当前扫描会话并回到向导，保留 formUrl/engine（「修改配置」不用重填目标）
+  resetSession: () => void;
   reset: () => void;
 }
 
@@ -134,6 +136,12 @@ export const useScanStore = create<ScanState>((set, get) => {
       const next = st.history.filter((h) => h.scanId !== scanId);
       persistence.schedule(scanId);
       return { history: next };
+    }),
+  // [D418] 保留 formUrl/engine/config（组件本地 state），只清会话结果与进度聚合
+  resetSession: () =>
+    set({
+      scanId: null, scanEngine: null, status: 'pending', report: null,
+      events: [], wafSuggestion: null, progressTotal: 0, processedPointIds: {}, processedCount: 0,
     }),
   // P0-1：reset 同时清空 scanEngine 快照与进度聚合
   reset: () =>

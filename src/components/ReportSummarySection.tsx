@@ -75,6 +75,15 @@ function TechniqueBar({ tech, count, max }: { tech: string; count: number; max: 
   );
 }
 
+// [D418] 有效 DBMS 展示：优先 report.dbms；旧报告 report.dbms 为空时从漏洞条目回填，
+// 最后才用 summary.dbmsEvidence（避免「未知数据库」与漏洞卡 MySQL 打架）。
+function effectiveDbms(report: ReportModel): string | null {
+  if (report.dbms) return report.dbms;
+  const fromVuln = (report.vulns || []).find((v) => v.dbms);
+  if (fromVuln?.dbms) return fromVuln.dbms;
+  return report.summary?.dbmsEvidence?.dbms || null;
+}
+
 // [D409] 风险卡下方元信息 chips（漏洞数/DBMS/注入点/时间）抽成子组件，压主函数圈复杂度
 function SummaryMetaChips({ report, isSqlmap, effectiveVulnCount }: {
   report: ReportModel; isSqlmap: boolean; effectiveVulnCount: number;
@@ -91,7 +100,7 @@ function SummaryMetaChips({ report, isSqlmap, effectiveVulnCount }: {
         color={effectiveVulnCount > 0 ? 'error' : 'success'}
         size="small"
       />
-      <Chip label={report.dbms || t('report.unknownDbms')} variant="outlined" size="small" />
+      <Chip label={effectiveDbms(report) || t('report.unknownDbms')} variant="outlined" size="small" />
       <Chip label={t('report.injectionPointCount', { count: report.points?.length || 0 })} variant="outlined" size="small" />
       <Chip label={fmt(report.startedAt)} variant="outlined" size="small" />
     </Stack>
@@ -160,7 +169,7 @@ export default function ReportSummarySection({
               <Typography
                 variant="h3"
                 sx={{ fontWeight: 700, color: `var(--risk-text-${riskLevel.toLowerCase()}, ${riskColor})` }}>
-                {riskLevel}
+                {t(`risk.${riskLevel.toLowerCase()}`, { defaultValue: riskLevel })}
               </Typography>
               <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('report.riskLevel')}</Typography>
             </Grid>
@@ -239,19 +248,18 @@ export default function ReportSummarySection({
             </Button>
           }
         >
+            {!chartCollapsed && (
             <Grid container spacing={3}>
-              {/* 漏洞技术分布条形图（可折叠） */}
+              {/* 漏洞技术分布条形图 */}
               <Grid size={{ xs: 12, md: 7 }}>
                 <Typography variant="subtitle2" className="mb-2" sx={{ fontWeight: 600 }}>
                   {t('report.charts.techniqueDistribution')}
                 </Typography>
-                {!chartCollapsed && (
-                  <Stack spacing={1.5}>
-                    {techniqueEntries.map(([tech, count]) => (
-                      <TechniqueBar key={tech} tech={tech} count={count} max={maxTechCount} />
-                    ))}
-                  </Stack>
-                )}
+                <Stack spacing={1.5}>
+                  {techniqueEntries.map(([tech, count]) => (
+                    <TechniqueBar key={tech} tech={tech} count={count} max={maxTechCount} />
+                  ))}
+                </Stack>
               </Grid>
 
               {/* 风险等级环形图 */}
@@ -268,6 +276,7 @@ export default function ReportSummarySection({
                 />
               </Grid>
             </Grid>
+            )}
         </CyberPanel>
       )}
     </>

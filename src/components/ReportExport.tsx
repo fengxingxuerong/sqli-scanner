@@ -47,7 +47,6 @@ export default function ReportExport() {
           canExportDump={canExportDump}
           busy={busy}
           sqlmap={report?.engine === 'sqlmap'}
-          dumpHint={canExportDump ? undefined : t('reportExport.noDumpData')}
           onExport={(format) => void handleExport(format)}
           onDumpExport={(format) => void handleDumpExport(format)}
         />

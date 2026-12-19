@@ -138,7 +138,7 @@ export default function ProgressView() {
   return (
     <Box className="space-y-3">
       {/* 当前阶段提示 + [D381] 实时活动卡（正在测哪个点/什么阶段/最近请求/命中） */}
-      <ScanLiveHeader running={running} currentPhase={currentPhase} pct={pct} events={events} />
+      <ScanLiveHeader running={running} currentPhase={currentPhase} pct={pct} events={events} status={status} />
 
       {/* 进度条 + 统计 */}
       <Stack

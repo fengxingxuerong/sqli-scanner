@@ -62,6 +62,17 @@ async function finalizeSideEffects(run) {
 }
 
 /**
+ * [D418] 报告级 DBMS 兜底：指纹/直连未定库时（dbms 为空），从注入点已归因的库证据回填，
+ * 避免报告头写「未知数据库」而漏洞卡片却写 MySQL/ClickHouse 的自相矛盾。
+ * 独立成函数以守住 finalizeReport 的行数/圈复杂度基线。
+ */
+function resolveReportDbms(dbms, points) {
+  if (dbms) return dbms;
+  const hit = Array.isArray(points) ? points.find((p) => p && p.dbms) : null;
+  return hit ? hit.dbms : null;
+}
+
+/**
  * @param {object} run 扫描运行期上下文（见 scanRunner.js）
  * @returns {Promise<void>}
  */
@@ -116,7 +127,7 @@ export async function finalizeReport(run) {
   }
   const hasData = sm._hasData(extracted);
   report.riskLevel = hasData ? 'Critical' : sm.reportGen.riskOf(finalVulns);
-  report.dbms = dbms;
+  report.dbms = resolveReportDbms(dbms, pointsToScan);
   report.finishedAt = new Date().toISOString();
   // [熔断] 目标库健康状态落报告：扫出问题时必须让使用者看见「目标可能已被影响」
   const health = guard.summary();
