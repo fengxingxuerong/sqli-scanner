@@ -1,6 +1,6 @@
+import { historyIndex, legacyHistory, HISTORY_LIMIT, LEGACY_HISTORY_KEY } from './historyRecords';
 import type { HistoryRecord, ReportModel } from '../shared/types';
 import { commitHistory, readHistoryIndex, readHistoryReport } from './historyDatabase';
-import { historyIndex, legacyHistory, HISTORY_LIMIT, LEGACY_HISTORY_KEY } from './historyRecords';
 import { storageRemove } from '../shared/safeStorage';
 
 export interface HistoryPersistenceState {
@@ -12,6 +12,26 @@ export interface HistoryPersistenceState {
 interface HistoryAccess {
   get: () => HistoryPersistenceState;
   update: (state: Partial<HistoryPersistenceState>) => void;
+}
+
+/**
+ * [D417] 迁移旧版 sqlmap 历史索引：老版本把 sqlmap 扫描的 vulnCount 恒记为 0
+ * （命中实际在 report.sqlmap.vulns），导致历史卡片「风险 高危 + 未发现漏洞」自相矛盾。
+ * 只对可疑行（sqlmap + 0 + 有报告）按报告快照重算索引，正常情况下零额外读库。
+ */
+export async function repairSqlmapIndexes(
+  rows: HistoryRecord[],
+  loadReport: (scanId: string) => Promise<ReportModel | undefined> = readHistoryReport
+): Promise<HistoryRecord[]> {
+  const out: HistoryRecord[] = [];
+  for (const row of rows) {
+    if (row.engine === 'sqlmap' && row.vulnCount === 0 && row.hasReport) {
+      const body = await loadReport(row.scanId).catch(() => undefined);
+      if (body) { out.push(historyIndex({ ...row, report: body })); continue; }
+    }
+    out.push(row);
+  }
+  return out;
 }
 
 /** Coalesce writes, retain failed bodies, and do not resurrect deletions during hydration. */
@@ -28,7 +48,7 @@ class HistoryPersistence {
   }
 
   private async hydrate() {
-    const disk = await readHistoryIndex();
+    const disk = await repairSqlmapIndexes(await readHistoryIndex());
     const legacy = legacyHistory();
     const merged = new Map(this.access.get().history.map((record) => [record.scanId, record]));
     for (const record of [...legacy, ...disk]) {

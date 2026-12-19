@@ -56,11 +56,13 @@ function describeStageActivity(a: Extract<Activity, { kind: 'stage' }>, t: TFunc
   return { actionLine, techText: (a.techniques || []).join(' / ') };
 }
 
-function describeTestingActivity(a: Extract<Activity, { kind: 'testing' }>, t: TFunction): { actionLine: string; techText: string } {
+function describeTestingActivity(a: Extract<Activity, { kind: 'testing' }>, t: TFunction, running: boolean): { actionLine: string; techText: string } {
   const param = a.param || a.pointId || '-';
   const location = a.location ? `（${translateLocation(t, a.location)}）` : '';
   const retry = a.tamperRetry ? t('progress.pointTestingRetrySuffix') : '';
-  const actionLine = `${t('progress.pointTestingLine', { param, technique: a.technique || '-' })}${location}${retry}`;
+  // [D417] 非运行态不再写「检测中」：扫描结束后显示最后动作，避免与「扫描完成」自相矛盾
+  const lineKey = running ? 'progress.pointTestingLine' : 'progress.pointTestingLineIdle';
+  const actionLine = `${t(lineKey, { param, technique: a.technique || '-' })}${location}${retry}`;
   return { actionLine, techText: a.technique || '' };
 }
 
@@ -92,7 +94,7 @@ interface LiveModel {
   hitLine: string;
 }
 
-function buildLiveModel(events: ScanEvent[], t: TFunction): LiveModel | null {
+function buildLiveModel(events: ScanEvent[], t: TFunction, running: boolean): LiveModel | null {
   const activity = pickActivity(events);
   const req = pickLatest(events, 'http_request') as LatestReq;
   const hit = pickLatest(events, 'detection_found') as LatestHit;
@@ -100,7 +102,7 @@ function buildLiveModel(events: ScanEvent[], t: TFunction): LiveModel | null {
   let actionLine = t('progress.liveNoActivity');
   let techText = '';
   if (activity) {
-    const desc = activity.kind === 'stage' ? describeStageActivity(activity, t) : describeTestingActivity(activity, t);
+    const desc = activity.kind === 'stage' ? describeStageActivity(activity, t) : describeTestingActivity(activity, t, running);
     actionLine = desc.actionLine;
     techText = desc.techText;
   }
@@ -116,7 +118,7 @@ function buildLiveModel(events: ScanEvent[], t: TFunction): LiveModel | null {
 
 export default function LiveActivity({ events, running = false }: LiveActivityProps) {
   const { t } = useTranslation();
-  const model = useMemo(() => buildLiveModel(events, t), [events, t]);
+  const model = useMemo(() => buildLiveModel(events, t, running), [events, t, running]);
   if (!model) return null;
 
   return (
@@ -132,7 +134,7 @@ export default function LiveActivity({ events, running = false }: LiveActivityPr
       </Stack>
       <Stack spacing={0.25}>
         <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          <b>{t('progress.liveStageLabel')}</b>：{model.actionLine}
+          <b>{t(running ? 'progress.liveStageLabel' : 'progress.liveStageLabelIdle')}</b>：{model.actionLine}
         </Typography>
         {model.showTestingTech && (
           <Typography variant="caption" sx={{ color: 'text.secondary' }}>

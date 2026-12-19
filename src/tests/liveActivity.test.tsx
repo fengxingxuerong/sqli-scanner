@@ -51,6 +51,16 @@ describe('LiveActivity（实时活动卡）', () => {
     expect(screen.getByText(/union · id · High/)).toBeInTheDocument();
   });
 
+  it('★[D417] 非运行态 point_testing 不再显示「检测中」与「当前动作」', () => {
+    const events = [
+      ev('point_testing', 't2', { pointId: 'p1', param: 'Submit', location: 'url', technique: 'error' }),
+    ];
+    render(<LiveActivity events={events} running={false} />);
+    expect(screen.queryByText(/检测中/)).toBeNull();
+    expect(screen.getByText(/Submit · error（URL 查询参数）/)).toBeInTheDocument();
+    expect(screen.getByText(/最后动作/)).toBeInTheDocument();
+  });
+
   it('done 阶段显示本点完成与命中数；非运行态标题变成「最近活动」', () => {
     const events = [
       ev('point_stage', 't1', { pointId: 'p1', param: 'q', location: 'body', stage: 'done', found: 2, techniques: ['union', 'error'] }),

@@ -67,7 +67,6 @@ export default function ScanResult({ report, status, navigate }: ScanResultProps
         <Typography variant="body2" className="mt-2" sx={{ color: "text.secondary" }}>
           {report.engine === 'sqlmap'
             ? t('scanResult.sqlmapStatus', {
-                status: report.sqlmap?.status ?? '-',
                 vulns: report.sqlmap?.vulns.length ?? 0,
                 logs: report.sqlmap?.logs.length ?? 0,
               })

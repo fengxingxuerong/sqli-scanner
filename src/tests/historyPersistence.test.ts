@@ -4,7 +4,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { createHistoryPersistence, type HistoryPersistenceState } from '../store/historyPersistence';
+import { createHistoryPersistence, repairSqlmapIndexes, type HistoryPersistenceState } from '../store/historyPersistence';
 import { commitHistory } from '../store/historyDatabase';
 import { LEGACY_HISTORY_KEY, HISTORY_LIMIT } from '../store/historyRecords';
 import type { HistoryRecord, ReportModel } from '../shared/types';
@@ -59,6 +59,19 @@ afterEach(() => {
   globalThis.indexedDB = originalIndexedDB;
   localStorage.clear();
 });
+
+it('★[D417] 旧版 sqlmap 索引迁移：vulnCount=0 但快照里有命中时重算为真实命中数', async () => {
+    const stale = record('sm', { engine: 'sqlmap', riskLevel: 'High', vulnCount: 0, hasReport: true });
+    const untouched = record('ok', { vulnCount: 2 });
+    const body = {
+      ...report('sm'), engine: 'sqlmap', vulns: [],
+      sqlmap: { status: 'completed', logs: [], vulns: [{ param: 'id', technique: 'boolean-based blind', raw: 'id=1' }] },
+    } as unknown as ReportModel;
+    const fixed = await repairSqlmapIndexes([stale, untouched], async (id) => (id === 'sm' ? body : undefined));
+    expect(fixed[0].vulnCount).toBe(1);
+    expect(fixed[0].riskLevel).toBe('High');
+    expect(fixed[1].vulnCount).toBe(2);
+  });
 
 describe('D362 historyPersistence 水合', () => {
   it('合并 legacy 与磁盘记录：同 scanId 只留一条，legacy 优先（合并顺序 legacy → disk）', async () => {
