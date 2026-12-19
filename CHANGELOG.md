@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 80 个批次（D321–D413，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 81 个批次（D321–D414，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D414 | 12-19 | 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步 |
 | D413 | 12-19 | 历史清单分页 + 全量 total（GET /api/scans offset / 历史页加载更多） |
 | D412 | 12-19 | sqlmap 报告快照持久化 + AI 分析接入 |
 | D411 | 12-19 | CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap |
@@ -95,6 +96,15 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D414 · 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步
+
+- **背景**：D412 后全量 e2e 中 juice-shop-lab / vampi-lab / dvwa-lab / benchmark-lab / extract-proof 因靶场供应物缺失被跳过、oob-interactsh-lab 因出网不通跳过；`e2e/results/external-judges-manifest.json` 停留在 2026-12-05（漏收 12-18 / 12-19 VulnLab 证据，Benchmark claim 仍是 D115 旧口径「`{call}` 4 条真值未检出」）。
+- **靶场重建 & 复跑**（本机）：DVWA（GitHub master 解压 + `config.inc.php` 由 `.dist` 复制，`ci-dvwa.mjs up` 建库/装表/8099）→ `dvwa-lab` 39.9s ✅（真值 5/5、同源复检 1/1、impossible 0 误报）、`extract-proof` 34.4s ✅；VAmPI（master + Python 3.9 venv）→ `vampi-lab` 8.2s ✅（真值 2/2、同源复检 2/2、安全 0/5）；Juice Shop 20.3.0（pnpm@9 + prebuild sqlite3/libxmljs2 + frontend build + tsc，`NODE22_EXE=22.23.4-6`）→ `juice-shop-lab` 24.7s ✅（真值 2/2、同源复检 2/2、安全 0/4）；OWASP Benchmark（BenchmarkJava master + Maven 3.9.11 `-Pdeploy` 打包 + Tomcat 9.0.122/8443 + HSQLDB 9001）→ `benchmark-lab` 26.6s ✅（43/43 真值、0/24 安全、证据不足 0、`{call}` 4/4 检出 + 0/3 误报、exit 0）；`oob-interactsh-lab` 8.5s ✅。定向 `run-all.mjs --only` 6 套件 **6 PASS / 0 FAIL / 0 SKIP**。
+- **证据与口径**：新增 `e2e/benchmark-lab/results/external-judge-2026-12-19-benchmark.md`（74 条基线明细）与 `e2e/results/external-recheck-2026-12-19.md`（四裁判 + extract-proof + oob-interactsh 复跑记录）；`docs/_claims-ledger.json` 新增 `external-judge-benchmark-recheck-2026-12-19`（现行 Benchmark claim，`{call}` 4/4 检出、旧「4 条未检出」口径作废）与 `external-judge-recheck-2026-12-19-real-labs`（本轮整体复核）；`node scripts/external-judge-manifest.mjs` 重生成 `e2e/results/external-judges-manifest.json`：6/6 verified、VulnLab artifacts 收录 12-18/12-19 新增 2 份（共 23 份）、Benchmark claimId 切到新复核、artifacts 收录 12-19 新证据。
+- **文档/台账**：`docs/质量台账.md` 由 `node scripts/quality-ledger.mjs` 重生成（verified 39→41、合计 51→53）；`TODO.md` / `CHANGELOG.md` 加 D414 条目并 `node scripts/changelog-index.mjs --write` 重生成索引（80→81 批次）。
+- **收口门禁**：`node scripts/gate-fast.mjs` **18/18 通过**（32.8s）；`node scripts/gate-close.mjs` **57/57 通过**（含 server-coverage 726.1s）。
+- **边界**：仅定向复跑 6 个外部相关套件，非全量 43 套件验收；MSSQL ×3 仍未跑（`MSSQL$SQLI` 启动需管理员权限，`OpenService FAILED 5`）；DVGA 沿用 D351 证据未复跑；Benchmark 只重跑 74 条基线（178 条三份全量清单沿用 2026-10-21 记录）；Tomcat 9.0.122 取自华为云镜像（SHA-512 与 Maven Central 一致）；本批不改检测引擎代码。
 
 ### 2026-12-19 批次 D413 · 历史清单分页 + 全量 total（GET /api/scans offset / 历史页加载更多）
 

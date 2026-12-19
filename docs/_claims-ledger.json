@@ -482,6 +482,25 @@
       "refute_cmd": "node scripts/ci-vulnlab.mjs up && node e2e/acceptance.mjs --only=vulnlab --expect=vulnlab（或 VULNLAB_DIR=.verify-labs/vulnlab-ci node e2e/vulnlab-lab/run.mjs）；任一真值档漏检或 high 档误报即转 refuted",
       "lastReviewed": "2026-12-05",
       "caveat": "单轮本机实跑；三档共 3 个真值端点，不能外推通用外部检出率；high 档仅验证该参数化路径零误报；CI 依赖 PHP 8.3 + pdo_sqlite 与 pin 源码，环境不满足时套件 SKIP 不计通过。"
+    },
+    {
+      "id": "external-judge-recheck-2026-12-19-real-labs",
+      "claim": "2026-12-19 真实靶场复核（D414，靶场从零重建后复跑）：Juice Shop 真值 2/2 + 同源复检 2/2 + 安全 0/4；VAmPI 真值 2/2 + 同源复检 2/2 + 安全 0/5 + Bearer 5 端点未测 0；DVWA 真值 5/5 + 同源复检 1/1 + impossible 0 误报；OWASP Benchmark 基线 74 条真值 43/43 + 安全 0/24 + {call} 4/4 + 安全 0/3；另有 extract-proof 通过（--dbs 真库名）与 oob-interactsh-lab 通过（OAST 隧道场景 A+B）；定向 run-all 6 PASS / 0 FAIL / 0 SKIP。既有 verified 声明 external-judge-juice-shop-d109 / external-judge-vampi-d111 / external-judge-dvwa-d112 / external-judge-benchmark-d115 在当前 HEAD 407295cc 上仍成立，其中 Benchmark 的 {call} 口径由 external-judge-benchmark-recheck-2026-12-19 刷新。",
+      "status": "verified",
+      "evidence": "e2e/results/external-recheck-2026-12-19.md（本轮复跑汇总：重建步骤、用时、各套件关键数字、benchmark 冷启 SKIP 说明）；e2e/benchmark-lab/results/external-judge-2026-12-19-benchmark.md（Benchmark 74 条基线明细）；原始 stdout 日志为 %TEMP% 临时文件不入库；e2e/results/external-judges-manifest.json 已重生成（6/6 verified，收录 12-18/12-19 VulnLab 证据）。",
+      "refute_cmd": "node scripts/ci-dvwa.mjs up; node scripts/labs.mjs --up=vampi-vuln,vampi-safe,juice,benchmark-db,benchmark-app（juice 需 NODE22_EXE）; node e2e/run-all.mjs --only juice-shop-lab,vampi-lab,dvwa-lab,benchmark-lab,extract-proof,oob-interactsh-lab（6 PASS，任一转红即转 refuted）",
+      "lastReviewed": "2026-12-19",
+      "recheck_batch": "D414（2026-12-19）：四个外部靶场供应物丢失后从 GitHub 源码 + pnpm/pip/mvn 重建并拉起，补齐 D412 后全量 e2e 跳过的外部套件；重生成外部裁判清单并同步 Benchmark `{call}` 口径。",
+      "caveat": "定向复跑 6 个套件，不是全量 43 套件验收；DVGA 未复跑（沿用 D351 证据）；MSSQL ×3 仍因缺管理员权限未跑；各裁判真值样本小（Juice 2 + VAmPI 2 + DVWA 5 + Benchmark 74 基线），不外推通用检出率；工作区含本轮文档/台账改动（dirty），检测引擎未改。"
+    },
+    {
+      "id": "external-judge-benchmark-recheck-2026-12-19",
+      "claim": "OWASP Benchmark 外部裁判 4 号本机复核（2026-12-19，D414）：靶场从 GitHub 源码重新打包（JDK17 + Maven 3.9.11 + Tomcat 9.0.122 + HSQLDB 2.7.4）后跑基线 74 条（43 真值 + 24 安全 + 7 `{call}` 形态）—— 真值 43/43 全部检出、安全 0/24 误报、证据不足 0、header 2 + 参数名 50；`{call <过程名>}` 真值 4/4 检出、安全 0/3 误报（D284 起支持，旧口径「4 条真值未检出」作废）；`exit code=0` / `pass=true`。",
+      "status": "verified",
+      "evidence": "e2e/benchmark-lab/results/external-judge-2026-12-19-benchmark.md（2026-12-19 23:50 本机实跑：D:/tools/jdk/jdk-17.0.2 + Maven 3.9.11 `initialize clean package -Pdeploy -DskipTests`，Tomcat https/8443 + HSQLDB 9001；run.mjs 汇总行 43/43 + 0/24 + {call} 4/4 + 0/3 + exit 0）；e2e/results/external-recheck-2026-12-19.md（四裁判 + extract-proof + oob-interactsh 复跑记录）。",
+      "refute_cmd": "node scripts/labs.mjs --up=benchmark-db,benchmark-app && node e2e/benchmark-lab/run.mjs —— 须 43/43 真值 + 0/24 安全误报 + {call} 4/4 检出 + 0/3 误报、exit 0；任一漏检/误报即转 refuted",
+      "recheck_batch": "D414（2026-12-19）：外部靶场重建后复跑，清单重生成时用作 Benchmark 的现行 claim；同步修正旧 claim 的 `{call}` 口径。",
+      "caveat": "Benchmark 是合成靶场（HSQLDB），74 条基线是官方标注 sqli 子集，43/43 与 {call} 4/4 不外推真实系统检出率；参数名形态依赖 testParamNames、header 形态依赖 testHeaders（opt-in）；本轮只复跑 74 条基线，178 条三份全量清单未重跑（沿用 2026-10-21 D115–D117 记录）；Tomcat 9.0.122 取自华为云镜像（SHA-512 与 Maven Central 一致）；Benchmark 未就绪时套件 SKIP 不计通过。"
     }
   ]
 }

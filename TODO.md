@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-12-19 批次 D414 · 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步
+
+- **背景**：D412 后全量 e2e 中 5 个外部相关套件（juice-shop-lab / vampi-lab / dvwa-lab / benchmark-lab / extract-proof）因靶场供应物缺失被跳过、oob-interactsh-lab 因出网不通跳过；`e2e/results/external-judges-manifest.json` 停留在 2026-12-05（漏收 12-18 / 12-19 VulnLab 证据；Benchmark claim 仍是 D115 旧口径「`{call}` 4 条真值未检出」）。
+- **靶场重建配方（本机实测，`.verify-labs` / `.box-agent-scratch` 被清后可照抄）**：
+  - DVWA：`https://codeload.github.com/digininja/DVWA/tar.gz/refs/heads/master` 解压到 `.verify-labs/DVWA-master`（`config.inc.php` 由 `.dist` 复制，getenv 驱动）→ `node scripts/ci-dvwa.mjs up`（建库 `dvwa` + setup 装表 + `php -S 127.0.0.1:8099`，pid 记 `.box-agent-scratch/ci-dvwa.pid`）。
+  - VAmPI：`https://codeload.github.com/erev0s/VAmPI/tar.gz/refs/heads/master` + Python 3.9 venv `python -m venv .verify-labs/vampi-venv` + `pip install --only-binary=:all: -r requirements.txt` → `node scripts/labs.mjs --up=vampi-vuln,vampi-safe`（自动播种 `/createdb`）。
+  - Juice Shop 20.3.0：`https://codeload.github.com/juice-shop/juice-shop/tar.gz/refs/tags/v20.3.0` → 根/frontend 各 `npx -y pnpm@9 install --shamefully-hoist --ignore-scripts` → `node_modules/.pnpm/sqlite3@5.1.7/...` 与 `libxmljs2@0.37.0/...` 各 `npx -y prebuild-install` → `frontend/angular.json` production `optimization` 改 `{scripts:true,styles:true,fonts:false}` 后 `npm run build` → 根 `npx tsc --moduleResolution node` 产出 `build/app.js`（本地 node 22.x 可用；tsc 的 `moduleResolution=node10` 弃用告警可忽略，产物已生成）→ `$env:NODE22_EXE=...\22.23.4-6\node.exe; node scripts/labs.mjs --up=juice`。
+  - OWASP Benchmark：`https://codeload.github.com/OWASP-Benchmark/BenchmarkJava/tar.gz/refs/heads/master` → `.box-agent-scratch/BenchmarkJava-master`；`JAVA_HOME=D:/tools/jdk/jdk-17.0.2` + `mvn initialize clean package -Pdeploy -DskipTests -Dspotless.check.skip=true -Dspotless.apply.skip=true`（4:42）→ Tomcat 9.0.122 直连 archive.apache.org 极慢（~17KB/s）：改从 `https://mirrors.huaweicloud.com/apache/tomcat/tomcat-9/v9.0.122/bin/apache-tomcat-9.0.122.zip` 下载并校验 Maven Central 的 `.sha512` 后放到 `%TEMP%\cargo\installs\apache-tomcat-9.0.122.zip`（cargo 缓存命中）→ `node scripts/labs.mjs --up=benchmark-db,benchmark-app`（9001/8443）。
+- **复跑结果（`node e2e/run-all.mjs --only`）**：juice-shop-lab 24.7s ✅（真值 2/2、同源复检 2/2、安全 0/4）；vampi-lab 8.2s ✅（真值 2/2、同源复检 2/2、安全 0/5、Bearer 5 端点未测 0）；dvwa-lab 39.9s ✅（真值 5/5、同源复检 1/1、impossible 0 误报）；benchmark-lab 26.6s ✅（43/43、0/24、证据不足 0、header 2 + 参数名 50、`{call}` 4/4 + 0/3、exit 0）；extract-proof 34.4s ✅；oob-interactsh-lab 8.5s ✅；合计 6 PASS / 0 FAIL / 0 SKIP。注：benchmark-lab 在 Tomcat 冷启后立刻探活时首个 JSP 编译超过 8s 探活阈值被 SKIP（8.9s），预热后重跑通过。
+- **清单与口径**：`e2e/benchmark-lab/results/external-judge-2026-12-19-benchmark.md`（Benchmark 74 条基线明细）；`e2e/results/external-recheck-2026-12-19.md`（总报告）；`docs/_claims-ledger.json` 新增 `external-judge-benchmark-recheck-2026-12-19`（manifest 选中的现行 Benchmark claim：`{call}` 4/4 检出、旧口径作废；按 `selectClaims` 的 id 排序选中，故不带 `lastReviewed`，与 DVGA recheck 同形）与 `external-judge-recheck-2026-12-19-real-labs`；`node scripts/external-judge-manifest.mjs` 重生成 `e2e/results/external-judges-manifest.json`（6/6 verified；VulnLab 23 份 artifacts 含 12-18/12-19；Benchmark claimId=`external-judge-benchmark-recheck-2026-12-19`）。
+- **文档/台账**：`docs/质量台账.md` 重生成（verified 39→41、合计 51→53）；`node scripts/changelog-index.mjs --write`（81 批次）。
+- **收口门禁**：`node scripts/gate-fast.mjs` **18/18 通过**（32.8s）；`node scripts/gate-close.mjs` **57/57 通过**（含 server-coverage 726.1s）；`node scripts/quality-ledger.mjs --check` 一致（结论 53 条）。
+- **边界**：仅定向复跑 6 个外部相关套件，不是全量 43 套件验收；MSSQL ×3（mssql-lab/mssql-oshell/mssql-dump）仍缺管理员权限起 `MSSQL$SQLI` 服务；DVGA 沿用 D351 真机复核（仅随清单重算哈希）；Benchmark 只重跑 74 条基线（178 条三份全量清单沿用 2026-10-21 记录）；Tomcat 9.0.122 来自华为云镜像（SHA-512 与 Maven Central 一致）；本批不改检测引擎代码。
+
+---
+
 ## 2026-12-19 批次 D413 · 历史清单分页 + 全量 total（GET /api/scans offset / 历史页加载更多）
 
 - **背景**：D408 边界——`GET /api/scans` 默认只取最近 50 条（上限 500），且 `data.total` 等于本页返回行数而非全量台账条数：台账超过 50 条时历史页永远只列 50 条、副标题永远「共 50 条」，首页「总扫描次数」也只是已加载前 50 条里的行数。
