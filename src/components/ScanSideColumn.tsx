@@ -23,7 +23,13 @@ export default function ScanSideColumn({ url, engine, activePreset, autoDiscover
   // 包一层不收缩的 Stack 让内容保持自然高度，超出部分交给右栏滚动。
   return (
     <Stack spacing={2} sx={{ flexShrink: 0 }}>
-      <ScanSidebar url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
+      <ScanSidebar
+        url={url}
+        engine={engine}
+        activePreset={activePreset}
+        autoDiscover={autoDiscover}
+        sqlmapConfig={sqlmapConfig}
+      />
       <ScanBatchPanel
         engine={engine}
         config={config}

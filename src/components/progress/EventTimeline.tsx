@@ -35,17 +35,57 @@ function eventTitle(e: ScanEvent): string | undefined {
   return raw.length > MAX_LINES * 160 ? raw.slice(0, MAX_TITLE_CHARS) : undefined;
 }
 
+/** 单条事件行（拆出以压 EventTimeline 主组件行数） */
+function EventRow({ e }: { e: ScanEvent }) {
+  const { t } = useTranslation();
+  const style = getEventStyle(e.type);
+  const line = renderPointActivityLine(e, t) ?? renderSecondary(e, t) ?? '';
+  return (
+    <Box className="evt-row" sx={{ display: 'flex', gap: 1.5, alignItems: 'baseline' }}>
+      <Typography component="span" variant="caption" sx={{ color: 'var(--cy-text-dim)', flexShrink: 0 }}>
+        {e.ts}
+      </Typography>
+      <Typography component="span" variant="caption" sx={{ color: style.color, fontWeight: 700, flexShrink: 0, minWidth: 132 }}>
+        {e.type}
+      </Typography>
+      <Typography
+        component="span"
+        variant="caption"
+        title={eventTitle(e)}
+        sx={{
+          color: 'var(--cy-text)',
+          minWidth: 0,
+          wordBreak: 'break-word',
+          display: '-webkit-box',
+          WebkitBoxOrient: 'vertical',
+          WebkitLineClamp: MAX_LINES,
+          overflow: 'hidden',
+        }}
+      >
+        {line}
+      </Typography>
+    </Box>
+  );
+}
+
 export default function EventTimeline({ events, running = false }: EventTimelineProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
   const [autoFollow, setAutoFollow] = useState(true);
+  // sqlmap 原始输出（ASCII banner / legal disclaimer / payload 墙）默认收起：
+  // 小白先看「开始 → 发现注入点 → 完成」的人话事件，需要排障时再一键展开。
+  const [showTechLogs, setShowTechLogs] = useState(false);
+  const sqlmapLogCount = events.filter((e) => e.type === 'sqlmap_log').length;
+  const visibleEvents = sqlmapLogCount > 0 && !showTechLogs
+    ? events.filter((e) => e.type !== 'sqlmap_log')
+    : events;
 
   // 自动跟随：事件数变化且仍处于跟随态时贴底
   useEffect(() => {
     if (!autoFollow) return;
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [events.length, autoFollow]);
+  }, [visibleEvents.length, autoFollow]);
 
   // 用户上翻 => 暂停跟随；回到底部 => 恢复
   const handleScroll = () => {
@@ -77,11 +117,20 @@ export default function EventTimeline({ events, running = false }: EventTimeline
         <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
           {events.length}
         </Typography>
-        {!autoFollow && (
-          <Button size="small" startIcon={<VerticalAlignBottomIcon />} onClick={jumpToLatest} sx={{ ml: 'auto' }}>
-            {t('scan.jumpToLatest')}
-          </Button>
-        )}
+        <Stack direction="row" spacing={1} sx={{ ml: 'auto' }}>
+          {sqlmapLogCount > 0 && (
+            <Button size="small" onClick={() => setShowTechLogs((v) => !v)}>
+              {showTechLogs
+                ? t('scan.hideTechLogs')
+                : t('scan.showTechLogs', { count: sqlmapLogCount })}
+            </Button>
+          )}
+          {!autoFollow && (
+            <Button size="small" startIcon={<VerticalAlignBottomIcon />} onClick={jumpToLatest}>
+              {t('scan.jumpToLatest')}
+            </Button>
+          )}
+        </Stack>
       </Stack>
       <Box
         ref={scrollRef}
@@ -96,41 +145,14 @@ export default function EventTimeline({ events, running = false }: EventTimeline
           '& .evt-row:hover': { bgcolor: 'rgba(0, 212, 255, 0.04)' },
         }}
       >
-        {events.length === 0 && (
+        {visibleEvents.length === 0 && (
           <Typography variant="caption" className="mono" sx={{ color: "text.secondary" }}>
             {t('scan.noEvents')}
           </Typography>
         )}
-        {events.map((e) => {
-          const style = getEventStyle(e.type);
+        {visibleEvents.map((e) => {
           const stableKey = typeof e.seq === 'number' ? e.seq : `${e.ts}-${e.type}-${e.scanId ?? ''}`;
-          const line = renderPointActivityLine(e, t) ?? renderSecondary(e, t) ?? '';
-          return (
-            <Box key={stableKey} className="evt-row" sx={{ display: 'flex', gap: 1.5, alignItems: 'baseline' }}>
-              <Typography component="span" variant="caption" sx={{ color: 'var(--cy-text-dim)', flexShrink: 0 }}>
-                {e.ts}
-              </Typography>
-              <Typography component="span" variant="caption" sx={{ color: style.color, fontWeight: 700, flexShrink: 0, minWidth: 132 }}>
-                {e.type}
-              </Typography>
-              <Typography
-                component="span"
-                variant="caption"
-                title={eventTitle(e)}
-                sx={{
-                  color: 'var(--cy-text)',
-                  minWidth: 0,
-                  wordBreak: 'break-word',
-                  display: '-webkit-box',
-                  WebkitBoxOrient: 'vertical',
-                  WebkitLineClamp: MAX_LINES,
-                  overflow: 'hidden',
-                }}
-              >
-                {line}
-              </Typography>
-            </Box>
-          );
+          return <EventRow key={stableKey} e={e} />;
         })}
       </Box>
     </>

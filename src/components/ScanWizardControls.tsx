@@ -15,6 +15,7 @@ import InfoHint from './InfoHint';
 import PageHeader from './cyber/PageHeader';
 import { SCAN_PRESETS, getScanPreset, type ScanPresetId } from '../shared/scanPresets';
 import { runGuardedLeave } from '../shared/unsavedGuard';
+import type { EngineType, SqlmapConfig } from '../shared/types';
 
 // 三档预设的图标与短标签：解决原三枚纯文字 ToggleButton「不知道选哪个」的问题
 const PRESET_META: Record<ScanPresetId, { icon: ReactNode; tagKey: string }> = {
@@ -46,10 +47,45 @@ interface ScanIntensitySelectorProps {
   activePreset?: ScanPresetId | null;
   running: boolean;
   onApplyPreset?: (id: ScanPresetId) => void;
+  /** 引擎类型：sqlmap 不消费内置三档预设，改为只读展示它真正生效的 level/risk/threads */
+  engine?: EngineType;
+  sqlmapConfig?: SqlmapConfig;
 }
 
-export function ScanIntensitySelector({ activePreset, running, onApplyPreset }: ScanIntensitySelectorProps) {
+export function ScanIntensitySelector({
+  activePreset, running, onApplyPreset, engine = 'builtin', sqlmapConfig,
+}: ScanIntensitySelectorProps) {
   const { t } = useTranslation();
+  if (engine === 'sqlmap') {
+    const sqlmapLevel = sqlmapConfig?.level ?? 1;
+    const sqlmapRisk = sqlmapConfig?.risk ?? 1;
+    const sqlmapThreads = sqlmapConfig?.threads ?? 1;
+    // 旧实现在 sqlmap 模式仍展示并高亮「标准扫描」，但三档 preset 只改内置引擎的 config，
+    // sqlmap 实际用的是 level/risk/threads —— 让用户误以为预设生效（D415）。
+    return (
+      <Box className="mt-3">
+        <Stack direction="row" spacing={0.5} className="mb-1" sx={{ alignItems: "center" }}>
+          <Typography variant="caption" className="cyber-tag" sx={{ color: "text.secondary" }}>
+            {t('scan.sqlmapIntensity')}
+          </Typography>
+        </Stack>
+        <Box
+          sx={{
+            px: 1.5, py: 1, borderRadius: '10px',
+            border: '1px solid var(--cy-line)',
+            bgcolor: 'var(--cy-surface-raised)',
+          }}
+        >
+          <Typography variant="body2" className="mono" sx={{ fontWeight: 700, color: 'var(--cy-cyan)' }}>
+            {t('scan.sqlmapIntensityValue', { level: sqlmapLevel, risk: sqlmapRisk, threads: sqlmapThreads })}
+          </Typography>
+        </Box>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.75 }}>
+          {t('scan.sqlmapIntensityHint')}
+        </Typography>
+      </Box>
+    );
+  }
   const activeHintKey = activePreset ? getScanPreset(activePreset)?.hintKey : undefined;
   return (
     <Box className="mt-3">
@@ -124,6 +160,8 @@ interface ScanActionButtonsProps {
   running: boolean;
   starting?: boolean;
   status: string;
+  /** sqlmap 桥不支持暂停/续跑（无 /sqlmap/:id/pause 路由），该引擎下隐藏按钮避免点了没反应 */
+  engine?: EngineType;
   onStart: () => void;
   onStop: () => void;
   onPause: () => void;
@@ -131,9 +169,10 @@ interface ScanActionButtonsProps {
 }
 
 export function ScanActionButtons({
-  running, starting, status, onStart, onStop, onPause, onResume,
+  running, starting, status, engine = 'builtin', onStart, onStop, onPause, onResume,
 }: ScanActionButtonsProps) {
   const { t } = useTranslation();
+  const canPause = engine !== 'sqlmap';
   return (
     <>
       <Button
@@ -163,7 +202,7 @@ export function ScanActionButtons({
       </Button>
 
       {/* [P0-FIX] 暂停/续跑：运行中显示「暂停」，暂停中显示「恢复」（对标 sqlmap Ctrl+C 暂停语义） */}
-      {running && onPause && (
+      {canPause && running && onPause && (
         <Button
           fullWidth size="large" variant="outlined" color="warning"
           startIcon={<PauseCircleOutlined />}
@@ -173,7 +212,7 @@ export function ScanActionButtons({
           {t('scan.pauseBtn')}
         </Button>
       )}
-      {status === 'paused' && onResume && (
+      {canPause && status === 'paused' && onResume && (
         <Button
           fullWidth size="large" variant="outlined" color="success"
           startIcon={<PlayCircleOutlined />}

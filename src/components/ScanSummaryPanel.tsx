@@ -9,36 +9,55 @@ import FactCheckOutlinedIcon from '@mui/icons-material/FactCheckOutlined';
 import { useTranslation } from 'react-i18next';
 import CyberPanel from './cyber/CyberPanel';
 import { getScanPreset, type ScanPresetId } from '../shared/scanPresets';
-import type { EngineType } from '../shared/types';
+import type { EngineType, SqlmapConfig } from '../shared/types';
 
 interface ScanSummaryPanelProps {
   url: string;
   engine: EngineType;
   activePreset: ScanPresetId | null;
   autoDiscover: boolean;
+  /** sqlmap 模式展示实际生效的 level / risk / threads（与内置三档预设区分开） */
+  sqlmapConfig?: SqlmapConfig;
 }
 
-export default function ScanSummaryPanel({
-  url, engine, activePreset, autoDiscover,
-}: ScanSummaryPanelProps) {
-  const { t } = useTranslation();
-  const hasTarget = url.trim().length > 0;
+type TFunc = ReturnType<typeof useTranslation>['t'];
+
+function buildSummaryRows(
+  t: TFunc, engine: EngineType, activePreset: ScanPresetId | null, autoDiscover: boolean, sqlmapConfig?: SqlmapConfig,
+) {
   const preset = getScanPreset(activePreset ?? 'standard');
+  const engineRow = {
+    label: t('scan.sidebar.summaryEngine'),
+    value: engine === 'sqlmap' ? t('scan.engineSqlmap') : t('scan.engineBuiltin'),
+  };
   // [D409] sqlmap 不消费 autoDiscover（桥里没有自动发现逻辑），不展示这一行避免误导
-  const rows = [
-    {
-      label: t('scan.sidebar.summaryEngine'),
-      value: engine === 'sqlmap' ? t('scan.engineSqlmap') : t('scan.engineBuiltin'),
-    },
+  if (engine === 'sqlmap') {
+    return [
+      engineRow,
+      { label: t('scan.sidebar.summarySqlmapLevel'), value: String(sqlmapConfig?.level ?? 1) },
+      { label: t('scan.sidebar.summarySqlmapRisk'), value: String(sqlmapConfig?.risk ?? 1) },
+      { label: t('scan.sidebar.summarySqlmapThreads'), value: String(sqlmapConfig?.threads ?? 1) },
+    ];
+  }
+  return [
+    engineRow,
     {
       label: t('scan.sidebar.summaryIntensity'),
       value: preset ? t(preset.labelKey) : t('scanConfig.presetStandard'),
     },
-    ...(engine === 'sqlmap' ? [] : [{
+    {
       label: t('scan.sidebar.summaryAutoDiscover'),
       value: autoDiscover ? t('scan.sidebar.summaryOn') : t('scan.sidebar.summaryOff'),
-    }]),
+    },
   ];
+}
+
+export default function ScanSummaryPanel({
+  url, engine, activePreset, autoDiscover, sqlmapConfig,
+}: ScanSummaryPanelProps) {
+  const { t } = useTranslation();
+  const hasTarget = url.trim().length > 0;
+  const rows = buildSummaryRows(t, engine, activePreset, autoDiscover, sqlmapConfig);
 
   return (
     <CyberPanel

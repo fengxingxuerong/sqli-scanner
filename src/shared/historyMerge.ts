@@ -33,6 +33,24 @@ export interface MergedHistoryRow {
 const isRisk = (v: unknown): v is RiskLevel =>
   v === 'Critical' || v === 'High' || v === 'Medium' || v === 'Low';
 
+/**
+ * 本地快照的漏洞数。sqlmap 的命中放在 report.sqlmap.vulns（report.vulns 恒为空数组），
+ * 旧实现只看 report.vulns / 过期索引 vulnCount 会把「高危命中 1 个」显示成「未发现漏洞」。
+ */
+function localVulnCount(h?: HistoryRecord): number {
+  const report = h?.report;
+  if (report) {
+    if (report.engine === 'sqlmap') {
+      // 正常 sqlmap 快照带 sqlmap 字段，命中以它为准；老快照/测试夹具没有该字段时回退 report.vulns
+      if (report.sqlmap) return report.sqlmap.vulns?.length ?? 0;
+      if (Array.isArray(report.vulns)) return report.vulns.length;
+      return typeof h?.vulnCount === 'number' ? h.vulnCount : 0;
+    }
+    return report.vulns?.length ?? h?.vulnCount ?? 0;
+  }
+  return typeof h?.vulnCount === 'number' ? h.vulnCount : 0;
+}
+
 /** 时间键：取不到时间的记 ''（localeCompare 会把它排到升序最前 ⇒ 反转后落最后） */
 function timeKey(row: { finishedAt?: string | null; startedAt?: string | null }): string {
   return String(row.finishedAt ?? row.startedAt ?? '');
@@ -65,7 +83,7 @@ export function mergeHistory(
       // 服务端先发言；服务端没存（老台账）就退回本地快照的值 —— 两条事实源挑有信息的那条，
       // **都不许兜底成 'Low'**：编出来的风险等级会污染 list/readme 之外的第二个地方。
       riskLevel: isRisk(s.riskLevel) ? s.riskLevel : (isRisk(local?.riskLevel) ? local!.riskLevel : null),
-      vulns: typeof s.vulns === 'number' ? s.vulns : (local?.vulnCount ?? local?.report?.vulns?.length ?? 0),
+      vulns: typeof s.vulns === 'number' ? s.vulns : localVulnCount(local),
       verdict: s.verdict || (typeof local?.report?.summary?.verdict === 'string' ? local.report.summary.verdict : null),
       local,
       source: s.source === 'live' ? 'live' : 'ledger',
@@ -79,7 +97,7 @@ export function mergeHistory(
       target: h.target || h.report?.target?.baseUrl || '',
       finishedAt: h.finishedAt ?? null,
       riskLevel: isRisk(h.riskLevel) ? h.riskLevel : null,
-      vulns: h.vulnCount ?? h.report?.vulns?.length ?? 0,
+      vulns: localVulnCount(h),
       verdict: typeof h.report?.summary?.verdict === 'string' ? h.report.summary.verdict : null,
       local: h,
       source: 'local',

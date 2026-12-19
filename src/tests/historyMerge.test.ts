@@ -99,6 +99,34 @@ describe('mergeHistory', () => {
     expect(mergeHistory([serverRow({ verdict: null })], [])[0].verdict).toBe(null);
   });
 
+  it('sqlmap 命中：漏洞数从 report.sqlmap.vulns 读取，不得显示成 0（未发现漏洞）', () => {
+    const sqlmapRecord = localRow('sq1', {
+      riskLevel: 'High',
+      report: {
+        scanId: 'sq1',
+        engine: 'sqlmap',
+        target: { baseUrl: 'http://local-sq1' },
+        vulns: [],
+        summary: {},
+        riskLevel: 'High',
+        sqlmap: { status: 'completed', logs: [], vulns: [{ param: 'id', technique: 'boolean-based blind', raw: 'id=1' }] },
+      } as unknown as ReportModel,
+    });
+    expect(mergeHistory([], [sqlmapRecord])[0].vulns).toBe(1);
+    // 服务端行缺 vulns 时回退本地快照也必须读到 sqlmap 的命中
+    expect(mergeHistory([serverRow({ scanId: 'sq1', vulns: undefined })], [sqlmapRecord])[0].vulns).toBe(1);
+  });
+
+  it('sqlmap 未命中：report.sqlmap.vulns 为空时 vulns=0', () => {
+    const sqlmapClean = localRow('sq0', {
+      report: {
+        scanId: 'sq0', engine: 'sqlmap', target: { baseUrl: 'http://local-sq0' },
+        vulns: [], summary: {}, sqlmap: { status: 'completed', logs: [], vulns: [] },
+      } as unknown as ReportModel,
+    });
+    expect(mergeHistory([], [sqlmapClean])[0].vulns).toBe(0);
+  });
+
   it('source=live 的条目如实标记为 live', () => {
     expect(mergeHistory([serverRow({ source: 'live' })], [])[0].source).toBe('live');
   });

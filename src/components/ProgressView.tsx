@@ -18,12 +18,55 @@ import EventBadges from './progress/EventBadges';
 import StatCardGroup from './progress/StatCardGroup';
 import LogActions from './progress/LogActions';
 import EventTimeline from './progress/EventTimeline';
-import type { ScanStatus } from '../shared/types';
+import type { ScanStatus, ScanEvent, EngineType } from '../shared/types';
+
+type TFunc = ReturnType<typeof useTranslation>['t'];
+
+function detectSqlmapSession(events: ScanEvent[], scanEngine: EngineType | null): boolean {
+  const started = events.find((e) => e.type === 'scan_started');
+  const evEngine = (started?.payload as { engine?: string } | undefined)?.engine;
+  return evEngine ? evEngine === 'sqlmap' : scanEngine === 'sqlmap';
+}
+
+function resolveCurrentPhase(
+  events: ScanEvent[], running: boolean, isSqlmap: boolean, pointsTested: number, t: TFunc,
+): string | null {
+  if (!running) return null;
+  if (isSqlmap) return t('progress.phaseSqlmap');
+  const phases = events.filter(e => e.type === 'scan_phase');
+  if (phases.length === 0) {
+    if (events.some(e => e.type === 'extraction_progress')) return t('progress.phaseExtracting');
+    if (pointsTested > 0) return t('progress.phaseDetecting', { count: pointsTested });
+    if (events.length > 0) return t('progress.phaseInitializing');
+    return t('progress.phaseStarting');
+  }
+  const last = phases[phases.length - 1];
+  return (last.payload as { message?: string })?.message || t('progress.phaseScanning');
+}
+
+function useProgressStats(events: ScanEvent[], running: boolean, scanEngine: EngineType | null, t: TFunc) {
+  const isSqlmap = useMemo(() => detectSqlmapSession(events, scanEngine), [events, scanEngine]);
+  // 命中口径同时覆盖内置引擎 detection_found 与 sqlmap_vuln：旧实现只数前者，
+  // 导致 sqlmap 命中高危却显示「✓ 安全」，与顶部结果卡自相矛盾（D415）。
+  const vulnFound = useMemo(
+    () => events.filter((e) => e.type === 'detection_found' || e.type === 'sqlmap_vuln').length,
+    [events],
+  );
+  const wafDetected = useMemo(() => events.filter(e => e.type === 'waf_detected').length, [events]);
+  const pointsTested = useMemo(() => events.filter(e => e.type === 'point_testing').length, [events]);
+  const currentPhase = useMemo(
+    () => resolveCurrentPhase(events, running, isSqlmap, pointsTested, t),
+    [events, running, pointsTested, t, isSqlmap],
+  );
+  return { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase };
+}
+
 export default function ProgressView() {
   const { t } = useTranslation();
   const status = useScanStore((s) => s.status) as ScanStatus;
   const events = useScanStore((s) => s.events);
   const scanId = useScanStore((s) => s.scanId);
+  const scanEngine = useScanStore((s) => s.scanEngine);
   // H2：进度聚合改为消费 store 增量维护值（不再从 events 滑窗重算，
   // 长扫描中早期 point_discovered 被截断后进度条不会归零/回退）
   const progressTotal = useScanStore((s) => s.progressTotal);
@@ -61,24 +104,9 @@ export default function ProgressView() {
     return events.length / secs;
   }, [events, running, rateTick]); // eslint-disable-line react-hooks/exhaustive-deps -- rateTick 仅作定时刷新信号
 
-  // 统计信息
-  const vulnFound = useMemo(() => events.filter(e => e.type === 'detection_found').length, [events]);
-  const wafDetected = useMemo(() => events.filter(e => e.type === 'waf_detected').length, [events]);
-  const pointsTested = useMemo(() => events.filter(e => e.type === 'point_testing').length, [events]);
-  // 当前阶段提示：从最新 scan_phase 事件取 message
-  const currentPhase = useMemo(() => {
-    if (!running) return null;
-    const phases = events.filter(e => e.type === 'scan_phase');
-    if (phases.length === 0) {
-      // 无 scan_phase 事件时从其他事件推断
-      if (events.some(e => e.type === 'extraction_progress')) return t('progress.phaseExtracting');
-      if (pointsTested > 0) return t('progress.phaseDetecting', { count: pointsTested });
-      if (events.length > 0) return t('progress.phaseInitializing');
-      return t('progress.phaseStarting');
-    }
-    const last = phases[phases.length - 1];
-    return (last.payload as { message?: string })?.message || t('progress.phaseScanning');
-  }, [events, running, pointsTested, t]);
+  // 统计信息与阶段提示（拆到 useProgressStats，避免主组件超过复杂度基线）
+  const { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase } =
+    useProgressStats(events, running, scanEngine, t);
   const elapsed = useMemo(() => {
     if (events.length < 2) return '';
     const first = new Date(events[0].ts).getTime();
@@ -150,6 +178,7 @@ export default function ProgressView() {
         wafDetected={wafDetected}
         elapsed={elapsed}
         running={running}
+        hidePointStats={isSqlmap}
       />
 
       {/* 操作按钮 */}

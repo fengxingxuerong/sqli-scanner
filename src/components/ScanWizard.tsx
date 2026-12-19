@@ -55,6 +55,25 @@ interface ScanWizardProps {
   onAutoDiscoverChange?: (v: boolean) => void;
 }
 
+// WAF 建议提示条（拆出以控主组件行数）
+function WafSuggestionAlert({
+  wafSuggestion, onApply,
+}: { wafSuggestion: WafDetectedPayload | null; onApply: () => void }) {
+  const { t } = useTranslation();
+  if (!wafSuggestion || wafSuggestion.vendors.length === 0) return null;
+  return (
+    <Alert severity="info" variant="outlined" className="mt-3"
+      action={<Button color="primary" size="small" onClick={onApply}>{t('waf.applySuggestion')}</Button>}>
+      {t('waf.detected', { vendors: wafSuggestion.vendors.map((v) => v.vendor).join('、') })}
+      {'，'}
+      {t('waf.suggestedTamper', { plugins: wafSuggestion.suggestions[0]?.plugins.join(' + ') || '—' })}
+      {'（'}
+      {t('waf.applyHint')}
+      {'）。'}
+    </Alert>
+  );
+}
+
 // H3：memo 化 —— ScanPage 在扫描中因 status/report 等变化重渲染时，
 // 若表单 props 未变（回调已由父级 useCallback/setter 稳定化），跳过整棵向导子树的 diff。
 function ScanWizardInner(props: ScanWizardProps) {
@@ -128,6 +147,8 @@ function ScanWizardInner(props: ScanWizardProps) {
               新用户第一次打开只看到一个 URL 框，不知道该选多重。提到主区后，
               「快 / 标准 / 深」一眼可选，选中档位即时显示它改了什么。 */}
           <ScanIntensitySelector
+            engine={engine}
+            sqlmapConfig={sqlmapConfig}
             activePreset={activePreset}
             running={running}
             onApplyPreset={onApplyPreset}
@@ -135,6 +156,7 @@ function ScanWizardInner(props: ScanWizardProps) {
 
           {/* 大按钮 + 暂停/续跑 */}
           <ScanActionButtons
+            engine={engine}
             running={running}
             starting={starting}
             status={status}
@@ -192,17 +214,7 @@ function ScanWizardInner(props: ScanWizardProps) {
       </Card>
 
       {/* WAF 建议 */}
-      {wafSuggestion && wafSuggestion.vendors.length > 0 && (
-        <Alert severity="info" variant="outlined" className="mt-3"
-          action={<Button color="primary" size="small" onClick={applyWafSuggestion}>{t('waf.applySuggestion')}</Button>}>
-          {t('waf.detected', { vendors: wafSuggestion.vendors.map((v) => v.vendor).join('、') })}
-          {'，'}
-          {t('waf.suggestedTamper', { plugins: wafSuggestion.suggestions[0]?.plugins.join(' + ') || '—' })}
-          {'（'}
-          {t('waf.applyHint')}
-          {'）。'}
-        </Alert>
-      )}
+      <WafSuggestionAlert wafSuggestion={wafSuggestion} onApply={applyWafSuggestion} />
     </>
   );
 }

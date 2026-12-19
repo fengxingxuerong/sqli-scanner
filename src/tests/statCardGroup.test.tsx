@@ -54,4 +54,12 @@ describe('StatCardGroup 统计卡片', () => {
     render(<StatCardGroup {...BASE} elapsed="" />);
     expect(screen.queryByText('耗时')).not.toBeInTheDocument();
   });
+
+  it('hidePointStats=true（sqlmap 模式）隐藏检测点/已测试空卡，保留漏洞与耗时', () => {
+    render(<StatCardGroup {...BASE} total={0} pointsTested={0} hidePointStats />);
+    expect(screen.queryByText('检测点')).not.toBeInTheDocument();
+    expect(screen.queryByText('已测试')).not.toBeInTheDocument();
+    expect(screen.getByText('漏洞')).toBeInTheDocument();
+    expect(screen.getByText('耗时')).toBeInTheDocument();
+  });
 });

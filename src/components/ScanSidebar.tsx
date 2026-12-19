@@ -14,19 +14,20 @@ import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CyberPanel from './cyber/CyberPanel';
 import ScanSummaryPanel from './ScanSummaryPanel';
 import type { ScanPresetId } from '../shared/scanPresets';
-import type { EngineType } from '../shared/types';
+import type { EngineType, SqlmapConfig } from '../shared/types';
 
 interface ScanSidebarProps {
   url?: string;
   engine?: EngineType;
   activePreset?: ScanPresetId | null;
   autoDiscover?: boolean;
+  sqlmapConfig?: SqlmapConfig;
 }
 
 type SidebarPanelKey = 'scope' | 'exit';
 
 export default function ScanSidebar({
-  url = '', engine = 'builtin', activePreset = null, autoDiscover = true,
+  url = '', engine = 'builtin', activePreset = null, autoDiscover = true, sqlmapConfig,
 }: ScanSidebarProps) {
   const { t } = useTranslation();
   // 手风琴：null = 两块都收起，避免右栏重新长高
@@ -49,7 +50,13 @@ export default function ScanSidebar({
   return (
     <Stack spacing={2}>
       {/* [D398] 本次扫描摘要：开始前一眼核对引擎/强度/自动发现/目标 */}
-      <ScanSummaryPanel url={url} engine={engine} activePreset={activePreset} autoDiscover={autoDiscover} />
+      <ScanSummaryPanel
+        url={url}
+        engine={engine}
+        activePreset={activePreset}
+        autoDiscover={autoDiscover}
+        sqlmapConfig={sqlmapConfig}
+      />
 
       {/* [D107] 授权边界：统一赛博面板外形，条目改「霓虹小方块 + 一句话」 */}
       <CyberPanel

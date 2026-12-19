@@ -22,10 +22,17 @@ export function sanitizeHistoryReport(report: ReportModel): ReportModel {
 export function historyIndex(record: HistoryRecord): HistoryRecord {
   const { report, ...index } = record;
   const cfg = report?.target?.config;
+  // sqlmap 的命中在 report.sqlmap.vulns（report.vulns 恒为空数组），索引计数必须同口径，
+  // 否则持久化后的历史摘要会把命中记录写成「未发现漏洞」；无 sqlmap 字段的老快照回退 report.vulns。
+  const vulnCount = report
+    ? (report.engine === 'sqlmap'
+        ? (report.sqlmap ? report.sqlmap.vulns?.length ?? 0 : report.vulns?.length ?? 0)
+        : report.vulns?.length ?? 0)
+    : index.vulnCount ?? 0;
   return {
     ...index, schemaVersion: 2,
     engine: report?.engine ?? index.engine,
-    vulnCount: report?.vulns?.length ?? index.vulnCount ?? 0,
+    vulnCount,
     hasReport: !!report || !!index.hasReport,
     resumable: report ? report.engine !== 'sqlmap' && !!(cfg?.sessionFile || cfg?.sessionDefault) : !!index.resumable,
   };

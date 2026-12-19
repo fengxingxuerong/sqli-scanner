@@ -53,7 +53,7 @@ describe('ProgressView 组件', () => {
     expect(screen.getByText(/vuln found/)).toBeTruthy();
   });
 
-  it('scan_started 事件：渲染事件类型标签与序列化载荷', () => {
+  it('scan_started 事件：渲染事件类型标签与人话摘要（含目标地址）', () => {
     useScanStore.getState().reset();
     useScanStore.getState().addEvent({
       type: 'scan_started', scanId: 's1', ts: '2026-01-01T00:00:00Z',
@@ -61,8 +61,7 @@ describe('ProgressView 组件', () => {
     });
     render(<ProgressView />);
     expect(screen.getByText('scan_started')).toBeTruthy();
-    expect(screen.getByText(/target/)).toBeTruthy();
-    expect(screen.getByText(/example\.com/)).toBeTruthy();
+    expect(screen.getByText(/开始扫描 · 内置引擎（快速） · http:\/\/example\.com\/item\.php\?id=1/)).toBeTruthy();
     expect(screen.getByText('1 条事件')).toBeTruthy();
   });
 

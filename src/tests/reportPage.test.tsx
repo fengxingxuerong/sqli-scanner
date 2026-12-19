@@ -131,8 +131,12 @@ describe('ReportPage · sqlmap 报告渲染', () => {
     });
     getReportMock.mockResolvedValueOnce(report);
     useScanStore.getState().setReport(report);
-    renderPage();
+    const { container } = renderPage();
     await waitFor(() => expect(screen.getByText('参数 id')).toBeTruthy());
+    // [D415] 总览 High 时「高危」卡不得显示 0：sqlmap 确认的注入点按高危同口径计入
+    const statCards = Array.from(container.querySelectorAll('.cyber-stat'));
+    const highCard = statCards.find((c) => c.textContent?.includes('高危'));
+    expect(highCard?.textContent).toContain('1');
     expect(screen.getByText('sqlmap 确认注入')).toBeTruthy();
     // [D366 F-4] 不再一律 Critical（与内置引擎分级口径冲突）：sqlmap 桥无风险字段，
     // 这里只标「已确认注入（sqlmap）」，不伪造等级。

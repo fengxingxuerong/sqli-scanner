@@ -100,13 +100,28 @@ describe('ScanWizard 组件', () => {
     expect(onStart).toHaveBeenCalledTimes(1);
   });
 
-  it('running 状态显示「停止扫描」按钮且点击触发 onStop', () => {
+  it('running 状态显示「停止扫描」按钮且点击触发 onStop（内置引擎同时显示暂停）', () => {
     const onStop = vi.fn();
     render(<ScanWizard {...makeProps({ running: true, onStop })} />);
     const stopBtn = screen.getByRole('button', { name: '停止扫描' });
     expect(stopBtn).toBeTruthy();
+    expect(screen.getByRole('button', { name: '暂停扫描' })).toBeTruthy();
     fireEvent.click(stopBtn);
     expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('[D415] sqlmap 模式不展示内置强度三档，显示 level/risk/线程数摘要，且运行中不显示暂停按钮', () => {
+    render(<ScanWizard {...makeProps({
+      engine: 'sqlmap',
+      running: true,
+      sqlmapConfig: { ...BASE_SQLMAP, level: 2, risk: 2, threads: 4 },
+    })} />);
+    expect(screen.getByText('sqlmap 检测强度')).toBeTruthy();
+    expect(screen.getByText('level 2 · risk 2 · 线程 4')).toBeTruthy();
+    expect(screen.queryByText('快速面检')).toBeNull();
+    expect(screen.queryByText('标准扫描')).toBeNull();
+    expect(screen.getByRole('button', { name: '停止扫描' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '暂停扫描' })).toBeNull();
   });
 
   it('引擎切换：点击 sqlmap / builtin Chip 触发 onEngineChange（常驻主区，无需展开高级设置）', () => {

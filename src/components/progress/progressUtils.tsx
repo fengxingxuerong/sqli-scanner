@@ -96,14 +96,16 @@ function renderValidity(p: ScanValidity & { scanId?: string }, t: TFunc, aborted
   );
 }
 
-export function renderSecondary(e: ScanEvent, t: TFunc) {
-  if (e.type === 'http_request') {
-    const p = e.payload as { method?: string; url?: string; status?: number; ms?: number };
-    return (
-      <span style={{ color: 'var(--cy-text-dim)', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
-        {p.method} {p.url} → {p.status}{p.ms != null ? ` (${p.ms}ms)` : ''}
-      </span>
-    );
+/** scan_started / scan_completed / sqlmap_log / sqlmap_vuln 的专用渲染（拆出以控主函数复杂度） */
+function renderSqlmapEvent(e: ScanEvent, t: TFunc): ReactNode | null {
+  if (e.type === 'scan_started') {
+    const p = e.payload as { engine?: string; target?: { url?: string } };
+    const engine = p.engine === 'sqlmap' ? 'sqlmap' : t('scan.engineBuiltin');
+    return <span>{t('progress.scanStartedLine', { engine, target: p.target?.url || '-' })}</span>;
+  }
+  if (e.type === 'scan_completed') {
+    const p = e.payload as { vulnCount?: number };
+    return <span>{t('progress.scanCompletedLine', { count: p.vulnCount ?? 0 })}</span>;
   }
   if (e.type === 'sqlmap_log') {
     const p = e.payload as { level?: string; text?: string };
@@ -117,6 +119,20 @@ export function renderSecondary(e: ScanEvent, t: TFunc) {
   if (e.type === 'sqlmap_vuln') {
     const v = e.payload as { param?: string; technique?: string };
     return <span>{t('progress.vulnFoundPrefix')}<b>{v.param}</b>{t('progress.vulnFoundSep')}<b>{v.technique}</b></span>;
+  }
+  return null;
+}
+
+export function renderSecondary(e: ScanEvent, t: TFunc) {
+  const sqlmapRendered = renderSqlmapEvent(e, t);
+  if (sqlmapRendered !== null) return sqlmapRendered;
+  if (e.type === 'http_request') {
+    const p = e.payload as { method?: string; url?: string; status?: number; ms?: number };
+    return (
+      <span style={{ color: 'var(--cy-text-dim)', fontFamily: '"JetBrains Mono", monospace', fontSize: 12 }}>
+        {p.method} {p.url} → {p.status}{p.ms != null ? ` (${p.ms}ms)` : ''}
+      </span>
+    );
   }
   if (e.type === 'waf_detected') {
     const p = e.payload as { vendors?: { vendor: string }[] };

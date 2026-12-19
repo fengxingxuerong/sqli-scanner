@@ -34,4 +34,19 @@ describe('ScanSidebar 可折叠面板', () => {
     fireEvent.click(screen.getByRole('button', { name: '收起详情' }));
     expect(screen.queryByText(/未填写 scope 时不启用额外授权白名单/)).toBeNull();
   });
+
+  it('[D415] sqlmap 模式摘要展示实际生效的 level/risk/线程数，不再显示内置「标准扫描」', () => {
+    const { container } = render(<ScanSidebar
+      url="http://t/?id=1"
+      engine="sqlmap"
+      sqlmapConfig={{ level: 2, risk: 1, threads: 3 } as any}
+    />);
+    const text = container.textContent ?? '';
+    expect(text).toContain('检测等级 level');
+    expect(text).toContain('检测线程数');
+    const rowText = (label: string) => screen.getByText(label).parentElement?.textContent ?? '';
+    expect(rowText('检测等级 level')).toContain('2');
+    expect(rowText('检测线程数')).toContain('3');
+    expect(text).not.toContain('标准扫描');
+  });
 });

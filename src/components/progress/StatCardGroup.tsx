@@ -10,20 +10,26 @@ export interface StatCardGroupProps {
   wafDetected: number;
   elapsed: string;
   running: boolean;
+  /** sqlmap 不回传 point_* 事件：隐藏「检测点 / 已测试」两张空卡，避免整屏占位符 '-' */
+  hidePointStats?: boolean;
 }
 
-export default function StatCardGroup({ total, pointsTested, vulnFound, wafDetected, elapsed, running }: StatCardGroupProps) {
+export default function StatCardGroup({ total, pointsTested, vulnFound, wafDetected, elapsed, running, hidePointStats = false }: StatCardGroupProps) {
   const { t } = useTranslation();
   return (
     <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
-      <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
-        <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.points')}</Typography>
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>{total || '-'}</Typography>
-      </Paper>
-      <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
-        <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.tested')}</Typography>
-        <Typography variant="body2" sx={{ fontWeight: 700 }}>{pointsTested || '-'}</Typography>
-      </Paper>
+      {!hidePointStats && (
+        <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.points')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{total || '-'}</Typography>
+        </Paper>
+      )}
+      {!hidePointStats && (
+        <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.tested')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{pointsTested || '-'}</Typography>
+        </Paper>
+      )}
       <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
         <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.vulns')}</Typography>
         <Typography variant="body2" color={vulnFound > 0 ? 'error.main' : 'inherit'} sx={{ fontWeight: 700 }}>

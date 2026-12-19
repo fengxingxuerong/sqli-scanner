@@ -189,7 +189,9 @@ export default function ReportSummarySection({
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
           <CyberStat
-            value={isSqlmap ? 0 : riskCounts.high}
+            // sqlmap 确认的注入点按「高危」计入（与 wrapSqlmapReport 的 riskLevel=High 同口径），
+            // 避免总览写 High 而「高危」卡显示 0 的自相矛盾
+            value={isSqlmap ? sqlmapVulns.length : riskCounts.high}
             label={t('risk.high')}
             hint={t('report.stat.highHint')}
             tone="warn"
