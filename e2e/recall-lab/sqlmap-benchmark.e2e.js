@@ -89,6 +89,30 @@ function mapSqlmapType(line) {
   return null;
 }
 
+// —— 取 sqlmap 实际版本（写进报告头，避免模板写死版本号随装机版本漂移）——
+function detectSqlmapVersion() {
+  return new Promise((resolveP) => {
+    let out = '';
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolveP(v); } };
+    let child;
+    try {
+      child = spawn('sqlmap', ['--version'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch {
+      return done('unknown');
+    }
+    const timer = setTimeout(() => { child.kill('SIGKILL'); done('unknown'); }, 15_000);
+    child.stdout.on('data', (d) => { out += d.toString(); });
+    child.stderr.on('data', (d) => { out += d.toString(); });
+    child.on('error', () => { clearTimeout(timer); done('unknown'); });
+    child.on('close', () => {
+      clearTimeout(timer);
+      const m = out.match(/(\d+\.\d+(?:\.\d+)?)/);
+      done(m ? m[1] : 'unknown');
+    });
+  });
+}
+
 function runSqlmap(url) {
   return new Promise((resolveP) => {
     const t0 = Date.now();
@@ -156,6 +180,7 @@ async function main() {
   rmSync(SQLMAP_TMP, { recursive: true, force: true });
   mkdirSync(SQLMAP_TMP, { recursive: true });
   mkdirSync(RESULTS_DIR, { recursive: true });
+  const sqlmapVersion = await detectSqlmapVersion();
 
   const sm = new ScanManager();
   const rows = [];
@@ -193,10 +218,21 @@ async function main() {
   const oursWins = rows.filter((r) => r.oursHit && !r.sqlmapHit);
   const sqWins = rows.filter((r) => r.sqlmapHit && !r.oursHit);
   const both = rows.filter((r) => r.bothHit);
+  const sqlmapHits = rows.filter((r) => r.sqlmapHit).length;
+  const ourTotal = rows.reduce((a, r) => a + r.ours.requests, 0);
+  const sqTotal = rows.reduce((a, r) => a + r.sqlmap.requests, 0);
+  const ratioPct = sqTotal > 0 ? Math.round((ourTotal / sqTotal) * 100) : 0;
+  const fasterCount = rows.filter((r) => r.ours.elapsedMs < r.sqlmap.elapsedMs).length;
+  const winNames = new Set(oursWins.map((r) => r.name));
+  const winNotes = [
+    ['orderby', '   - `orderby`：sqlmap 在本次配置（--level=1）下未报 `sort` 参数可注入（ORDER BY 位置注入需专门的子句型 payload 策略）；引擎 level=2 即检出。'],
+    ['time', '   - `time`：sqlmap 能测出 time-based，但恒定内容页上其误报复查（checkFalsePositivity）无法二次验证而放弃；引擎走独立时间通道判定。'],
+    ['stacked', '   - `stacked`：sqlmap `--technique=S --level=1` 未检出（堆叠探测依赖其启发式先行确认）；引擎有独立 StackedDetector。'],
+  ].filter(([name]) => winNames.has(name)).map(([, text]) => text);
   const md = [
     '# 检测能力 A/B 对标：本引擎 vs sqlmap',
     '',
-    `> 生成时间：${new Date().toISOString()}　｜　靶场：recall-lab（${BASE}）　｜　sqlmap：1.10.7（--batch --dbms=mysql --technique=BEUSTQ --time-sec=1 --level=1 --risk=1；--dbms=mysql 为规避靶场非标报错指纹，见 harness 注释）`,
+    `> 生成时间：${new Date().toISOString()}　｜　靶场：recall-lab（${BASE}）　｜　sqlmap：${sqlmapVersion}（--batch --dbms=mysql --technique=BEUSTQ --time-sec=1 --level=1 --risk=1；--dbms=mysql 为规避靶场非标报错指纹，见 harness 注释）`,
     '> 运行：`node e2e/recall-lab/sqlmap-benchmark.e2e.js`　｜　观测性质，不设回归红线',
     '',
     '| 场景 | 本引擎检出 | sqlmap 检出 | 引擎请求 | sqlmap 请求 | 引擎耗时 | sqlmap 耗时 | 双方均检中 |',
@@ -208,23 +244,21 @@ async function main() {
     '',
     `**总计**：${rows.length} 场景　｜　双方均检中 ${both.length}　｜　仅引擎检中 ${oursWins.length}（${oursWins.map((r) => r.name).join(', ') || '-'}）　｜　仅 sqlmap 检中 ${sqWins.length}（${sqWins.map((r) => r.name).join(', ') || '-'}）`,
     '',
-    `**请求效率**：引擎总请求 ${rows.reduce((a, r) => a + r.ours.requests, 0)} vs sqlmap 总请求 ${rows.reduce((a, r) => a + r.sqlmap.requests, 0)}`,
+    `**请求效率**：引擎总请求 ${ourTotal} vs sqlmap 总请求 ${sqTotal}`,
     '',
     '## 结论与说明',
     '',
-    '1. **检出面**：11 场景双方均检中 8；仅引擎检中 3（orderby/time/stacked），sqlmap 独有 0。',
-    '   - `orderby`：sqlmap 在 level=3 下启发式仍判 `sort` 参数不可注入（ORDER BY 位置注入需专门的子句型 payload 策略）；引擎 level=2 即检出。',
-    '   - `time`：sqlmap 能测出 time-based，但恒定内容页上其误报复查（checkFalsePositivity）无法二次验证而放弃；引擎走独立时间通道判定。',
-    '   - `stacked`：sqlmap `--technique=S --level=3` 仍未检出（堆叠探测依赖其启发式先行确认）；引擎有独立 StackedDetector。',
-    '2. **请求效率**：本靶场下引擎请求数约为 sqlmap 的 40%（347 vs 862），单场景耗时快 1~2 个数量级（本地靶场无网络延迟，真实网络下差距会缩小）。',
+    `1. **检出面**：${rows.length} 场景双方均检中 ${both.length}；仅引擎检中 ${oursWins.length}（${oursWins.map((r) => r.name).join('/') || '-'}），sqlmap 独有 ${sqWins.length}（${sqWins.map((r) => r.name).join('/') || '-'}）。`,
+    ...winNotes,
+    `2. **请求效率**：本靶场下引擎请求数约为 sqlmap 的 ${ratioPct}%（${ourTotal} vs ${sqTotal}），${fasterCount}/${rows.length} 个场景耗时更短（本地靶场无网络延迟，真实网络下差距会缩小）。`,
     '3. **检出技术丰富度**：sqlmap 单场景常同时报 boolean+time+union（全技术面测试），引擎按配置的 techniques 定向检测——两者设计取向不同（全量验证 vs 定向+预筛）。',
     '4. **靶场适配说明**：`--dbms=mysql` 为规避本靶场非标报错指纹（不加时 sqlmap 猜成 Spanner 后 0 检出）；已在 lab-server 修正两处拟真缺陷',
-    '   （毫秒级时间戳噪声→秒级；相邻字面量 `82 51` 宽松求值→按 MySQL 语法错误拒绝），修正后 sqlmap 检出由 0/11 升至 8/11。',
+    `   （毫秒级时间戳噪声→秒级；相邻字面量 \`82 51\` 宽松求值→按 MySQL 语法错误拒绝），本轮 sqlmap 检出 ${sqlmapHits}/${rows.length}。`,
    '',
   ].join('\n');
 
   writeFileSync(resolve(RESULTS_DIR, 'sqlmap-benchmark.md'), md, 'utf8');
-  writeFileSync(resolve(RESULTS_DIR, 'sqlmap-benchmark.json'), JSON.stringify({ generatedAt: new Date().toISOString(), rows }, null, 2), 'utf8');
+  writeFileSync(resolve(RESULTS_DIR, 'sqlmap-benchmark.json'), JSON.stringify({ generatedAt: new Date().toISOString(), sqlmapVersion, rows }, null, 2), 'utf8');
   console.log(`\n[sqlmap-benchmark] 报告已写入 e2e/recall-lab/results/sqlmap-benchmark.md`);
   console.log(md);
 }

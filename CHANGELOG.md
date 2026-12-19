@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 76 个批次（D321–D409，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 77 个批次（D321–D410，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D410 | 12-19 | 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐） |
 | D409 | 12-19 | 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析） |
 | D408 | 12-19 | 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导） |
 | D407 | 12-19 | 外部靶场补齐（Benchmark / 多引擎 / Oracle）+ labs 配方与自检修复 |
@@ -91,6 +92,17 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D410 · 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐）
+
+- **sqlmap 对拍脚本去写死**（`e2e/recall-lab/sqlmap-benchmark.e2e.js`、`e2e/sqlmap-benchmark/run.mjs`）：版本号改为实跑 `sqlmap --version` 解析（旧模板写死 1.10.7）；11 场景结论段全部由本次 rows 计算（双方均检中 / 仅引擎 / 仅 sqlmap、请求占比、更快场景数、sqlmap 检出数），23 关报告头 `--level/--risk` 取实际配置（旧模板 L3 模式也写死 level=1）。重跑：11 场景 sqlmap 1.10.12、双方均检中 8 / 仅引擎 3（orderby/time/stacked）/ 仅 sqlmap 0、请求 655 vs 688（≈95%，旧模板写死「40%（347 vs 862）」已严重失真）、11/11 场景耗时更短；23 关单轮我方 100.0%（23/23）vs sqlmap 65.2%（15/23），平均耗时 260ms vs 3.5s（产物不入库）。
+- **fileLock 死循环与锁残留修复**（`server/src/services/fileLock.js`、`server/tests/fileLock.test.js`）：stale 锁 `unlinkSync` 失败（宿主批量删除守卫 / 文件被占用）时旧实现在 catch 里无条件 `continue` 跳过超时判定 → 同步死循环钉死事件循环（全量 e2e 中 api-range-lab 实测：锁残留后 `/scan/start` 连续 2002、`GET /api/scans` 60s 超时）。同步/异步两版共用 `tryClearStale`：unlink 失败时改名挪走 stale 锁（固定 `.stale` 落点）；`release` 在 unlink 被拒时改名到 `.old` 释放锁路径；新增「目录占位」用例（unlink 对目录必失败）5/5。
+- **api-range-lab 对齐 D409 导出面**（`e2e/api-range-lab/cases.mjs`）：`format=html` 由「必须 400」改为 200 + `text/html` + 「sqlmap 漏洞扫描报告 / 修复建议」，改测 `format=csv` 仍 400；四处 `rmSync` 清理加 try/catch，宿主批量删除守卫拒绝清理时不再把已通过用例判红。
+- **concurrent-isolation 端口动态分配**（`e2e/concurrent-isolation/e2e.mjs`）：写死 8272/8273 在本机撞上 Windows 动态排除端口段 → `listen EACCES`；改为默认 `listen(0)` 由内核分配（`CONC_PG_PORT` / `CONC_MY_PORT` 仍可显式固定）。
+- **补齐 `/api/scans` 路由单测**（新增 `server/tests/scanRoutes.list.test.js` 4 例）：台账新→旧 + limit、坏行/尾部半行跳过、live 覆盖 ledger 同名条目 + live-only、reportToken 401/200。
+- **全量 e2e 复跑**（`node e2e/run-all.mjs`）：首轮 31 通过 / 6 跳过 / 2 失败 / 4 未跑（跳过 = 外部裁判服务未起：juice-shop / vampi / dvwa / benchmark / extract-proof / oob-interactsh；未跑 = MSSQL ×3 + Oracle:1521 未起）；2 条失败（api-range-lab 300s 超时、concurrent-isolation EACCES）修复后单跑均通过：api-range-lab **49/49**（84.1s）、concurrent-isolation PASS（15.0s）→ 本轮环境可跑 33/33 通过。新增外部裁判证据 `e2e/vulnlab-lab/results/external-judge-2026-12-19-d156.md`（low/medium 检出、high 零误报）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4700 用例（4694 pass / 0 fail / 6 skip）**、徽章 5481，README / `_facts.json` / `_facts.sources.json`（666 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 695.9s）。
+- **边界**：6 个外部裁判套件本轮因服务未起而跳过（D407 曾 40/40）；MSSQL ×3 需管理员起服务、Oracle 服务本轮未起；对拍结果为本地观测单轮，不构成对外检出率声明。
 
 ### 2026-12-19 批次 D409 · 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析）
 

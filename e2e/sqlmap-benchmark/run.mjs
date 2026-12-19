@@ -4,7 +4,7 @@
 // 统一基准：sqli-labs Python 靶场（23 关，SQLite 后端），与本引擎 runner 同一关卡集。
 // 双方同条件评测：
 //   · 本引擎：ScanManager（techniques: union/error/boolean/time/stacked/inline）
-//   · sqlmap 1.10.7：--batch --level=1 --risk=1 --threads=4 --technique=BEUSQ
+//   · sqlmap：--batch --level=1 --risk=1 --threads=4 --technique=BEUSQ
 //     （限定检测型技术，排除枚举/拖库阶段——与「注入检测工具」定位对齐）
 // 产出：对比表（关卡/我方检出/我方技术/sqlmap 检出/sqlmap 技术/双方耗时/一致率）
 // 写入 docs/sqlmap-benchmark-<date>.md + results JSON。
@@ -145,11 +145,36 @@ function runSqlmap(sc) {
   });
 }
 
+// ---------- sqlmap 版本（写进报告头，避免模板写死版本号随装机版本漂移）----------
+function detectSqlmapVersion() {
+  return new Promise((resolveP) => {
+    let out = '';
+    let settled = false;
+    const done = (v) => { if (!settled) { settled = true; resolveP(v); } };
+    let proc;
+    try {
+      proc = spawn('sqlmap', ['--version'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch {
+      return done('unknown');
+    }
+    const timer = setTimeout(() => { try { proc.kill('SIGKILL'); } catch { /* noop */ } done('unknown'); }, 15_000);
+    proc.stdout.on('data', (d) => { out += d.toString(); });
+    proc.stderr.on('data', (d) => { out += d.toString(); });
+    proc.on('error', () => { clearTimeout(timer); done('unknown'); });
+    proc.on('close', () => {
+      clearTimeout(timer);
+      const m = out.match(/(\d+\.\d+(?:\.\d+)?)/);
+      done(m ? m[1] : 'unknown');
+    });
+  });
+}
+
 // ---------- 主流程 ----------
 async function main() {
   const { ScanManager } = await import(pathToFileURL(resolve(ROOT, 'server/src/engine/ScanManager.js')).href);
   mkdirSync(OUT_DIR, { recursive: true });
   mkdirSync(resolve(OUT_DIR, 'sqlmap-raw'), { recursive: true });
+  const sqlmapVersion = await detectSqlmapVersion();
 
   // 启动靶场
   const pyProc = spawn(process.env.PYTHON_EXE || 'python', [resolve(ROOT, 'e2e/sqli-labs/sqli-labs.py')], {
@@ -213,7 +238,7 @@ async function main() {
     `- 日期：${new Date().toISOString().slice(0, 10)}`,
     '- 基准：sqli-labs Python 靶场（SQLite 后端，23 关）',
     '- 我方：ScanManager（union/error/boolean/time/stacked/inline，level3 等效）',
-    '- sqlmap：1.10.7 --batch --level=1 --risk=1 --technique=BEUSQ --no-cast -p <param>',
+    `- sqlmap：${sqlmapVersion} --batch --level=${SMAP_LEVEL} --risk=${SMAP_RISK} --technique=BEUSQ --no-cast -p <param>`,
     RUNS > 1
       ? `- 方法论：**同靶点双方各跑 ${RUNS} 次** —— 检出取多数决（标注命中轮次），耗时取中位数，技术取命中轮并集。`
         + `这是 2026-10-03 项目评价指出的缺口收口：单轮数字受单机抖动影响，撑不起强断言；`
@@ -247,7 +272,7 @@ async function main() {
   ].join('\r\n');
 
   writeFileSync(resolve(OUT_DIR, `sqlmap-benchmark-${new Date().toISOString().slice(0, 10)}-${TAG2}.md`), md, 'utf8');
-  writeFileSync(resolve(OUT_DIR, `results-${TAG2}.json`), JSON.stringify({ runs: RUNS, rows, summary: { oursRate, smapRate, agreeRate, both, oursOnly, smapOnly, neither, oursAvgMs, smapAvgMs } }, null, 2), 'utf8');
+  writeFileSync(resolve(OUT_DIR, `results-${TAG2}.json`), JSON.stringify({ runs: RUNS, sqlmapVersion, rows, summary: { oursRate, smapRate, agreeRate, both, oursOnly, smapOnly, neither, oursAvgMs, smapAvgMs } }, null, 2), 'utf8');
   console.log(`\n报告已写入 ${resolve(OUT_DIR)}`);
 }
 

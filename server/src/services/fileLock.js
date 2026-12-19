@@ -12,7 +12,7 @@
 // 边界：这是**同机**文件锁。多主机共享 NFS 时 `wx` 语义并不可靠，D356-4 只承诺单机
 // 多 Worker；跨主机需要外部租约服务（见文档）。
 // ============================================================================
-import { closeSync, openSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { closeSync, openSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { AppError, ErrorCode } from '../core/errors.js';
 
 const SLEEP = new Int32Array(new SharedArrayBuffer(4));
@@ -37,21 +37,48 @@ function acquire(lockPath, timeoutMs, staleMs) {
       return fd;
     } catch (e) {
       if (/** @type {any} */ (e)?.code !== 'EEXIST') throw e;
-      try {
-        const st = statSync(lockPath);
-        if (Date.now() - st.mtimeMs > staleMs) {
-          unlinkSync(lockPath);
-          continue;
-        }
-      } catch {
-        continue; // 锁刚被释放/删除，立刻重试
-      }
-      if (Date.now() - startedAt >= timeoutMs) {
-        throw new AppError(ErrorCode.UNKNOWN, `获取文件锁超时：${lockPath}`, e);
-      }
+      if (tryClearStale(lockPath, staleMs)) continue;
+      if (Date.now() - startedAt >= timeoutMs) throw lockTimeout(lockPath, e);
       Atomics.wait(SLEEP, 0, 0, 2);
     }
   }
+}
+
+/**
+ * EEXIST 后尝试清掉过期锁。返回 true = 可立刻重试（锁已不存在或已清掉）。
+ * ⚠ unlink 失败（文件被占用 / 宿主删除守卫拒绝）必须返回 false 交给调用方走退避+超时：
+ *   旧实现在 catch 里无条件 continue（跳过超时判定），会变成同步死循环把事件循环钉死
+ *   （2026-12-19 实测：锁文件 unlink 被拒后 api-range-lab 引擎卡死、后续请求 60s 超时）。
+ * @param {string} lockPath
+ * @param {number} staleMs
+ * @returns {boolean}
+ */
+function tryClearStale(lockPath, staleMs) {
+  let st;
+  try {
+    st = statSync(lockPath);
+  } catch {
+    return true; // 锁刚被释放/删除
+  }
+  if (Date.now() - st.mtimeMs <= staleMs) return false;
+  try {
+    unlinkSync(lockPath);
+    return true;
+  } catch {
+    // unlink 被拒（宿主删除守卫 / 短暂占用）：已确认过期，改名挪走同样能释放锁路径；
+    // 固定覆盖 .stale 落点，不累积垃圾。改名也失败才交给调用方超时/退避。
+    try {
+      renameSync(lockPath, `${lockPath}.stale`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+/** @param {string} lockPath @param {unknown} cause */
+function lockTimeout(lockPath, cause) {
+  return new AppError(ErrorCode.UNKNOWN, `获取文件锁超时：${lockPath}`, cause);
 }
 
 /**
@@ -69,16 +96,7 @@ export function withFileLock(lockPath, fn, opts = {}) {
   try {
     return fn();
   } finally {
-    try {
-      closeSync(fd);
-    } catch {
-      /* 已关闭 */
-    }
-    try {
-      unlinkSync(lockPath);
-    } catch {
-      /* 已被 stale 清理 */
-    }
+    release(lockPath, fd);
   }
 }
 
@@ -123,24 +141,19 @@ async function acquireAsync(lockPath, timeoutMs, staleMs) {
       return fd;
     } catch (e) {
       if (/** @type {any} */ (e)?.code !== 'EEXIST') throw e;
-      try {
-        const st = statSync(lockPath);
-        if (Date.now() - st.mtimeMs > staleMs) {
-          unlinkSync(lockPath);
-          continue;
-        }
-      } catch {
-        continue; // 锁刚被释放/删除，立刻重试
-      }
-      if (Date.now() - startedAt >= timeoutMs) {
-        throw new AppError(ErrorCode.UNKNOWN, `获取文件锁超时：${lockPath}`, e);
-      }
+      if (tryClearStale(lockPath, staleMs)) continue;
+      if (Date.now() - startedAt >= timeoutMs) throw lockTimeout(lockPath, e);
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
   }
 }
 
-/** @param {string} lockPath @param {number} fd */
+/**
+ * 释放锁：关闭 fd + 删除锁文件。
+ * unlink 被拒（宿主批量删除守卫 / Windows 文件被短暂占用）时改用原子改名释放锁路径：
+ * 固定覆盖 .old 落点，不累积垃圾；不释放的话残留锁会让后续 claim 全部超时。
+ * @param {string} lockPath @param {number} fd
+ */
 function release(lockPath, fd) {
   try {
     closeSync(fd);
@@ -150,6 +163,10 @@ function release(lockPath, fd) {
   try {
     unlinkSync(lockPath);
   } catch {
-    /* 已被 stale 清理 */
+    try {
+      renameSync(lockPath, `${lockPath}.old`);
+    } catch {
+      /* 已被 stale 清理 */
+    }
   }
 }
