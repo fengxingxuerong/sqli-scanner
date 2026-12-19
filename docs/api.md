@@ -637,6 +637,14 @@ query 值与注入点原始参数值也替换为 `***`，**PoC 因此不可直�
 > CLI 侧同一能力用 `--ai-report [dir]`（[D205]，落 `ai-report.md` + `ai-report.json`），
 > 与 REST 共用同一 `ReportAI.js` 和 `AI_REPORT_TIMEOUT_MS`（默认 600s）。
 
+[D412] 报告解析顺序：ScanManager 内存 → 台账 → **sqlmap 桥（内存记录 / 终态快照）**。sqlmap 报告
+（`GET /sqlmap/:id/report` 的同一形状）会先映射成内置报告形状再进 ReportAI：`dbms` 只从日志
+`back-end DBMS:` 行推断（不猜）；每条 sqlmap 命中映射为一条 vuln，`riskLevel` 固定 `High`
+（sqlmap 无分级，命中即按高危口径），`payloads` 用 sqlmap 原始 Payload 行，不补造 trace / cvss；
+`summary.verdict` 有命中为 `vulnerability_detected`、0 命中且 `completed` 为
+`no_vulnerability_detected`、未正常结束（`error`/`killed`）为 `inconclusive`。因此 sqlmap 报告页的
+「AI 分析」同样可用，返回的 `boundary.verdict` 与上述口径一致。
+
 ```json
 { "code": 0, "data": { "success": true, "model": "deepseek-v4-flash→glm-5.2→sensenova-6.8-flash-lite", "content": "…", "reviewNote": "✅ 已经过安全审阅角色校验", "pipeline": "analyst→writer→reviewer", "usage": { "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0 }, "boundary": { "verdict": "vulnerability_detected", "reliable": true, "unverifiedSurfaces": [], "uncoveredSurfaces": [], "triage": { "open": 0, "confirmed": 0, "false_positive": 0, "accepted_risk": 0, "untagged": 0, "total": 0 } }, "trace": [ { "role": "analyst", "model": "…", "status": 200, "finish_reason": "stop", "ms": 1234 } ], "shortPromptRetries": [] }, "message": "ok" }
 ```
@@ -718,6 +726,13 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 
 `status` 取值：`running` / `completed` / `error` / `killed`（用户停止）。未知 id ⇒ `SCAN_NOT_FOUND`。
 
+> [D412] 报告快照：桥在终态把报告落盘到 `<台账目录>/_sqlmap-reports/<scanId>.json`
+> （`SQLI_SQLMAP_REPORT_DIR` 可覆盖目录，`SQLMAP_SNAPSHOT_MAX` 默认保留 100 份、超出按 mtime 淘汰最旧）。
+> 内存记录 60s 回收后，`/report`、`/report/export`、`/status`、`/diff` 与 AI 分析都回退读这份快照，
+> 不再 `SCAN_NOT_FOUND`。快照与台账同口径脱敏：`target` 只留 `{url, method}`（url 内嵌凭据打码），
+> 日志里的 Cookie/Authorization 行打码，cookie/headers/body 等凭据字段不落盘。
+> 仍只能停止内存里的任务：已过 TTL 的 id 调 `/stop` 仍按「任务不存在或已结束」处理。
+
 #### `GET /sqlmap/:id/events` / `POST /sqlmap/:id/stop`
 
 与内置引擎同一套 SSE / 停止契约。
@@ -728,13 +743,19 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 {
   "code": 0,
   "data": {
+    "engine": "sqlmap",
     "status": "completed",
     "logs": [ { "level": "success", "text": "…", "ts": "…" } ],
-    "vulns": [ { "param": "id", "technique": "boolean-based blind / error-based", "raw": "id=1' AND …" } ]
+    "vulns": [ { "param": "id", "technique": "boolean-based blind / error-based", "raw": "id=1' AND …" } ],
+    "target": { "url": "http://127.0.0.1:8140/item?id=1", "method": "GET" },
+    "startedAt": "2026-12-19T01:00:00.000Z",
+    "finishedAt": "2026-12-19T01:00:09.000Z"
   },
   "message": "ok"
 }
 ```
+
+（`target` / `startedAt` / `finishedAt` 为 [D412] 新增的元数据字段：只记 url+method，供快照与 AI 报告做上下文。）
 
 #### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 

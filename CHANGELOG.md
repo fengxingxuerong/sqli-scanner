@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 78 个批次（D321–D411，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 79 个批次（D321–D412，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D412 | 12-19 | sqlmap 报告快照持久化 + AI 分析接入 |
 | D411 | 12-19 | CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap |
 | D410 | 12-19 | 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐） |
 | D409 | 12-19 | 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析） |
@@ -93,6 +94,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D412 · sqlmap 报告快照持久化 + AI 分析接入
+
+- **背景**：D409 边界两条——sqlmap 桥记录只在内存留 60s（RECORD_TTL_MS），过期后 `/report`、`/report/export`、`/status`、`/diff` 全 `SCAN_NOT_FOUND`（历史页再点开旧 sqlmap 报告导出断链）；报告页「AI 分析」只认 ScanManager 内存 + 台账里的内置引擎报告，对 sqlmap 报告恒 404。
+- **报告快照落盘**（新增 `server/src/services/sqlmapReportStore.js`；`server/src/engine/sqlmapBridge.js`、`server/src/services/scanLedger.js`、`server/src/api/sqlmapRoutes.js`）：桥在终态（completed/error/killed）把报告快照写到 `<台账根目录>/_sqlmap-reports/<scanId>.json`（`SQLI_SQLMAP_REPORT_DIR` 可覆盖目录，`SQLMAP_SNAPSHOT_MAX` 默认保留 100 份、超出按 mtime 淘汰最旧；tmp+rename 原子写，失败只 warn 不影响扫描主链路）。桥记录新增 `target.{url,method}` / `finishedAt`，`getReport` 返回统一报告视图（engine/status/logs/vulns/target/startedAt/finishedAt），内存记录回收后回退读快照；`GET /sqlmap/:id/status` 改走 `bridge.getReport`（不再直接读 `bridge.scans`）。快照同台账口径脱敏：target 只留 {url,method}（url 内嵌凭据打码）、日志里 Cookie/Authorization 行打码，cookie/headers/body 不落盘。
+- **AI 分析接入 sqlmap 报告**（新增 `server/src/services/sqlmapAiReport.js`；`server/src/api/reportAiRoutes.js`）：`resolveReportForAi` 顺序改为 ScanManager 内存 → 台账 → sqlmap 桥（内存记录 / 终态快照）；sqlmap 报告先映射成 ReportAI 认识的内置报告形状再进三角色流水线：dbms 只从日志 `back-end DBMS:` 行推断（识别不出 null）、每条命中 → 一条 vuln（technique/Payload 原样带入，riskLevel 固定 High，按 D411 口径；无 trace 不补造、cvss 不填）、verdict 三态（有命中 vulnerability_detected / 0 命中且 completed no_vulnerability_detected / error·killed inconclusive）并同步 validity。前端「AI 分析」按钮零改动（同端点同入参）。
+- **测试**：新增 15 例（`server/tests/sqlmapReportStore.test.js` 5、`server/tests/sqlmapSnapshotRoutes.test.js` 4、`server/tests/reportAiSqlmap.test.js` 6）。
+- **文档**：`docs/api.md` 同步（status/report 响应字段、[D412] 快照说明、report/ai 解析顺序与 sqlmap 映射口径）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4726 用例（4720 pass / 0 fail / 6 skip）**、徽章 5507，README / `_facts.json` / `_facts.sources.json`（671 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 668.2s）
+- **边界**：已过 TTL 的 id 调 `/stop` 仍按「任务不存在或已结束」处理（只能停内存里的任务）；快照属本机台账同源数据，不额外加密；AI 对 sqlmap 报告没有引擎判据 trace，prompt 明确「判据需人工确认」，不编造响应长度。
 
 ### 2026-12-19 批次 D411 · CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap
 

@@ -11,6 +11,9 @@ import { generateAiReport, listAiConfigs, isAiReportEnabled, resolveRequestTimeo
 import { AppError, ErrorCode } from '../core/errors.js';
 import { readReport } from '../services/scanLedger.js';
 import { attachTriage } from '../services/findingTriage.js';
+// [D412] sqlmap 报告也能走 AI 分析：桥单例读内存记录 / 终态快照，再映射成 ReportAI 能消费的形状
+import { bridge as sqlmapBridge } from './sqlmapRoutes.js';
+import { sqlmapReportToAiReport } from '../services/sqlmapAiReport.js';
 
 const router = Router();
 
@@ -41,11 +44,15 @@ function checkAiRate(req) {
 
 // [D397] AI 报告同样要「内存优先、台账兜底」：桌面端走 Worker 模式时扫描结束后
 // 镜像会按 TTL 回收（scans 里已无该 id），旧实现只查 sm.scans ⇒ 永远 404「扫描任务不存在」。
+// [D412] sqlmap 报告不在 ScanManager / 台账里（桥内存记录 60s 回收，之后看终态快照）——
+// 两处都查不到时回退 sqlmap 桥，并映射成 generateAiReport 认识的内置报告形状。
 async function resolveReportForAi(sm, scanId) {
   const live = await sm.getReport(scanId);
   if (live) return attachTriage(live);
   const persisted = readReport(scanId);
   if (persisted) return attachTriage(persisted);
+  const sqlmapReport = sqlmapBridge.getReport(scanId);
+  if (sqlmapReport) return sqlmapReportToAiReport(scanId, sqlmapReport);
   throw new AppError(ErrorCode.SCAN_NOT_FOUND, sm.scans.get(scanId) ? '扫描报告尚未生成' : '扫描任务不存在');
 }
 

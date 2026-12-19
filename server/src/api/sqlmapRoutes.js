@@ -67,13 +67,19 @@ sqlmapRoutes.get(
   requireReport,
   /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   (req, res) => {
-    const r = bridge.scans.get(req.params.id);
-    if (!r) {
+    // [D412] 走 bridge.getReport：内存记录 60s 回收后回退快照，批量队列/历史页轮询不再误判「已结束」
+    const rep = bridge.getReport(req.params.id);
+    if (!rep) {
       return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: 'sqlmap 任务不存在或已结束' });
     }
     res.json({
       code: 0,
-      data: { scanId: req.params.id, status: r.state, vulnCount: r.vulns.length, logCount: r.logs.length },
+      data: {
+        scanId: req.params.id,
+        status: rep.status,
+        vulnCount: (rep.vulns || []).length,
+        logCount: (rep.logs || []).length,
+      },
       message: 'ok',
     });
   }

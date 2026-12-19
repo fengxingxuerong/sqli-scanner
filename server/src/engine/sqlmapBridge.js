@@ -19,6 +19,8 @@ import { logger } from '../core/logger.js';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { isAuthEnabled } from '../core/apiAuthState.js';
 import { isExploitEnabled } from '../core/exploitFlag.js';
+// [D412] 终态报告快照落盘：内存记录 60s 回收后报告/导出/AI 仍可回读（见 sqlmapReportStore.js）
+import { saveSqlmapReportSnapshot, readSqlmapReportSnapshot } from '../services/sqlmapReportStore.js';
 
 // SQLMAP_ALLOW_EVAL：是否允许把 --eval 透传给 sqlmap（默认关）。运行时读取，便于测试与运维动态开关。
 function isEvalAllowed() {
@@ -571,7 +573,7 @@ export class SqlmapBridge {
     const py = resolveInterpreter();
 
     const scanId = nanoid(12);
-    const rec = { logs: [], vulns: [], state: 'running', child: null, startedAt: Date.now() };
+    const rec = this._newRecord(input);
     this.scans.set(scanId, rec);
     eventBus.create(scanId);
     // [P1-4 配套] 事件载荷不再携带完整 target（含 cookie/headers 等敏感字段），只带 URL
@@ -685,10 +687,47 @@ export class SqlmapBridge {
     return scanId;
   }
 
+  // [D412] 新建扫描记录：只记非凭据元数据（url / method），供快照落盘与 AI 报告做上下文；
+  // data/cookie/headers 等凭据字段一律不进记录，避免落盘面扩大。
+  _newRecord(input) {
+    const t = (input && input.target) || {};
+    return {
+      logs: [], vulns: [], state: 'running', child: null, startedAt: Date.now(),
+      target: {
+        url: typeof t.url === 'string' ? t.url : '',
+        method: typeof t.method === 'string' && t.method ? t.method.toUpperCase() : 'GET',
+      },
+      finishedAt: null,
+    };
+  }
+
+// [D412] 报告视图：内存记录与落盘快照共用同一形状（status/logs/vulns/target/时间）。
+  // startedAt 历史上是毫秒数，对外统一 ISO 字符串（无法解析时为 null）。
+  _reportView(r) {
+    const iso = (v) => {
+      if (typeof v === 'string' && v) return v;
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? new Date(n).toISOString() : null;
+    };
+    return {
+      engine: 'sqlmap',
+      status: r.state,
+      logs: r.logs,
+      vulns: r.vulns,
+      target: r.target || null,
+      startedAt: iso(r.startedAt),
+      finishedAt: iso(r.finishedAt),
+    };
+  }
+
   _finish(scanId, state) {
     const r = this.scans.get(scanId);
     if (!r) return;
     r.state = state;
+    if (!r.finishedAt) r.finishedAt = Date.now();
+    // [D412] 终态快照落盘（失败只 warn，不影响事件与内存回收）：内存记录 60s 后回收，
+    // 之后 /report、/export、/status、/diff 与 AI 分析都改为回读这份快照。
+    saveSqlmapReportSnapshot(scanId, this._reportView(r));
     eventBus.emit(scanId, 'scan_completed', {
       scanId,
       engine: 'sqlmap',
@@ -730,8 +769,9 @@ export class SqlmapBridge {
 
   getReport(scanId) {
     const r = this.scans.get(scanId);
-    if (!r) return null;
-    return { engine: 'sqlmap', status: r.state, logs: r.logs, vulns: r.vulns };
+    if (r) return this._reportView(r);
+    // [D412] 内存记录已回收（60s TTL）或进程重启：回退读终态快照；没有快照仍返回 null
+    return readSqlmapReportSnapshot(scanId);
   }
 }
 

@@ -55,6 +55,15 @@ export function _resetLedgerDirOverride() {
   cliDirOverride = '';
 }
 
+/**
+ * [D412] 当前生效的台账根目录（`--data-dir` > `SQLI_LEDGER_DIR` > 形态默认值，调用即确保存在）。
+ * 给同仓其它持久化面（如 sqlmap 报告快照）复用同一套目录约定，避免各自猜路径。
+ * @returns {string}
+ */
+export function ledgerRootDir() {
+  return ledgerDir();
+}
+
 let legacyWarned = false;
 /**
  * [DATADIR 2026-11-05] 旧默认位置（exe 上两级）已有台账、新默认位置为空时，提示一次而不搬数据。
