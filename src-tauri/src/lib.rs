@@ -5,12 +5,23 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 // [打包修复] Tauri v2 把 emit 移入 `Emitter` trait，必须显式导入（v1 在 AppHandle 固有方法上）
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+
+// [D416] 托盘后台常驻：
+//   · 关窗只隐藏到托盘（扫描继续跑），真正退出走托盘菜单「退出」或显式 SQLI_CLOSE_EXITS=1；
+//   · 扫描进行中从托盘退出时弹确认框，避免误杀长扫描；
+//   · 退出前通知引擎先落盘进行中的 sqlmap 快照，再结束 sidecar。
+static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+struct ScanActive(AtomicBool);
 
 // 子进程句柄（用于停止 sidecar）。
 // generation 标识「这是第几次拉起的引擎」：旧引擎退出事件晚到时不能清掉新引擎的句柄/状态。
@@ -654,6 +665,117 @@ fn read_diagnostic_logs() -> Result<serde_json::Value, String> {
     }))
 }
 
+// [D416] 前端同步「是否有扫描在跑」：托盘退出确认框据此决定是否拦截。
+#[tauri::command]
+fn set_scan_active(active: bool, state: tauri::State<'_, ScanActive>) {
+    state.0.store(active, Ordering::SeqCst);
+}
+
+fn show_main_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+fn is_scanning(app: &tauri::AppHandle) -> bool {
+    app.try_state::<ScanActive>()
+        .map(|s| s.0.load(Ordering::SeqCst))
+        .unwrap_or(false)
+}
+
+// [D416] 退出前通知本地引擎优雅关闭：引擎收到请求后会先把进行中的 sqlmap 扫描
+// 快照落盘、终止子进程，再退出（见 server/index.js 的 shutdown 流程）。
+// 壳与 sidecar 同机回环、已知端口/token；用 std TcpStream 轻量 HTTP，不额外引依赖。
+fn notify_engine_shutdown(app: &tauri::AppHandle) {
+    let (port, token) = app
+        .try_state::<EngineInfo>()
+        .and_then(|s| s.0.lock().ok().map(|g| (g.port, g.token.clone())))
+        .unwrap_or((0, String::new()));
+    if port == 0 {
+        return;
+    }
+    use std::io::{Read, Write};
+    use std::net::SocketAddr;
+    use std::time::Duration;
+    let addr: SocketAddr = match format!("127.0.0.1:{port}").parse() {
+        Ok(a) => a,
+        Err(_) => return,
+    };
+    let mut stream = match std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(600)) {
+        Ok(s) => s,
+        Err(_) => return,
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let body = "{}";
+    let req = format!(
+        "POST /api/engine/shutdown HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Type: application/json\r\nx-api-token: {token}\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return;
+    }
+    let mut resp = [0u8; 64];
+    let _ = stream.read(&mut resp);
+    // 给引擎一点时间写完快照并退出（其自身优雅关闭最长 10s，这里最多等 2s，超时仍由 Exit 强杀兜底）
+    std::thread::sleep(Duration::from_millis(400));
+}
+
+// [D416] 托盘退出：扫描进行中先弹确认框（在独立线程调用阻塞对话框，避免主线程死锁）。
+fn request_tray_quit(app: &tauri::AppHandle) {
+    let app_handle = app.clone();
+    let scanning = is_scanning(&app_handle);
+    std::thread::spawn(move || {
+        if scanning {
+            let confirmed = app_handle
+                .dialog()
+                .message("当前有扫描任务正在运行。退出后将立即终止扫描，未完成的扫描只会保存当前已命中的快照。\n\n确定要退出吗？")
+                .title("SQL 注入检测工具")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancel)
+                .blocking_show();
+            if !confirmed {
+                return;
+            }
+        }
+        EXIT_REQUESTED.store(true, Ordering::SeqCst);
+        notify_engine_shutdown(&app_handle);
+        app_handle.exit(0);
+    });
+}
+
+fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
+    let show_item = MenuItem::with_id(app, "tray_show", "显示主窗口", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "tray_quit", "退出", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+    let mut builder = TrayIconBuilder::with_id("main-tray")
+        .tooltip("SQL 注入检测工具（后台运行中）· 点击恢复窗口")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "tray_show" => show_main_window(app),
+            "tray_quit" => request_tray_quit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon().cloned() {
+        builder = builder.icon(icon);
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -664,6 +786,7 @@ pub fn run() {
             EngineChildState::default(),
         )))
         .manage(EngineInfo(std::sync::Mutex::new(EngineStatus::default())))
+        .manage(ScanActive(AtomicBool::new(false)))
         .setup(|app| {
             // [D387] 窗口以隐藏态创建：验收自动化可设 SQLI_ACCEPTANCE_HIDDEN=1 让应用
             // 全程后台运行（不显示窗口、不抢用户前台）；正常启动则在 setup 立即显示并聚焦。
@@ -675,7 +798,24 @@ pub fn run() {
                     let _ = window.show();
                     let _ = window.set_focus();
                 }
+                // [D416] 关闭主窗口改为隐藏到托盘（后台扫描不中断）；真正退出走托盘菜单。
+                // 验收脚本可通过 SQLI_CLOSE_EXITS=1 保留「关窗即退出」语义。
+                let close_exits = std::env::var("SQLI_CLOSE_EXITS")
+                    .map(|v| v == "1")
+                    .unwrap_or(false);
+                let tray_window = window.clone();
+                window.on_window_event(move |event| {
+                    if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                        if close_exits || EXIT_REQUESTED.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        api.prevent_close();
+                        let _ = tray_window.hide();
+                    }
+                });
             }
+            // [D416] 系统托盘常驻：左键恢复窗口，右键「显示主窗口 / 退出」
+            setup_tray(app)?;
             // [D387] 验收模式自动退出（毫秒）：走 app.exit 正常退出路径，用于隐藏窗口的
             // 连续启停压测——隐藏窗口无 MainWindowHandle，外部无法用 CloseMainWindow 关闭。
             if hidden {
@@ -701,7 +841,8 @@ pub fn run() {
             default_file_dir,
             copy_to_clipboard,
             get_desktop_diagnostics,
-            read_diagnostic_logs
+            read_diagnostic_logs,
+            set_scan_active
         ])
         .build(tauri::generate_context!())
         .expect("构建 Tauri 应用失败");

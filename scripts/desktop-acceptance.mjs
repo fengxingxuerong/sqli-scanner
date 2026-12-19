@@ -119,7 +119,8 @@ function launchApp(extraEnv = {}) {
   if (!fs.existsSync(SIDECAR_EXE)) return { ok: false, error: `sidecar missing: ${SIDECAR_EXE}` };
   // [D387] 默认隐藏窗口运行（不占用户前台）；需要看界面时设 SQLI_ACCEPTANCE_SHOW=1。
   const hidden = process.env.SQLI_ACCEPTANCE_SHOW === '1' ? '0' : '1';
-  const env = { ...process.env, SQLI_LAUNCHER_SILENT: '1', SQLI_ACCEPTANCE_HIDDEN: hidden, ...extraEnv };
+  // [D416] 桌面壳关窗默认隐藏到托盘；验收脚本必须保留「关窗即退出」语义才能验证清理链路。
+  const env = { ...process.env, SQLI_LAUNCHER_SILENT: '1', SQLI_ACCEPTANCE_HIDDEN: hidden, SQLI_CLOSE_EXITS: '1', ...extraEnv };
   const result = spawnSync(resolvePython(), [LAUNCHER], {
     env, encoding: 'utf8', timeout: 20000, windowsHide: true,
   });

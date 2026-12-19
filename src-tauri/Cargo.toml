@@ -18,7 +18,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# [D416] 启用 tray-icon：关窗最小化到系统托盘后仍可恢复/退出（详见 src/lib.rs 托盘段）
+tauri = { version = "2", features = ["tray-icon"] }
 # [打包修复] v2 的 tauri-plugin-shell 无任何 feature（sidecar/进程能力默认内置）。
 # 原 `features = ["process"]` 是 v1 写法，导致 cargo 依赖解析失败。
 tauri-plugin-shell = "2"

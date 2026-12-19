@@ -21,7 +21,7 @@ import { defaults } from './src/config/defaults.js';
 import { scanRoutes, defaultScanManager } from './src/api/scanRoutes.js';
 import { tamperRoutes } from './src/api/tamperRoutes.js';
 import { healthRoutes } from './src/api/healthRoutes.js';
-import { sqlmapRoutes } from './src/api/sqlmapRoutes.js';
+import { sqlmapRoutes, bridge as sqlmapBridge } from './src/api/sqlmapRoutes.js';
 import { exploitRoutes } from './src/api/exploitRoutes.js';
 import { reportAiRoutes } from './src/api/reportAiRoutes.js';
 import { settingsRoutes } from './src/api/settingsRoutes.js';
@@ -308,6 +308,17 @@ export function createApp() {
   app.use('/api/sqlmap', sqlmapRoutes);
   app.use('/sqlmap', sqlmapRoutes);
 
+  // [D416] 桌面壳退出前请求引擎优雅关闭：先把进行中的 sqlmap 快照落盘再退出。
+  // 挂在全局 API Token 中间件之后，带 token 部署时未授权调用会被 401 拦下。
+  app.post('/api/engine/shutdown', (req, res) => {
+    const trigger = app.locals.requestShutdown;
+    if (typeof trigger !== 'function') {
+      return res.status(503).json({ code: 503, data: null, message: '引擎尚未就绪' });
+    }
+    res.json({ code: 0, data: { ok: true }, message: 'ok' });
+    setImmediate(() => trigger('api-shutdown'));
+  });
+
   // LLM 自动漏洞报告生成（9 组 key/model 组合）
   app.use('/api/scan', reportAiRoutes);
   app.use('/scan', reportAiRoutes);
@@ -436,6 +447,13 @@ export function start() {
     }, 10000);
     server.close();
     stopJobReaper();
+    // [D416] 退出前保存进行中的 sqlmap 扫描快照（部分命中/日志不丢），并终止其子进程
+    try {
+      const saved = sqlmapBridge.snapshotRunningScans();
+      if (saved.length) logger.info(`退出前已保存 ${saved.length} 个进行中的 sqlmap 扫描快照`);
+    } catch (e) {
+      logger.warn(`退出前保存 sqlmap 快照失败：${e?.message ?? e}`);
+    }
     await Promise.race([drainRunningScans(5000), sleep(5000)]);
     await oobReceiver.stop();
     httpClient.close();
@@ -444,6 +462,7 @@ export function start() {
     logger.info('引擎已关闭');
     process.exit(0);
   };
+  app.locals.requestShutdown = shutdown;
   // [P0-FIX] 全局未捕获 Promise rejection / 异常处理器
   // Node.js 15+ 默认对未处理的 rejection 终止进程，对长驻扫描引擎是致命的。
   process.on('unhandledRejection', (reason) => {

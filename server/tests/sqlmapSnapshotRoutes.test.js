@@ -113,3 +113,29 @@ test('status：快照也没有的 id 仍是 SCAN_NOT_FOUND', async () => {
   assert.equal(r.json.code, 2001);
   assert.equal(r.json.data, null);
 });
+
+test('★[D416] snapshotRunningScans：退出前把 running 扫描落 killed 快照并终止子进程', () => {
+  const b = new SqlmapBridge();
+  let killed = 0;
+  b.scans.set('exit-snap-1', {
+    logs: [{ level: 'info', text: '[INFO] testing id', ts: 't' }],
+    vulns: [{ param: 'id', technique: 'boolean-based blind', raw: 'id=1 AND 1=1' }],
+    state: 'running', child: { kill() { killed += 1; } }, finishedAt: null,
+    startedAt: Date.parse('2026-12-19T01:00:00.000Z'),
+    target: { url: 'http://t.example/a?id=1', method: 'GET' },
+  });
+  b.scans.set('exit-snap-done', {
+    logs: [], vulns: [], state: 'completed', child: null, finishedAt: Date.now(),
+    startedAt: Date.now(), target: null,
+  });
+  const ids = b.snapshotRunningScans();
+  assert.deepEqual(ids, ['exit-snap-1']);
+  assert.equal(killed, 1, '运行中的子进程必须被终止');
+  assert.ok(existsSync(join(SNAP_DIR, 'exit-snap-1.json')), '部分结果快照必须落盘');
+  b.scans.delete('exit-snap-1'); // 等价于进程重启 / 内存回收
+  const rep = b.getReport('exit-snap-1');
+  assert.equal(rep.status, 'killed');
+  assert.equal(rep.vulns.length, 1);
+  assert.ok(rep.finishedAt, '退出快照应带 finishedAt');
+  assert.equal(b.scans.get('exit-snap-done').state, 'completed', '已完成记录不应被改写');
+});

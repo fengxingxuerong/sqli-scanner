@@ -19,6 +19,7 @@ import UnsavedGuardDialog from './components/UnsavedGuardDialog';
 import { tauriBridge } from './shared/tauriBridge';
 import { useEngineRecovery } from './hooks/useEngineRecovery';
 import { useEngineGate } from './hooks/useEngineGate';
+import { useDesktopScanActivity } from './hooks/useDesktopScanActivity';
 import { storageGet, storageSet } from './shared/safeStorage';
 import './i18n';
 
@@ -306,6 +307,8 @@ function AppThemeProvider({ children }: { children: ReactNode }) {
 // 未接受授权声明（localStorage['sqli_disclaimer'] !== '1'）时不渲染任何业务内容。
 export default function App() {
   const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => storageGet(DISCLAIMER_KEY) === '1');
+  // [D416] 桌面壳：同步扫描运行状态（托盘退出时做确认拦截）
+  useDesktopScanActivity();
 
   // 勾选「已知晓」后写入 localStorage，此后不再弹出
   const acceptDisclaimer = useCallback(() => {

@@ -273,6 +273,16 @@ export const tauriBridge = {
     }
   },
 
+  // [D416] 通知桌面壳当前是否有扫描在跑：托盘退出确认框据此决定是否拦截。
+  // 旧版壳没有该命令，失败静默忽略即可（Web 版直接 no-op）。
+  async setScanActive(active: boolean): Promise<void> {
+    if (!tauriAvailable) return;
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('set_scan_active', { active });
+    } catch { /* 旧壳无此命令，不影响扫描 */ }
+  },
+
   // 打开文本文件（对标 sqlmap -r 的请求文件导入）。
   // Web 版：隐藏 <input type=file> + FileReader；Tauri 版：dialog 选择 + fs 读取。
   // 返回文件文本内容；用户取消或无文件返回 null。

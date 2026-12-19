@@ -678,8 +678,8 @@ export class SqlmapBridge {
           emitLog('error', `sqlmap 异常退出（退出码 ${code}）`);
           this._finish(scanId, 'error');
         }
-      } else if (r && r._forceTimedOut) {
-        this._finish(scanId, 'error');
+      } else if (r) {
+        this._handleKilledClose(scanId, r);
       }
       this._running = Math.max(0, this._running - 1);
     });
@@ -720,14 +720,30 @@ export class SqlmapBridge {
     };
   }
 
-  _finish(scanId, state) {
-    const r = this.scans.get(scanId);
+  // [D416] 被标记 killed 的子进程收尾：超时按 error 走完整终态；手动停止也落盘快照，
+  // 保留 collector 收尾到的命中与日志，引擎重启/记录 TTL 回收后仍可回读报告。
+  _handleKilledClose(scanId, r) {
+    if (r._forceTimedOut) {
+      this._finish(scanId, 'error');
+      return;
+    }
+    this._saveSnapshot(scanId, r, 'killed');
+  }
+
+  // [D416] 写终态快照（状态 + finishedAt + 脱敏落盘），_finish 与手动停止/退出共用。
+  _saveSnapshot(scanId, r, state) {
     if (!r) return;
-    r.state = state;
+    if (state) r.state = state;
     if (!r.finishedAt) r.finishedAt = Date.now();
     // [D412] 终态快照落盘（失败只 warn，不影响事件与内存回收）：内存记录 60s 后回收，
     // 之后 /report、/export、/status、/diff 与 AI 分析都改为回读这份快照。
     saveSqlmapReportSnapshot(scanId, this._reportView(r));
+  }
+
+  _finish(scanId, state) {
+    const r = this.scans.get(scanId);
+    if (!r) return;
+    this._saveSnapshot(scanId, r, state);
     eventBus.emit(scanId, 'scan_completed', {
       scanId,
       engine: 'sqlmap',
@@ -750,6 +766,23 @@ export class SqlmapBridge {
       try { child.kill('SIGKILL'); } catch { /* 已退出 */ }
     }, 5000);
     if (typeof killTimer.unref === 'function') killTimer.unref();
+  }
+
+  // [D416] 引擎退出前兜底：把所有仍在跑的 sqlmap 扫描落一份「部分结果」快照并终止子进程。
+  // 返回被处理的 scanId 列表（供优雅关闭日志）。
+  snapshotRunningScans() {
+    const ids = [];
+    for (const [scanId, r] of this.scans.entries()) {
+      if (!r || r.state !== 'running' || !r.child) continue;
+      this._saveSnapshot(scanId, r, 'killed');
+      try {
+        this._killProcess(r.child);
+      } catch {
+        /* ignore */
+      }
+      ids.push(scanId);
+    }
+    return ids;
   }
 
   stop(scanId) {
