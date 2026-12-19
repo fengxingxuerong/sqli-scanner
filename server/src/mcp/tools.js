@@ -17,6 +17,9 @@
 // ============================================================================
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { SqlmapBridge, mapSqlmapTechniques, waitForSqlmapReport } from '../engine/sqlmapBridge.js';
+import { assertSafeHttpTarget } from '../core/httpClient.js';
+import { parseScope, assertInScope } from '../core/scopeGuard.js';
 import { sanitizeStart } from '../api/scanRoutes.js';
 import { createTarget } from '../engine/models.js';
 import { TargetParser } from '../engine/TargetParser.js';
@@ -112,7 +115,7 @@ const MCP_AUTH_PROFILE_SCHEMA = {
 
 /**
  * 组装工具依赖（测试可注入假 ScanManager）。
- * @param {{scanManager?: object, idempotency?: Map<string, {scanId: string, target: string}>, idempotencyStore?: {run: Function}}} [deps]
+ * @param {{scanManager?: object, idempotency?: Map<string, {scanId: string, target: string}>, idempotencyStore?: {run: Function}, sqlmapBridge?: object}} [deps]
  */
 export function createToolContext(deps = {}) {
   const scanManager = deps.scanManager || null; // 由 index.js 传入（避免 import 期实例化）
@@ -121,6 +124,8 @@ export function createToolContext(deps = {}) {
     scanManager,
     idempotency: deps.idempotency || new Map(),
     idempotencyStore: deps.idempotencyStore || null,
+    // [D411] sqlmap 桥可注入假实现做单测；stdio 入口不传则首次调用时惰性创建。
+    sqlmapBridge: deps.sqlmapBridge || null,
   };
 }
 
@@ -412,6 +417,117 @@ function createSaveReportTool(ctx) {
     },
     run: (args) => saveReportTool(ctx, args),
   };
+}
+
+/**
+ * [D411] sqlmap_scan：同步等待的 sqlmap 工具。
+ * 为什么同步：桥的会话不在 ScanManager / jobs 账本里，若做成异步工具，
+ * get_scan_status / wait_for_scan 都要再认一套引擎，契约面会翻倍；同步工具一次返回终态
+ * （内部有 timeoutMs 上限），不引入新的跨工具状态。
+ * 只暴露检测型参数：拖库 / 文件读写 / OS Shell 不在 schema 里（破坏性操作走 GUI/REST 显式确认）。
+ * @param {any} ctx
+ */
+function createSqlmapScanTool(ctx) {
+  return {
+    name: 'sqlmap_scan',
+    description:
+      '用 sqlmap 引擎扫描并同步等到终态（返回确认注入点 + 日志尾部）。与 run_scan 同一套 SSRF/scope 护栏；' +
+      '默认拒绝回环/私网，需宿主显式放行。**不开放拖库/文件读写/OS Shell**（破坏性操作走 GUI/REST 并显式确认）。' +
+      'risk=3 必须显式 confirmDestructive=true；命中即按高危口径回报。' + AUTH_NOTE,
+    inputSchema: {
+      type: 'object',
+      required: ['url'],
+      properties: {
+        url: { type: 'string', description: '目标 URL（含注入参数，如 http://host/page?id=1）' },
+        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        data: { type: 'string', description: '请求体（POST 表单串或 JSON 字符串）' },
+        cookie: { type: 'string', description: 'Cookie（a=b；level>=2 时同时作为注入面）' },
+        headers: { type: 'string', description: '额外请求头（k:v,k:v）' },
+        level: { type: 'integer', minimum: 1, maximum: 5 },
+        risk: { type: 'integer', minimum: 1, maximum: 3 },
+        technique: { type: 'string', description: '技术子集：union,error,boolean,time,stacked,inline 或 BEUSTQ 字母' },
+        timeoutMs: { type: 'integer', minimum: 1000, maximum: 300000, description: '本次等待上限（默认 120000）' },
+        confirmDestructive: { type: 'boolean', description: 'risk=3 高危 payload 池的显式确认（代理不得代答）' },
+        scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀）' },
+      },
+    },
+    run: (args) => runSqlmapScanTool(ctx, args),
+  };
+}
+
+/**
+ * 参数与守卫（SSRF/scope/risk=3 确认）在启动桥之前跑完；返回 error 形态交给工具层转 isError。
+ * @param {any} args
+ * @returns {Promise<{input?: object, error?: object, hint?: string}>}
+ */
+async function prepareSqlmapToolInput(args) {
+  const url = String(args.url || '').trim();
+  if (!/^https?:\/\//i.test(url)) return { error: { message: 'url 必须是 http(s) 地址' } };
+  const risk = args.risk == null ? 1 : Number(args.risk);
+  if (risk === 3 && args.confirmDestructive !== true) {
+    return { error: { message: 'risk=3 需显式 confirmDestructive=true（代理不得代用户解锁高危 payload 池）' } };
+  }
+  try {
+    await assertSafeHttpTarget(url);
+    const scopeRules = parseScope(args.scope);
+    if (scopeRules.enabled) assertInScope(url, scopeRules);
+    const cfg = {};
+    if (args.level != null) cfg.level = Number(args.level);
+    if (args.risk != null) cfg.risk = risk;
+    const techniques = mapSqlmapTechniques(args.technique);
+    if (techniques) cfg.techniques = techniques;
+    const target = { url };
+    if (args.method) target.method = String(args.method).toUpperCase();
+    if (args.data) target.data = String(args.data);
+    if (args.cookie) target.cookie = String(args.cookie);
+    if (args.headers) target.headers = String(args.headers);
+    return { input: { target, config: { sqlmap: cfg } } };
+  } catch (e) {
+    return {
+      error: mcpError(e),
+      hint: 'MCP 默认拒绝回环/私网；授权内网目标需宿主显式放行 SSRF_ALLOW_PRIVATE=1，代理不得代解锁',
+    };
+  }
+}
+
+/** @param {string} scanId @param {any} report @param {boolean} timedOut @param {number} waitedMs */
+function sqlmapToolResult(scanId, report, timedOut, waitedMs) {
+  const logs = Array.isArray(report.logs) ? report.logs : [];
+  return {
+    scanId,
+    engine: 'sqlmap',
+    status: report.status,
+    timedOut,
+    waitedMs,
+    vulns: (report.vulns || []).map((v) => ({
+      param: v.param || null,
+      technique: v.technique || 'unknown',
+      raw: String(v.raw || '').slice(0, 300),
+    })),
+    logCount: logs.length,
+    logTail: logs.slice(-20).map((l) => String(l?.text || '').slice(0, 300)),
+    next: '完整报告落盘：CLI `node server/bin/cli.js --engine sqlmap -u <url> --out <file>` 或 REST `/api/sqlmap/:id/report/export`',
+  };
+}
+
+/** @param {any} ctx @param {any} args */
+async function runSqlmapScanTool(ctx, args) {
+  const prepared = await prepareSqlmapToolInput(args);
+  if (prepared.error) {
+    return text({ error: prepared.error, tool: 'sqlmap_scan', hint: prepared.hint }, { isError: true });
+  }
+  const bridge = ctx.sqlmapBridge || (ctx.sqlmapBridge = new SqlmapBridge());
+  let scanId;
+  try {
+    scanId = bridge.start(prepared.input);
+  } catch (e) {
+    return text({ error: mcpError(e), tool: 'sqlmap_scan' }, { isError: true });
+  }
+  const limitMs = Math.min(Math.max(Number(args.timeoutMs) || 120000, 1000), 300000);
+  const { report, timedOut, waitedMs } = await waitForSqlmapReport(bridge, scanId, limitMs, 200);
+  if (!report) return text({ error: { message: 'sqlmap 报告丢失（任务已回收）' }, scanId }, { isError: true });
+  if (timedOut) bridge.stop(scanId);
+  return text(sqlmapToolResult(scanId, report, timedOut, waitedMs));
 }
 
 function buildTools(ctx) {
@@ -848,7 +964,7 @@ async function withExecutionError(ctx, scanId, st) {
 
 /** 供 index.js：工具名 → run 闭包映射 */
 export function buildToolDispatch(ctx) {
-  const tools = buildTools(ctx);
+  const tools = [...buildTools(ctx), createSqlmapScanTool(ctx)];
   const byName = new Map(tools.map((t) => [t.name, t]));
   return {
     listTools: () =>

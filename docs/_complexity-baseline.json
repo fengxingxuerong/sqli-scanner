@@ -123,8 +123,8 @@
       "limitComplexity": 15
     },
     "server/bin/cli.js::main": {
-      "lines": 241,
-      "complexity": 86,
+      "lines": 236,
+      "complexity": 85,
       "limitLines": 100,
       "limitComplexity": 15
     },

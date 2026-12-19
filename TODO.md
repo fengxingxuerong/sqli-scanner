@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-12-19 批次 D411 · CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap
+
+- **背景**：D409 的 sqlmap 一键出报告只在 GUI / REST 可用；CLI（智能体/CI 常用）与 MCP 只能跑内置引擎。上批真机验证后补齐这两条入口，并在同一专属靶场与 sqlmap 做同题对比。
+- **CLI `--engine sqlmap`**（`server/bin/cli/sqlmapMode.js`、`server/bin/cli.js`、`server/bin/cli/args.js`、`server/bin/cli/help.js`）：单目标（`-u` 或 `-r` 请求文件）切到本机 sqlmap 桥，复用 `--method/--body/--cookie/--header/--level/--risk/--technique/--http-timeout/--out/--format`；报告支持 json/markdown/md/html；与 REST 同源的 SSRF + `--scope` 守卫；`--technique` 未知名显式报错（不静默丢技术位）；批量 `-m/-l`、直连 `-d`、csv/sarif 都显式拒绝。退出码沿用 CLI 语义：命中 2 / 无命中 0 / 失败或超时 1（sqlmap 报告无分级，命中即按高危门禁处理）。**真机实测**：`node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" --technique union,error,boolean --level 1 --risk 1 -o report.json` → exit 2、1 个注入点（boolean/error/union 合并）。
+- **MCP `sqlmap_scan`（第 12 个工具）**（`server/src/mcp/tools.js`）：同步等到终态并返回确认注入点 + 日志尾部（桥不在 ScanManager/账本里，同步形态避免双引擎状态面翻倍）；只开放检测型参数，拖库/文件读写/OS Shell 不暴露；`risk=3` 必须显式 `confirmDestructive=true`（代理不得代解锁）；SSRF/scope 与 REST 同源；超时如实 `timedOut=true` 并停任务，不把没跑完说成无漏洞。**真机实测**：stdio `tools/list` 12 个工具，`sqlmap_scan` 扫靶场 2.3s 完成、1 个注入点，risk=3 未确认被拒。
+- **共用等待/映射**（`server/src/engine/sqlmapBridge.js`）：新增 `mapSqlmapTechniques`（CLI/MCP 共用，不静默丢技术位）与 `waitForSqlmapReport`（共用超时收敛，不误报完成）。
+- **同靶场对标 sqlmap**（新增 `e2e/dedicated-lab/sqlmap-compare.mjs` + `npm run lab:dedicated:compare`）：真值仍取专属靶场 `targets.mjs`。我方 `npm run lab:dedicated:verify` **11/11**（8 注入面全中 + 3 安全对照 0 误报，含二阶注入）。sqlmap 1.10.12 给各面最佳配置（Cookie 加 `--skip-urlencode`、Header 用 `*` 标记 + `--level 3`）后单请求注入面 **7/7**、安全对照 **0/3 误报**；二阶注入 sqlmap 不支持，单列 skip 不算漏检。若只用默认参数，sqlmap 会漏 Cookie / Header 两面（5/7）——对比报告如实记录配置差异，不外推通用检出率。
+- **测试与文档**：新增 `server/tests/sqlmapMode.test.js`（5 例）与 `server/tests/mcp.sqlmap.test.js`（6 例）；`healthRoutes.test.js` / `mcp.server.test.js` 工具数 11→12；README / `docs/api.md` / `docs/agent-装载.md` / `AGENTS.md` / `skills/sqli-scan/SKILL.md` / `docs/user-guide.md` 同步；`main` 复杂度基线**下调**（241→236 行、86→85 圈）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4711 用例（4705 pass / 0 fail / 6 skip）**、徽章 5492，README / `_facts.json` / `_facts.sources.json`（668 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 869.4s）。
+- **边界**：CLI sqlmap 模式只支持单目标；MCP `sqlmap_scan` 是同步等待工具，不提供跨工具生命周期（需要异步/进度走 GUI、REST 或内置引擎的 `run_scan`）；同靶场对比是本地观测（靶站自研、真值自证），不构成第三方检出率背书。
+
+---
+
 ## 2026-12-19 批次 D410 · 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐）
 
 - **sqlmap 对拍脚本去写死**（`e2e/recall-lab/sqlmap-benchmark.e2e.js`、`e2e/sqlmap-benchmark/run.mjs`）：报告头版本号改为实跑 `sqlmap --version` 解析（旧模板写死 1.10.7）；11 场景结论段全部由本次 rows 计算（双方均检中 / 仅引擎 / 仅 sqlmap、请求占比、更快场景数、sqlmap 检出数），23 关报告头 `--level/--risk` 取实际配置（旧模板 L3 模式也写死 level=1）。重跑：11 场景 sqlmap 1.10.12、双方均检中 8 / 仅引擎 3（orderby/time/stacked）/ 仅 sqlmap 0、请求 655 vs 688（≈95%，旧模板写死「40%（347 vs 862）」已严重失真）、11/11 场景耗时更短；23 关单轮我方 100.0%（23/23）vs sqlmap 65.2%（15/23），平均耗时 260ms vs 3.5s（产物不入库）。

@@ -67,6 +67,17 @@ node server/bin/cli.js -u "http://target/login" --method POST \
 | `-f, --format` | json / html / csv / markdown（默认 json） |
 | `-o, --out` | 报告输出文件（缺省打印 stdout） |
 | `--timeout` | 整体等待上限（默认 0 = 不限；超时停止扫描并 exit 1，不落结果报告） |
+| `--engine` | `builtin`（默认，内置引擎）或 `sqlmap`（本机 sqlmap 桥）。sqlmap 模式仅单目标，复用 `--method/--body/--cookie/--header/--level/--risk/--technique/--http-timeout`；报告仅 json/markdown/md/html |
+
+**用 sqlmap 引擎扫（需本机装好 sqlmap，见 [FAQ](faq.md)）：**
+
+```bash
+node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" \
+  --technique union,error,boolean --level 1 --risk 1 -o report.json
+echo $?   # 2=sqlmap 确认注入点；0=无命中；1=失败/超时
+```
+
+MCP 侧对应的工具是 `sqlmap_scan`（同步等待终态；只开放检测型参数，破坏性操作走 GUI/REST 并显式确认）。
 
 退出码：`0`=完成且结论可信（无 Critical/High）、`2`=发现 Critical/High 漏洞、
 `1`=执行失败**或结论不可信/报告未完成**（目标不可达、被守卫全拦、会话失效、被 `--timeout` 截断）。

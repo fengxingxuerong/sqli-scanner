@@ -25,6 +25,9 @@ npm run lab:dedicated
 # 3) 自动验收（自起临时端口靶站 + spawn 真 CLI 逐靶点扫描 + 断言）
 npm run lab:dedicated:verify
 
+# 3b) 同题对比 sqlmap（需 PATH 上有 sqlmap；只做观测，不设门禁红线）
+npm run lab:dedicated:compare
+
 # 4) 手动扫一个点（靶场保持运行时另开终端）
 node scripts/one-click-scan.mjs -u "http://127.0.0.1:8140/product?id=1"
 ```

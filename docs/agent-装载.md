@@ -1,6 +1,6 @@
 # 在 AI 代理宿主里装载 sqli-scanner（D175）
 
-> 目标：把「有能力」变成「装得上」。MCP 工具（[D43] 起就有，现 11 个，含 `save_report`）最早只写在 `AGENTS.md`
+> 目标：把「有能力」变成「装得上」。MCP 工具（[D43] 起就有，现 12 个，含 `sqlmap_scan` 与 `save_report`）最早只写在 `AGENTS.md`
 > 的一段 JSON 里——用户得自己抄、自己找入口、自己知道 `mcp` 子命令。本文与三个仓库内文件
 > 是这套装载面的唯一真源，一致性由 `npm run agent:check` 守着（版本号、工具名、口径关键词）。
 >

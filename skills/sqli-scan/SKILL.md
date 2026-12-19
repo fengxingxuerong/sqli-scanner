@@ -35,7 +35,7 @@ description: 在已获授权的目标上做 SQL 注入检测并直接产出交�
    机器/CI 消费用 `json` 或 `sarif`。需要把报告落盘为文件时调用 **`save_report`**（返回 `savedPath`）。
 6. 需要收尾/让路：**`stop_scan`** / **`pause_scan`** / **`resume_scan`**；要列历史：**`list_scans`**。
 
-## 11 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
+## 12 个工具（与 `server/src/mcp/tools.js` 同源，名字不可改写）
 
 | 工具 | 用途 |
 |---|---|
@@ -45,6 +45,7 @@ description: 在已获授权的目标上做 SQL 注入检测并直接产出交�
 | `wait_for_scan` | 等待终态或超时，替代客户端忙轮询 |
 | `get_findings` | 结论 + PoC + `nextSteps` |
 | `get_report` | 导出 json/markdown/html/csv/sarif/db-json |
+| `sqlmap_scan` | 用 sqlmap 引擎同步扫描并返回确认注入点（只开放检测型参数；不拖库/不文件读写/OS Shell；risk=3 必须显式 `confirmDestructive`；默认拒绝回环/私网） |
 | `save_report` | 把完整报告写入本机文件并返回 savedPath（默认 reports/mcp，可用 SQLI_MCP_REPORT_DIR 覆盖） |
 | `list_scans` | 历史扫描 |
 | `stop_scan` / `pause_scan` / `resume_scan` | 收尾 / 让路 / 续跑 |

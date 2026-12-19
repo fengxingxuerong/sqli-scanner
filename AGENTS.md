@@ -243,7 +243,7 @@ MCP 参数口径：`requestTimeoutMs` 是单请求超时，`totalTimeoutMs` 是�
 |---|---|
 | `.mcp.json` | 项目级 MCP 配置（`mcpServers.sqli-scanner` → `node server/bin/cli.js mcp`） |
 | `.claude-plugin/plugin.json` | 插件清单（字段与 `server/package.json` 版本号**同一真源**） |
-| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 11 个工具名 |
+| `skills/sqli-scan/SKILL.md` | 技能说明：必带三条硬口径（`inconclusive` / `unverifiedSurfaces` / `confirmDestructive`）与红线，且必须提到全部 12 个工具名（含 `sqlmap_scan`） |
 
 `npm run agent:check`（含 `--selftest`，已进收口清单与 pre-commit）把三者钉住：版本漂移、
 工具改名后技能还在教旧名字、技能里出现越界话术（目标发现 / dork / 自主渗透）都会红。

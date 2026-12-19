@@ -228,6 +228,45 @@ export function renderSqlmapHtml(report) {
 }
 
 // 安全构造 sqlmap 参数（数组形式，禁用 shell，杜绝命令注入）——原逻辑 + P2-13 clamp
+/** 本仓技术名 → sqlmap 字母（B/E/U/S/T/Q）。与 GUI 的 EnginePicker 选型同口径。 */
+const TECH_TO_SQLMAP = { union: 'U', error: 'E', boolean: 'B', time: 'T', stacked: 'S', inline: 'Q' };
+
+/**
+ * CLI `--technique` / MCP `technique` 的逗号名单 → sqlmap 字母数组。
+ * 未知名显式报错（不静默丢技术位）；已大写字母原样接受。
+ * @param {string|undefined} raw
+ * @returns {string[]|undefined} 无声明时 undefined（= 走 sqlmap 默认技术集）
+ */
+export function mapSqlmapTechniques(raw) {
+  if (!raw) return undefined;
+  const letters = [];
+  for (const part of String(raw).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)) {
+    const letter = TECH_TO_SQLMAP[part] || (/^[beustq]$/.test(part) ? part.toUpperCase() : null);
+    if (!letter) throw new AppError(ErrorCode.INVALID_PARAM, `sqlmap 不支持的技术位：${part}（可用：union,error,boolean,time,stacked,inline 或 BEUSTQ 字母）`);
+    if (!letters.includes(letter)) letters.push(letter);
+  }
+  return letters.length ? letters : undefined;
+}
+
+/**
+ * [D411] 等 sqlmap 会话到终态（CLI `--engine sqlmap` 与 MCP `sqlmap_scan` 共用）。
+ * 超时**不误报完成**：timedOut=true 交给调用方决定停任务并如实回报。
+ * @param {SqlmapBridge} bridge
+ * @param {string} scanId
+ * @param {number} timeoutMs
+ * @param {number} [intervalMs]
+ * @returns {Promise<{report: object|null, timedOut: boolean, waitedMs: number}>}
+ */
+export async function waitForSqlmapReport(bridge, scanId, timeoutMs, intervalMs = 250) {
+  const t0 = Date.now();
+  let report = bridge.getReport(scanId);
+  while (report && report.status === 'running' && Date.now() - t0 < timeoutMs) {
+    await new Promise((r) => setTimeout(r, intervalMs));
+    report = bridge.getReport(scanId);
+  }
+  return { report, timedOut: Boolean(report && report.status === 'running'), waitedMs: Date.now() - t0 };
+}
+
 export function buildArgs(input) {
   const t = input.target || {};
   const c = (input.config && input.config.sqlmap) || {};

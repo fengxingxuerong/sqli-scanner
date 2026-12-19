@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 77 个批次（D321–D410，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 78 个批次（D321–D411，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D411 | 12-19 | CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap |
 | D410 | 12-19 | 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐） |
 | D409 | 12-19 | 图形化 sqlmap 一键出漏洞报告（引擎入口前置 / 报告小白化 / 导出断链修复 / 摘要块解析） |
 | D408 | 12-19 | 前端走查修复（首页接入服务端台账 / 降级提示人话化 / 诊断页三处误报与误导） |
@@ -92,6 +93,17 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-19 批次 D411 · CLI / MCP 接入 sqlmap + 同靶场对标 sqlmap
+
+- **背景**：D409 的 sqlmap 一键出报告只在 GUI / REST 可用；CLI（智能体/CI 常用）与 MCP 只能跑内置引擎。上批真机验证后补齐两条入口，并在同一专属靶场与 sqlmap 同题对比。
+- **CLI `--engine sqlmap`**（`server/bin/cli/sqlmapMode.js`、`bin/cli.js`、`bin/cli/args.js`、`bin/cli/help.js`）：单目标（`-u` 或 `-r`）切到本机 sqlmap 桥，复用 `--method/--body/--cookie/--header/--level/--risk/--technique/--http-timeout/--out/--format`；报告 json/markdown/md/html；与 REST 同源的 SSRF + `--scope` 守卫；未知名技术位显式报错；批量/直连/csv/sarif 显式拒绝。退出码：命中 2 / 无命中 0 / 失败或超时 1（sqlmap 无风险分级，命中按高危门禁处理）。真机实测：扫 `/product?id=1` exit 2、1 个注入点（boolean/error/union）。
+- **MCP `sqlmap_scan`（第 12 个工具）**（`server/src/mcp/tools.js`）：同步等到终态返回注入点 + 日志尾部；只开放检测型参数（拖库/文件读写/OS Shell 不暴露）；`risk=3` 必须显式 `confirmDestructive=true`；SSRF/scope 同源；超时如实 `timedOut=true` 并停任务。真机 stdio 实测：12 个工具、2.3s 完成、1 个注入点，risk=3 未确认被拒。
+- **共用等待/映射**（`server/src/engine/sqlmapBridge.js`）：`mapSqlmapTechniques` + `waitForSqlmapReport`（CLI/MCP 共用，不静默丢技术位、不误报完成）。
+- **同靶场对标 sqlmap**（新增 `e2e/dedicated-lab/sqlmap-compare.mjs` + `npm run lab:dedicated:compare`）：我方 `lab:dedicated:verify` **11/11**（8 注入面全中 + 3 安全对照 0 误报，含二阶）；sqlmap 1.10.12 给各面最佳配置（Cookie `--skip-urlencode`、Header `*` 标记 + `--level 3`）后单请求面 **7/7**、安全对照 **0/3**；二阶 sqlmap 不支持单列 skip；默认参数下 sqlmap 漏 Cookie/Header（5/7）。本地观测，不外推通用检出率。
+- **测试与文档**：新增 11 例单测（CLI 5 + MCP 6）；工具数 11→12 同步到测试/README/api/装载文档/技能/用户指南；`cli.js::main` 复杂度基线**下调**（241→236 行、86→85 圈）。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 787、服务端 **4711 用例（4705 pass / 0 fail / 6 skip）**、徽章 5492，README / `_facts.json` / `_facts.sources.json`（668 文件）/ `docs/质量台账.md` 同步；`node scripts/gate-close.mjs` **57/57 项通过**（含 server-coverage 869.4s）。
+- **边界**：CLI sqlmap 只支持单目标；MCP `sqlmap_scan` 是同步工具（异步进度走 GUI/REST 或内置引擎 `run_scan`）；对标靶站自研、真值自证，不构成第三方检出率背书。
 
 ### 2026-12-19 批次 D410 · 测试基建修复与全量 e2e 复跑（对拍报告去写死 / 文件锁死循环 / 并发端口 / D409 导出断言对齐）
 

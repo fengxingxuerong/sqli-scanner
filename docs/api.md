@@ -124,7 +124,7 @@ curl http://127.0.0.1:4567/api/health
 #### `GET /mcp/tools`
 
 [D357] MCP 工具清单 + `inputSchema`（公开只读）。返回与 stdio `tools/list` 同源的 `data.tools[]`：
-`{ name, description, inputSchema }`，当前 11 个工具；不接收参数、不启动扫描、不含目标或凭据。
+`{ name, description, inputSchema }`，当前 12 个工具；不接收参数、不启动扫描、不含目标或凭据。
 适用于 CI、代码生成器、无法先跑 stdio 握手的宿主。
 
 #### `GET /openapi.json`
