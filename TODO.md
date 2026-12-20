@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-21 发版 v1.4.3（D321–D422，打包测试版）
+
+- 版本号 10 处对齐 1.4.3（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.3] - 2026-12-21`（85 个批次汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成；`facts:refresh:fast` 重采（`server/package.json` 指纹随版本变化）。
+- 桌面端重打包：`npm run build` → `build:sidecar` → `tauri build --no-bundle`（release，新壳）→ `dist:portable` → `dist:portable:smoke`（干净解压冒烟：壳自拉 sidecar、`/api/health` 版本=1.4.3、`authEnabled`）。
+- 旧版本清理：删旧 debug 壳/引擎 exe（启动器 `resolve_exe` debug→release 回退，自动落到新 release 壳）、桌面旧 `sqli-scanner-完整版.zip`（2.2GB）、失效开始菜单快捷方式（指向不存在的 `D:\tmp\sqli-install-test3`）、旧 sidecar assets 备份；新便携 zip 放桌面。
+- **边界**：只做 Windows 本地 release + 便携包，不跑 `package:win`（NSIS 需联网下工具链）、不推远端/tag、不发 npm/GHCR。
+
+---
+
 ## 2026-12-21 批次 D422 · GraphQL 裸查询 body 通道（application/graphql）
 
 - **背景**：竞品对标挂账项「裸 `application/graphql` 未覆盖」（D359/P2）。D121 只覆盖 JSON `{query:"…"}` 包裹；`-r` 抓到 `Content-Type: application/graphql` 时 body 不是合法 JSON/表单 ⇒ 整段静默丢弃 ⇒ 0 注入点；CLI `--body '<query>'` 直接 `JSON.parse` 抛错；REST/MCP 没有承载字段。
