@@ -100,3 +100,19 @@ test('非 JSON 目标（bodyParams 表单）不受影响（回归）', () => {
   assert.equal(req.headers['Content-Type'], 'application/x-www-form-urlencoded');
   assert.equal(new URLSearchParams(req.data).get('uname'), "1' AND 1=1-- -");
 });
+
+// [D419] 顶层 JSON 多字段（如登录 {"username","password"}）：注入一个顶层键不得丢失同级字段。
+// 旧实现 applyJsonBodyInjection 要求 param 含 '.'，顶层键直接 return → 落到表单分支只写
+// { [param]: injected } ⇒ password 等兄弟字段消失 → 目标 401 → 整点漏检且被判会话失效。
+test('[D419] JSON 顶层多字段：注入顶层键后同级字段原样保留', async () => {
+  const target = createTarget({ url: 'http://mock/api/login', jsonBody: { username: 'alice', password: 'wonder' } });
+  const points = await discoverPoints(target);
+  assert.deepEqual(points.map((p) => p.param).sort(), ['password', 'username']);
+  const p = points.find((x) => x.param === 'username');
+  const req = buildInjectionRequest(target, p, "alice'-- -");
+  assert.equal(typeof req.data, 'string');
+  const parsed = JSON.parse(req.data);
+  assert.equal(parsed.username, "alice'-- -");
+  assert.equal(parsed.password, 'wonder', '同级字段 password 不得丢失');
+  assert.equal(req.headers['Content-Type'], 'application/json');
+});

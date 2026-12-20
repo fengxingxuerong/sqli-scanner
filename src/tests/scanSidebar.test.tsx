@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import ScanSidebar from '../components/ScanSidebar';
+import { DEFAULT_SQLMAP_CONFIG } from '../shared/constants';
 
 const expandButtons = () => screen.getAllByRole('button', { name: '展开详情' });
 
@@ -39,7 +40,7 @@ describe('ScanSidebar 可折叠面板', () => {
     const { container } = render(<ScanSidebar
       url="http://t/?id=1"
       engine="sqlmap"
-      sqlmapConfig={{ level: 2, risk: 1, threads: 3 } as any}
+      sqlmapConfig={{ ...DEFAULT_SQLMAP_CONFIG, level: 2, risk: 1, threads: 3 }}
     />);
     const text = container.textContent ?? '';
     expect(text).toContain('检测等级 level');

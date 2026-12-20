@@ -242,7 +242,7 @@ describe('progressUtils.renderSecondary · 可信度守卫（renderValidity）',
           status: 'blocked',
           reliable: false,
           reason: '实测拦截 12/20',
-        } as never),
+        }),
         t
       )
     );
@@ -261,7 +261,7 @@ describe('progressUtils.renderSecondary · 可信度守卫（renderValidity）',
           reliable: false,
           reason: '连续 401',
           inconclusivePoints: ['p1', 'p2'],
-        } as never),
+        }),
         t
       )
     );
@@ -279,7 +279,7 @@ describe('progressUtils.renderSecondary · 可信度守卫（renderValidity）',
           reliable: false,
           reason: '连续超时',
           inconclusivePoints: [],
-        } as never),
+        }),
         t
       )
     );
@@ -290,7 +290,7 @@ describe('progressUtils.renderSecondary · 可信度守卫（renderValidity）',
   it('未知 status 回退「可信度正常」标签（后端新增状态时不至于渲染 undefined）', () => {
     const txt = textOf(
       renderSecondary(
-        ev('scan_validity', 't', { status: 'no_such_status', reliable: true, reason: '' } as never),
+        ev('scan_validity', 't', { status: 'no_such_status', reliable: true, reason: '' }),
         t
       )
     );
@@ -301,7 +301,7 @@ describe('progressUtils.renderSecondary · 可信度守卫（renderValidity）',
   it('reason 为空串时不渲染多余的冒号', () => {
     const txt = textOf(
       renderSecondary(
-        ev('scan_validity', 't', { status: 'ok', reliable: true, reason: '' } as never),
+        ev('scan_validity', 't', { status: 'ok', reliable: true, reason: '' }),
         t
       )
     );

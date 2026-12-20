@@ -15,6 +15,7 @@ import {
   isBlockedResponse,
   isLoginRedirect,
   looksLikeInjection,
+  hasCredentialField,
   parseRetryAfterMs,
   VALIDITY_DEFAULTS,
 } from '../src/core/scanValidityGuard.js';
@@ -398,4 +399,49 @@ test('集成：有命中 ⇒ verdict=vulnerability_detected（报告本体不得
     '有命中时报告本体不得写 no_vulnerability_detected',
   );
   assert.match(report.summary.verdictNote, /检出 1 条漏洞/);
+});
+
+// [D419] 凭据字段（password 等）上的 401 是「错凭据被拒」的业务否定，不是会话失效/未认证。
+// 旧口径把登录表单注入探测的 401 记进 authLostHits/authChallengeHits → 整轮判 session_expired。
+test('[D419] 凭据字段上的 401 不记认证挑战（对象/urlencoded/JSON/query 四种载体）', () => {
+  assert.equal(hasCredentialField({ url: 'http://t.test/api/login', data: { username: "alice'", password: 'wonder' } }), true);
+  assert.equal(hasCredentialField({ url: 'http://t.test/api/login', data: "username=alice'&password=wonder" }), true);
+  assert.equal(hasCredentialField({ url: 'http://t.test/api/login', data: '{"username":"alice\'","password":"wonder"}' }), true);
+  assert.equal(hasCredentialField({ url: 'http://t.test/api/login?username=alice%27&password=wonder' }), true);
+  assert.equal(hasCredentialField({ url: INJ_URL }), false, '普通 id 注入点不带凭据字段');
+  assert.equal(hasCredentialField({ url: 'http://t.test/api/login', data: { username: 'alice' } }), false, '无密码字段不算');
+
+  const g = new ScanValidityGuard();
+  g.observe({
+    req: { url: 'http://t.test/api/login', data: { username: 'alice', password: 'wonder' } },
+    res: { status: 200, data: '{"ok":true}', headers: {} },
+  });
+  for (let i = 0; i < 12; i++) {
+    g.observe({
+      req: { url: 'http://t.test/api/login', data: { username: "alice' AND 1=1-- -", password: 'wonder' } },
+      res: { status: 401, data: '{"ok":false}', headers: {} },
+    });
+  }
+  const s = g.summary();
+  assert.equal(s.status, 'ok', `登录表单错凭据 401 不得判会话失效，实际 ${s.status}（${s.reason}）`);
+  assert.equal(s.reliable, true);
+  assert.equal(s.counts.authLostHits, 0);
+  assert.equal(s.counts.authChallengeHits, 0);
+
+  // 反例：同样连续 401 但请求不带凭据字段 → 仍判 session_expired（既有判据不被削弱）
+  const g2 = new ScanValidityGuard();
+  g2.observe({ req: { url: INJ_URL }, res: { status: 200, data: 'page', headers: {} } });
+  obs(g2, 3, () => ({ req: { url: INJ_URL }, res: { status: 401, data: 'Unauthorized', headers: {} } }));
+  assert.equal(g2.summary().status, 'session_expired');
+});
+
+// [D419] 5xx 占比文案的分母必须是快照成立时的实际样本数（samples），不是配置窗口上限 40。
+test('[D419] target_error 文案：近 N 次与实际样本一致（16/20 写 20 次而不是 40 次）', () => {
+  const g = new ScanValidityGuard();
+  for (let i = 0; i < 4; i++) g.observe({ req: { url: INJ_URL }, res: { status: 200, data: 'ok', headers: {} } });
+  for (let i = 0; i < 16; i++) g.observe({ req: { url: INJ_URL }, res: { status: 500, data: 'Internal Server Error', headers: {} } });
+  const s = g.summary();
+  assert.equal(s.status, 'target_error');
+  assert.match(s.reason, /近 20 次请求中 5xx 共 16 次（占比 0\.8）/, `实际文案：${s.reason}`);
+  assert.ok(!/近 40 次/.test(s.reason), '不得用配置窗口 40 冒充实际样本数');
 });

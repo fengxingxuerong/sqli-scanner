@@ -236,8 +236,14 @@ function applyCookieInjectionHeaders(req, cookies) {
 // 重序列化为 JSON 字符串。与 TargetParser._discoverJsonLeaves 的路径生成规则互逆。
 // 从 buildInjectionRequest 抽出（D121 加 GraphQL 分支后触碰复杂度基线，按纪律拆函数）；
 // 行为逐行保留：路径非法/失效时不改 req.data，交给后续既有语义。
+// [D419] 顶层 JSON 键也要走整体重序列化：旧实现 `!point.param.includes('.')` 直接 return，
+// 顶层点（如 {"username":"a","password":"b"} 的 username/password）落到下面的表单分支
+// 只写 `req.data = { [point.param]: injected }` —— **同级字段全部丢失**（实测 JSON 登录
+// 基线请求变成 {"username":"alice"}，password 没了 → 目标 401 → 整点被预筛剪掉/判未认证）。
+// 表单点带 formValues 快照，不走 JSON 重序列化；JSON 叶子点没有 formValues。
 function applyJsonBodyInjection(req, target, point, injected) {
-  if (target.jsonBody == null || typeof target.jsonBody !== 'object' || !point.param.includes('.')) return;
+  if (target.jsonBody == null || typeof target.jsonBody !== 'object') return;
+  if (point.formMethod || (point.formValues && Object.keys(point.formValues).length > 0)) return;
   // 引号感知路径解析：键含点号时 TargetParser 生成 "a.b" 形式段，
   // 暴力 split('.') 会切碎——_splitJsonPath 把带引号段作为整体解析（互逆规则）。
   const segs = _splitJsonPath(point.param);

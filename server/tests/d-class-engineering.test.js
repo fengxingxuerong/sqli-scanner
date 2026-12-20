@@ -12,6 +12,7 @@ import { DirectConnector } from '../src/core/directConnector.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 const TMP = path.join(os.tmpdir(), `sqli-dclass-test-${Date.now()}`);
 const SESSION_FILE = path.join(TMP, 'test-session.json');
@@ -160,7 +161,9 @@ describe('D-class: ⑳ DirectConnector.getDialect', () => {
 describe('D-class: ⑲ waf-lab-v2 cross-env (behavioral)', () => {
   test('lab-server-v2 默认 WAF_PROFILE 为 all_in_one（无环境变量时）', async () => {
     // 读取 lab-server-v2.js 源码，验证 fallback 值
-    const projectRoot = path.resolve(process.cwd(), '..');
+    // [D419] 按测试文件位置解析仓库根：gate:fast 从仓库根跑 node --test 时 cwd 不是 server/，
+    // 旧写法 process.cwd()/.. 会指到 D:\projects ⇒ 读不到 e2e/waf-lab/lab-server-v2.js。
+    const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
     const src = await fs.readFile(
       path.join(projectRoot, 'e2e/waf-lab/lab-server-v2.js'), 'utf-8'
     );

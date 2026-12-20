@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-12-20 批次 D419 · 独立靶场暴露的四类缺陷修复（JSON 顶层多字段 / 登录表单预筛与 401 判定 / GET 空体 / 文案口径）
+
+- **背景**：用全新独立靶场（Python 标准库 + SQLite，项目此前从未见过）做能力测试，暴露四类问题：
+  ① JSON 顶层多字段（`{"username":"a","password":"b"}`）注入一个顶层键时**同级字段丢失**——`applyJsonBodyInjection` 要求 param 含 `.`，顶层键落到表单分支只写 `{[param]: injected}`，JSON 登录基线请求变成 `{"username":"alice"}` ⇒ 401 ⇒ 整点漏检；
+  ② 登录表单（urlencoded / JSON，错凭据 401、无 SQL 报错）默认 level 1–5 全漏：预筛选「输入校验甄别」把 401 当白名单拦截（quote 与良性 `zz9qx0` 同构 401 → 剪点），随后 401 又被有效性守卫记成 authLost/authChallenge ⇒ `session_expired`/`neverAuthenticated`（inconclusive，exit 1）；原先只有 `--skip-static --ignore-code 401` 才检出；
+  ③ 所有 GET 请求带 `Content-Length: 2` + body `{}`（axios 序列化空对象）⇒ 不读 GET 体的服务端 keep-alive 错位成 `{}GET ...` 501（独立靶场第一版大面积假阴性）；
+  ④ 已命中 High + validity 不可信时 CLI 仍打印「结论不可信（未检出 ≠ 无漏洞）→ exit 1」（真实 exit 2）；5xx 占比文案写「近 40 次请求中 5xx 共 16 次（占比 0.8）」（分母用配置窗口 40，比例按实际 20 样本算）。
+- **引擎修复**（`server/src/engine/injection.js`、`server/src/engine/scan/prefilter.js`、`server/src/core/scanValidityGuard.js`、`server/src/core/http/transport.js`、`server/bin/cli/scanOutcome.js`）：
+  - `applyJsonBodyInjection` 去掉顶层键限制（表单点用 `formMethod`/非空 `formValues` 排除），顶层 JSON 键按单段路径替换后整体重序列化，**同级字段原样保留**；
+  - 预筛选新增 `NON_VALIDATION_STATUSES`（401/403/406/429/503）：认证/拦截类状态码不进「输入校验甄别」，一律保守保留完整检测；为守住复杂度基线，把甄别判据与探针可用性判定分别抽成 `isValidationReject` / `validProbes` / `responseOf` / `hasTimeSignal`；
+  - 有效性守卫新增并导出 `hasCredentialField`（对象/urlencoded/JSON/query 四载体识别 password 类字段）与 `isAuthChallenge`：凭据字段上的 401 是「错凭据被拒」的业务否定，不记入认证挑战/会话失效账；`summary()` 的「近 N 次」改用快照实际样本数（samples）而非配置窗口上限；
+  - 传输层新增并导出 `normalizeRequestBody`（空对象 `{}`/空串 → undefined，类实例/非空体原样保留），axios 与 undici(h2) 两条通道都归一 ⇒ GET 不再带 body；
+  - CLI 已命中高危时改打「已命中高危（判码仍为 2），但目标健康度告警」，仅在未检出/结论不可信分支保留「结论不可信（未检出 ≠ 无漏洞）→ exit 1」。
+- **测试**：新增 9 例（`jsonBody.injection` +1、`phase3.prefilter` +2、`scanValidity` +2、`requestBody.emptyObject` 2、`cli.scanOutcome.message` 2）；回归 12 处 cast（src/tests 99→87）消除 D418 遗留的 cast 预算红，OpenAPI 路径数 43→44 同步真实路由表；`d-class-engineering.test.js` 仓库根定位改为按文件位置解析（gate:fast 从仓库根跑时解析到 D://projects 的既有缺陷）。
+- **真机复测（独立靶场）**：urlencoded 登录与 JSON 登录默认 level 2 均检出 4 漏洞（union/boolean × username/password，15.7s，exit 2，`validity.reliable=true`）；GET 原始报文无 `Content-Length`/`Content-Type`/body；header 点文案改为「已命中高危（判码仍为 2）… 近 20 次请求中 5xx 共 16 次（占比 0.8）」；user/orders/path/search 仍检出，参数化对照 0 误报。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 807、服务端 4747 用例（4741 pass / 0 fail / 6 skip，徽章 5548），README / `_facts.json` / `_facts.sources.json`（674 文件）/ `docs/质量台账.md` 同步；`npm run gate:fast` **23/23 通过**（199.7s）；`npm run gate:close` **57/57 通过**（含 server-coverage 864.6s）。
+- **外部裁判复跑（改动后）**：VAmPI 真值 2/2 + 同源 2/2 + 安全 0/5 + Bearer 5 端点未测 0；DVWA 真值 5/5 + 同源 1/1 + impossible 0 误报；Juice Shop 真值 2/2 + 同源 2/2 + 安全 0/4；三份日志均无 `session_expired`/`target_error`/`inconclusive` 告警（三脚本均 exit 0 / pass=true）。
+- **边界**：凭据字段识别按 password 类字段名（`password` / `passwd` / `pwd` / `pass` / `passcode` / `pass_word` / `user_password` / `userpass` / `new_password` / `old_password`），无密码字段的登录（仅 OTP/token）不在覆盖内；`NON_VALIDATION_STATUSES` 只减少跳过（多测请求），不放宽任何检出判据；GET body 归一只针对「纯空对象/空串」，HPP 等非空 GET body 不受影响；本批不新增门禁项（57 项上限不变）。
+
+---
+
 ## 2026-12-19 批次 D414 · 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步
 
 - **背景**：D412 后全量 e2e 中 5 个外部相关套件（juice-shop-lab / vampi-lab / dvwa-lab / benchmark-lab / extract-proof）因靶场供应物缺失被跳过、oob-interactsh-lab 因出网不通跳过；`e2e/results/external-judges-manifest.json` 停留在 2026-12-05（漏收 12-18 / 12-19 VulnLab 证据；Benchmark claim 仍是 D115 旧口径「`{call}` 4 条真值未检出」）。

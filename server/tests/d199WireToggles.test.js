@@ -211,7 +211,8 @@ test('D199 接线守卫（剔注释）：retry-on/chunked/alert/skip-waf 真的�
   // 判据随之指向新的调用点；强度不变：仍是「判据真的被调用」，不是「字符串出现在注释里」。
   assert.match(hc, /shouldRetryOnStatus\(ctx\.retryOnRe, res, ctx\.attempt, ctx\.retry\)/);
   const tr = code('server/src/core/http/transport.js');
-  assert.match(tr, /const chunked = applyChunkedBody\(opts, opts\.data, headers\)/);
+  // [D419] 空体归一（{} → undefined）在进 chunked 之前：GET 不再带 "{}" body（判据强度不变）
+  assert.match(tr, /const chunked = applyChunkedBody\(opts, normalizeRequestBody\(opts\.data\), headers\)/);
   assert.match(tr, /data: chunked\.data/);
   const out = code('server/bin/cli/reportOutput.js');
   assert.match(out, /runAlert\(report, args\)/);

@@ -460,13 +460,13 @@
     },
     "server/src/core/scanValidityGuard.js::ScanValidityGuard.observe": {
       "lines": 62,
-      "complexity": 39,
+      "complexity": 38,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/core/scanValidityGuard.js::ScanValidityGuard.summary": {
       "lines": 128,
-      "complexity": 32,
+      "complexity": 31,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -681,7 +681,7 @@
       "limitComplexity": 15
     },
     "server/src/engine/detectors/BooleanBlindDetector.js::BooleanBlindDetector._probeBooleanPairs": {
-      "lines": 100,
+      "lines": 99,
       "complexity": 24,
       "limitLines": 100,
       "limitComplexity": 15
@@ -723,19 +723,19 @@
       "limitComplexity": 15
     },
     "server/src/engine/detectors/StackedDetector.js::StackedDetector.detect": {
-      "lines": 57,
+      "lines": 56,
       "complexity": 25,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/detectors/TimeBlindDetector.js::TimeBlindDetector._extendedRound": {
-      "lines": 54,
+      "lines": 53,
       "complexity": 19,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/detectors/TimeBlindDetector.js::TimeBlindDetector._legacyDetect": {
-      "lines": 48,
+      "lines": 47,
       "complexity": 16,
       "limitLines": 100,
       "limitComplexity": 15
@@ -747,13 +747,13 @@
       "limitComplexity": 15
     },
     "server/src/engine/detectors/TimeBlindDetector.js::TimeBlindDetector._robustDetect": {
-      "lines": 95,
+      "lines": 94,
       "complexity": 43,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/detectors/UnionDetector.js::UnionDetector.detect": {
-      "lines": 63,
+      "lines": 62,
       "complexity": 19,
       "limitLines": 100,
       "limitComplexity": 15
@@ -902,21 +902,15 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/prefilter.js::<arrow@335>": {
-      "lines": 43,
-      "complexity": 35,
-      "limitLines": 100,
-      "limitComplexity": 15
-    },
-    "server/src/engine/scan/prefilter.js::<arrow@457>": {
+    "server/src/engine/scan/prefilter.js::<arrow@470>": {
       "lines": 45,
       "complexity": 33,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/scan/prefilter.js::prefilterPoints": {
-      "lines": 83,
-      "complexity": 58,
+      "lines": 70,
+      "complexity": 31,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -964,7 +958,7 @@
     },
     "server/src/engine/sqlmapBridge.js::SqlmapBridge.start": {
       "lines": 104,
-      "complexity": 34,
+      "complexity": 33,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1089,8 +1083,8 @@
       "limitComplexity": 15
     },
     "src/components/ProgressView.tsx::ProgressView": {
-      "lines": 124,
-      "complexity": 36,
+      "lines": 113,
+      "complexity": 29,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1101,8 +1095,8 @@
       "limitComplexity": 15
     },
     "src/components/ScanWizard.tsx::ScanWizardInner": {
-      "lines": 132,
-      "complexity": 20,
+      "lines": 125,
+      "complexity": 16,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1137,8 +1131,8 @@
       "limitComplexity": 15
     },
     "src/components/progress/progressUtils.tsx::renderSecondary": {
-      "lines": 59,
-      "complexity": 26,
+      "lines": 48,
+      "complexity": 23,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1197,7 +1191,7 @@
       "limitComplexity": 15
     },
     "src/pages/ScanPage.tsx::ScanPage": {
-      "lines": 152,
+      "lines": 149,
       "complexity": 15,
       "limitLines": 100,
       "limitComplexity": 15

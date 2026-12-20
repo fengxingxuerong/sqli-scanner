@@ -12,7 +12,6 @@
     "server/src/engine/detectors/BooleanBlindDetector.js": 7,
     "server/src/engine/extractScope.js": 9,
     "server/src/engine/scan/detect.js": 9,
-    "server/src/engine/scan/prefilter.js": 8,
     "src/components/DbTree.tsx": 8,
     "src/components/scanConfig/EnumerationSection.tsx": 7,
     "src/hooks/useEvents.ts": 8

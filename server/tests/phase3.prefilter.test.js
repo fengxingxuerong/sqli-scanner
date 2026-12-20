@@ -170,3 +170,57 @@ test('预筛选：高 RTT 目标动态预算生效，干净点仍被跳过', asy
   assert.equal(sm._detectCalls.length, 0, '高 RTT 干净点应被预筛跳过（动态预算生效）');
   assert.equal(report.vulns.length, 0);
 });
+
+// [D419] 登录表单：错凭据 401 与良性非法值（zz9qx0）同构是必然语义，不得被「输入校验甄别」剪掉。
+// 旧实现 quote/benign 均 401 且同构 → 整点跳过 → SQLite 登录点默认 level 1-5 全漏检。
+test('[D419] 预筛选：登录表单（quote/benign 均 401）保守保留，不得判输入校验跳过', async () => {
+  const mkTarget = () => ({
+    mode: 'http', url: 'http://t.test/api/login', baseUrl: 'http://t.test/api/login', method: 'POST',
+    bodyParams: { username: 'alice', password: 'wonder' }, cookieParams: {}, headerParams: {}, config: {},
+  });
+  const mkPoints = () => [
+    { id: 'p1', location: 'body', param: 'username', originalValue: 'alice', formValues: { username: 'alice', password: 'wonder' } },
+    { id: 'p2', location: 'body', param: 'password', originalValue: 'wonder', formValues: { username: 'alice', password: 'wonder' } },
+  ];
+  const loginClient = {
+    async request(opts) {
+      const form = new URLSearchParams(String(opts.data || ''));
+      const ok = form.get('username') === 'alice' && form.get('password') === 'wonder';
+      return ok
+        ? { status: 200, data: '{"ok":true}', headers: {} }
+        : { status: 401, data: '{"ok":false,"error":"invalid credentials"}', headers: {} };
+    },
+  };
+  const sm = new ScanManager();
+  const target = mkTarget();
+  const points = mkPoints();
+  const ctxBase = { httpClient: loginClient, config: { prefilter: true, prefilterBudgetMs: 1500 }, target };
+  const kept = await sm._prefilterPoints(ctxBase, target, points);
+  assert.equal(kept.length, 2, `登录表单点不得被预筛剪掉（实得 ${kept.length}/2）`);
+});
+
+test('[D419] 预筛选：400 输入校验型仍照旧跳过（只放行认证/拦截状态码，不放宽判据）', async () => {
+  const mkTarget = () => ({
+    mode: 'http', url: 'http://t.test/api/item', baseUrl: 'http://t.test/api/item', method: 'POST',
+    bodyParams: { id: '1' }, cookieParams: {}, headerParams: {}, config: {},
+  });
+  const mkPoints = () => [
+    { id: 'p1', location: 'body', param: 'id', originalValue: '1', formValues: { id: '1' } },
+    { id: 'p2', location: 'body', param: 'name', originalValue: 'a', formValues: { id: '1', name: 'a' } },
+  ];
+  const whitelistClient = {
+    async request(opts) {
+      const form = new URLSearchParams(String(opts.data || ''));
+      const valid = /^\d+$/.test(form.get('id') || '') && form.get('name') === 'a';
+      return valid
+        ? { status: 200, data: '{"ok":true}', headers: {} }
+        : { status: 400, data: '<h1>400 Bad Request</h1><p>id 必须为数字</p>', headers: {} };
+    },
+  };
+  const sm = new ScanManager();
+  const target = mkTarget();
+  const points = mkPoints();
+  const ctxBase = { httpClient: whitelistClient, config: { prefilter: true, prefilterBudgetMs: 1500 }, target };
+  const kept = await sm._prefilterPoints(ctxBase, target, points);
+  assert.equal(kept.length, 0, `白名单 400 校验型仍应被剪掉（实得保留 ${kept.length}）`);
+});

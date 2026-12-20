@@ -139,6 +139,11 @@ export function pickStatus(res) {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** [D419] 可信度文案「近 N 次」的 N：优先快照实际样本数，其次配置窗口。 */
+function snapshotWindow(base, cfgWindow) {
+  return base.samples || base.windowSize || cfgWindow;
+}
+
 /**
  * 是否为「被拦截」响应：状态码命中拦截集合，或 4xx/5xx 且响应体含通用拦截特征。
  * 关键防误判：文案匹配只在 status>=400 时生效——200 页面里出现「安全验证/防火墙」
@@ -208,6 +213,64 @@ export function looksLikeInjection(req) {
   }
   if (!hay.trim()) return false;
   return INJECTION_SIGS.some((re) => re.test(hay));
+}
+
+// [D419] 凭据类字段名（登录/改密表单与 API 的密码字段）：这些字段上的 401 是业务否定
+// （错凭据被拒），不是「扫描会话失效」。登录表单的注入测试本就靠错误凭据反复试错，
+// 旧口径把这类 401 记进 authLostHits / authChallengeHits → 整轮被误判成
+// session_expired / neverAuthenticated（实测 SQLite 登录点 0 检出 + 结论不可信）。
+const CREDENTIAL_FIELD_SIG = /^(?:password|passwd|pwd|pass|passcode|pass_?word|user_?password|userpass|new_?password|old_?password)$/i;
+
+/** 字段名列表：对象取 keys；字符串按 urlencoded 与 JSON 两种载体各试一次。 */
+function fieldNamesOf(v) {
+  if (v && typeof v === 'object') return Object.keys(v);
+  if (typeof v !== 'string' || v.length === 0) return [];
+  const names = [];
+  try {
+    for (const k of new URLSearchParams(v).keys()) names.push(k);
+  } catch { /* 非 urlencoded */ }
+  try {
+    const j = JSON.parse(v);
+    if (j && typeof j === 'object') names.push(...Object.keys(j));
+  } catch { /* 非 JSON */ }
+  return names;
+}
+
+/** URL query 的参数名列表（无 query / 非法 query 返回空）。 */
+function queryNamesOf(url) {
+  const s = String(url ?? '');
+  const qi = s.indexOf('?');
+  if (qi < 0) return [];
+  try {
+    return [...new URLSearchParams(s.slice(qi + 1)).keys()];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 请求是否携带密码类凭据字段（对象体 / urlencoded / JSON / URL query 四种载体）。
+ * @param {any} req 守卫观察到的请求（url/method/data/params）
+ * @returns {boolean}
+ */
+export function hasCredentialField(req) {
+  if (!req) return false;
+  const data = typeof req === 'string' ? null : (req.data ?? req.body ?? req.params);
+  const names = [...fieldNamesOf(data), ...queryNamesOf(typeof req === 'string' ? req : req.url)];
+  return names.some((k) => CREDENTIAL_FIELD_SIG.test(String(k)));
+}
+
+/**
+ * [D419] 是否为「认证挑战」响应：401 或跳转登录页；但带凭据字段（password 等）的请求除外
+ * —— 登录表单错凭据的 401 是业务否定，不是扫描会话失效（旧口径把整轮判 session_expired）。
+ * @param {any} res 响应
+ * @param {any} req 请求（识别凭据字段用）
+ * @returns {boolean}
+ */
+export function isAuthChallenge(res, req) {
+  if (hasCredentialField(req)) return false;
+  const status = Number(res?.status);
+  return status === 401 || isLoginRedirect(res);
 }
 
 /**
@@ -418,7 +481,7 @@ export class ScanValidityGuard {
     if (ignored) this.ignoredHits += 1;
     const blocked = !failed && !ignored && isBlockedResponse(res);
     const serverErr = !failed && !ignored && status >= 500 && status <= 599;
-    const authHit = !failed && !ignored && (status === 401 || isLoginRedirect(res));
+    const authHit = !failed && !ignored && isAuthChallenge(res, req); // [D419] 凭据字段 401=错凭据，非会话失效
     const injection = looksLikeInjection(req);
     // 自己触发的 SQL 报错（error 技术的正常产物）不计入「目标处于错误状态」
     const selfInflicted =
@@ -691,7 +754,10 @@ export class ScanValidityGuard {
     };
     const netErrCount = this.netErrPoints.length;
     const blockRatio = round2(base.blockRatio ?? r.blockRatio);
-    const win = base.windowSize || this.cfg.windowSize;
+    // [D419] 文案里的「近 N 次」用快照成立时的实际样本数（samples），不是配置窗口上限：
+    // 旧实现写「近 40 次请求中 5xx 共 16 次（占比 0.8）」——16/40 应是 0.4（比例按当时
+    // 实际 20 个样本算），数字与分母自相矛盾，使用者会误读 5xx 占比。抽函数守住 summary 复杂度基线。
+    const win = snapshotWindow(base, this.cfg.windowSize);
     let reason;
     let advice;
     switch (status) {

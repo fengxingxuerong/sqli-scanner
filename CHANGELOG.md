@@ -7,13 +7,14 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 81 个批次（D321–D414，2026-11-25 → 2026-12-19）**。正文按时间倒序排列；
+**本段覆盖 82 个批次（D321–D419，2026-11-25 → 2026-12-20）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D419 | 12-20 | 独立靶场暴露的四类缺陷修复（JSON 顶层多字段 / 登录表单预筛与 401 判定 / GET 空体 / 文案口径） |
 | D414 | 12-19 | 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步 |
 | D413 | 12-19 | 历史清单分页 + 全量 total（GET /api/scans offset / 历史页加载更多） |
 | D412 | 12-19 | sqlmap 报告快照持久化 + AI 分析接入 |
@@ -96,6 +97,16 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-20 批次 D419 · 独立靶场暴露的四类缺陷修复（JSON 顶层多字段 / 登录表单预筛与 401 判定 / GET 空体 / 文案口径）
+
+- **背景**：全新独立靶场（Python 标准库 + SQLite，项目此前未见）能力测试暴露四类问题：JSON 顶层多字段注入丢同级字段；登录表单（错凭据 401、无 SQL 报错）默认 level 1–5 全漏（预筛把 401 当输入校验剪点 + 有效性守卫判会话失效）；GET 请求带 `{}` body 导致不读 GET 体的服务端 keep-alive 错位；已命中 High 时 CLI 仍打「未检出 → exit 1」且 5xx 占比文案分母错。
+- **修复**：顶层 JSON 键按完整 jsonBody 重序列化（同级字段保留）；预筛新增 `NON_VALIDATION_STATUSES`（401/403/406/429/503）保守保留认证/拦截类点，并把甄别判据/探针可用性抽成独立函数守住复杂度基线；有效性守卫新增 `hasCredentialField`/`isAuthChallenge`，凭据字段 401 不作会话失效，可信度文案分母改用快照实际样本数；传输层 `normalizeRequestBody` 归一空体（axios/undici 两通道），GET 不再带 body；CLI 阳性命中时文案与退出码 2 对齐。
+- **测试与回归**：新增 9 例；移除/改造 D418 遗留的 12 处 `as any`/`as never`（cast 预算 99→87）；OpenAPI 端点数 43→44 同步真实路由表（D418 后漏同步）；`d-class-engineering.test.js` 仓库根定位改为按文件位置解析（gate:fast 从仓库根跑时原解析到 D://projects）。
+- **真机复测**：独立靶场 urlencoded 与 JSON 登录默认 level 2 均检出 4 漏洞、15.7s、exit 2、`validity.reliable=true`；GET 原始报文无 body；其余注入面无回归、参数化对照 0 误报。
+- **收口门禁 & facts**：`npm run facts:refresh:fast` → 前端 807、服务端 4747 用例（4741 pass / 0 fail / 6 skip，徽章 5548）；`npm run gate:fast` **23/23 通过**；`npm run gate:close` **57/57 通过**（server-coverage 864.6s）；复杂度基线重生成（新增 0 / 删除 1 / 下调 14，无上调）、嵌套基线重生成（删除失效项 1）。
+- **外部裁判复跑（改动后）**：VAmPI 真值 2/2 + 同源 2/2 + 安全 0/5 + Bearer 5 端点未测 0；DVWA 真值 5/5 + 同源 1/1 + impossible 0 误报；Juice Shop 真值 2/2 + 同源 2/2 + 安全 0/4；三份日志均无 `session_expired`/`target_error`/`inconclusive` 告警（三脚本均 exit 0 / pass=true）。
+- **边界**：凭据字段识别限 password 类字段名（无密码字段的 OTP/token 登录不在覆盖内）；认证状态码豁免只减少预筛跳过，不放宽检出判据；空体归一只针对纯空对象/空串，HPP 的非空 GET body 不受影响。
 
 ### 2026-12-19 批次 D414 · 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步
 

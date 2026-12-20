@@ -146,12 +146,13 @@ describe('P2-S11 HistoryPage 续跑按钮', () => {
     // 续跑请求：复用原配置 + 显式携带原 sessionFile
     await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
     const [path, body] = vi.mocked(apiClient.post).mock.calls[0];
+    const req = body as { url?: string; method?: string; bodyParams?: unknown; config?: { sessionFile?: string; sessionDefault?: boolean } };
     expect(path).toBe('/scan/start');
-    expect((body as any).url).toBe('http://target/?id=a');
-    expect((body as any).method).toBe('GET');
-    expect((body as any).bodyParams).toEqual({ id: '1' });
-    expect((body as any).config.sessionFile).toBe('sqli-session-abc.json');
-    expect((body as any).config.sessionDefault).toBe(true);
+    expect(req.url).toBe('http://target/?id=a');
+    expect(req.method).toBe('GET');
+    expect(req.bodyParams).toEqual({ id: '1' });
+    expect(req.config?.sessionFile).toBe('sqli-session-abc.json');
+    expect(req.config?.sessionDefault).toBe(true);
 
     // 跳转到扫描页查看实时进度
     expect(await screen.findByText('SCAN_PAGE')).toBeTruthy();
@@ -173,6 +174,7 @@ describe('P2-S11 HistoryPage 续跑按钮', () => {
     fireEvent.click(screen.getByLabelText('续跑'));
     await waitFor(() => expect(apiClient.post).toHaveBeenCalled());
     const [, body] = vi.mocked(apiClient.post).mock.calls[0];
-    expect((body as any).config.sessionFile).toBe('sqli-session-latest.json');
+    const req = body as { config?: { sessionFile?: string } };
+    expect(req.config?.sessionFile).toBe('sqli-session-latest.json');
   });
 });

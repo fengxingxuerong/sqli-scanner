@@ -25,6 +25,26 @@ export function applyChunkedBody(opts, data, headers) {
     ? { data: Readable.from(data), headers: { ...headers, 'Transfer-Encoding': 'chunked' } }
     : { data, headers };
 }
+
+/**
+ * [D419] 空请求体归一：空对象 `{}` / 空串 → `undefined`。
+ *
+ * buildInjectionRequest 默认产出 `data: {}`，axios 会把 `{}` 序列化成 JSON 体 `"{}"`
+ * （Content-Length: 2 + Content-Type: application/json）—— 连 GET 都带 body。
+ * 不读 GET 体的服务端（如 Python http.server）会把它留在 keep-alive 缓冲区，
+ * 下一条请求变成 `{}GET /...` 501（实测整轮扫描大面积假阴性）。只归一「纯空对象」，
+ * 非空对象/字符串/URLSearchParams/FormData/流/Buffer 一律原样返回（HPP 的 GET body 不受影响）。
+ * @param {unknown} data
+ * @returns {any} 归一后的请求体（形状由既有调用方保证，这里只做空体归一）
+ */
+export function normalizeRequestBody(data) {
+  if (data == null) return undefined;
+  if (typeof data === 'string') return data.length > 0 ? data : undefined;
+  if (data && typeof data === 'object' && Object.getPrototypeOf(data) === Object.prototype && Object.keys(data).length === 0) {
+    return undefined;
+  }
+  return data;
+}
 import { agentsForTls, agentsNoKeepAlive } from './agentFactory.js';
 import { loadClientCert } from './clientCert.js';
 import {
@@ -76,7 +96,8 @@ export async function _rawRequest(cfg, opts, headers, proxyConf, timeoutMs, disa
     // 以 Transfer-Encoding: chunked 发送（IDS/WAF 无法预读总长的收发形态）。
     // 仅对字符串体生效（GET/无体方法无效果）；对象体先由调用方序列化，不在此改道。
     // undici（h2）通道分帧原生流式，无此开关语义（边界见 --chunked 文档）。
-    const chunked = applyChunkedBody(opts, opts.data, headers);
+    // [D419] 先归一空体（{} / '' → undefined）再进 chunked：GET 不再带 "{}" 体
+    const chunked = applyChunkedBody(opts, normalizeRequestBody(opts.data), headers);
     const res = await this.instance.request({
       method: opts.method || 'GET',
       url: opts.url,
@@ -142,7 +163,7 @@ export async function _rawUndici(opts, headers, timeoutMs, pinnedLookup) {
       dispatcher,
       method: String(opts.method || 'GET'),
       headers: { ...headers },
-      body: opts.data,
+      body: normalizeRequestBody(opts.data),
       headersTimeout: timeoutMs,
       bodyTimeout: timeoutMs,
       connect: connectOpts,

@@ -29,6 +29,10 @@ import { ERROR_SIG } from '../payloads.js'; import { hasBoundedMatch } from '../
 import { defaults } from '../../config/defaults.js';
 import { logger } from '../../core/logger.js';
 
+// [D419] 「输入校验甄别」不适用这些状态码：401 是认证失败（登录表单错凭据的正常否定），
+// 403/406/429/503 是 WAF/限速拦截（BLOCK_STATUSES 同族）。命中一律保守保留完整检测。
+const NON_VALIDATION_STATUSES = new Set([401, 403, 406, 429, 503]);
+
 /**
  * 哨兵值构造：数字 +1001（1→1002）、非数字字符串加 _sst 后缀（abc→abc_sst）。
  *
@@ -256,6 +260,49 @@ export async function skipStaticPoints(deps, ctxBase, target, points) {
   return points.filter((p) => !skip.includes(p));
 }
 
+/** [D419 抽出] 探测响应的正文/状态码（统一兜底，减少调用点的分支）。 */
+function responseOf(res) {
+  return { body: String(res?.data ?? ''), status: res?.status ?? null };
+}
+
+/** [D419 抽出] 任一时间探针耗时超过绝对下限 → 触发延迟信号。 */
+function hasTimeSignal(timed, timeFloorMs) {
+  return timed.some((t) => t.elapsed >= timeFloorMs);
+}
+
+/**
+ * [D419 抽出] 三路探针（基线/单引号/时间族）是否全部可用。
+ * 任一失败、超时、时间探针集为空（SQLite 无 sleep，无从判定）→ false ⇒ 保守保留完整检测。
+ */
+function validProbes(base, quote, timed) {
+  if (!base || base.res == null || isUnusableResponse(base.res)) return false;
+  if (!quote || quote.res == null || isUnusableResponse(quote.res)) return false;
+  if (timed.length === 0) return false;
+  return !timed.some((t) => !t || t.res == null || isUnusableResponse(t.res));
+}
+
+/**
+ * [D419 抽出] 「输入校验甄别」判据本体：单引号探针报错（>=400）后补发一个良性非法值
+ * （zz9qx0，无 SQL 特征）：良性响应与单引号同构 ⇒ 输入白名单拦截（可跳过该点）；
+ * 任一差异/失败 ⇒ 保守保留。原判据出处与取舍：
+ *   · 200 空结果页与真注入点天然同构（sqli-labs L04 实测漏检）⇒ 只认 status>=400；
+ *   · 签名/加密目标上「改字段连良性值一起被拒」是签名没覆盖的定义，不是输入校验
+ *     （e2e/signed-api-lab B2 ⇒ transform_rejected 判据永不可达）⇒ 变换生效时停用；
+ *   · [D419] 401/403/406/429/503 是认证/拦截语义（登录错凭据天然 401），不是白名单 ⇒ 停用。
+ * @returns {Promise<boolean>} true = 判为输入校验拦截，可跳过完整检测
+ */
+async function isValidationReject({ probe, orig, quoteBody, quoteStatus, transformActive }) {
+  if (quoteStatus == null || quoteStatus < 400) return false;
+  if (NON_VALIDATION_STATUSES.has(quoteStatus) || transformActive === true) return false;
+  try {
+    const benign = await probe(`${orig}zz9qx0`);
+    if (!benign || benign.res == null) return false;
+    return prefilterSimilar(quoteBody, quoteStatus, String(benign.res?.data ?? ''), benign.res?.status ?? null);
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 参数预筛选：对每个注入点发 3 个廉价探测（基线 + 单引号报错 + 时间向量，点内并行），
  * 返回"需完整检测"的点；明显无注入迹象的点被过滤。
@@ -351,56 +398,22 @@ export async function prefilterPoints(deps, ctxBase, target, points) {
         ]);
         if (!trio) return; // 预算超时：无法判定 → 保守保留
         const [base, quote, ...timed] = trio;
-        // 保守：任一探测失败（网络错误/超时）→ 保留做完整检测，绝不因探测失败漏检
-        if (!base || base.res == null || isUnusableResponse(base.res) || !quote || quote.res == null || isUnusableResponse(quote.res)) return;
-        // 探针集为空（SQLite 无服务端 sleep，timeProbeValues 返回 []）时，「时间向量无信号」
-        // 这一侧**无从判定**：下面两处的 .some() 在空数组上恒 false，会被读成「没延迟」→
-        // 整点剪掉 = 假阴性。空集与「探测失败」同类，一律保守保留。
-        if (timed.length === 0 || timed.some((t) => !t || t.res == null || isUnusableResponse(t.res))) return;
+        // 保守：任一探测失败（网络错误/超时）以及时间探针为空（SQLite 无从判定）→ 保留整点
+        if (!validProbes(base, quote, timed)) return;
         // 探测① 单引号报错：闭合破坏 → 报错/空页/500 → 响应明显偏离基线 → 可疑保留
-        const baseBody = String(base.res?.data ?? '');
-        const baseStatus = base.res?.status ?? null;
-        const quoteBody = String(quote.res?.data ?? '');
-        const quoteStatus = quote.res?.status ?? null;
+        const { body: baseBody, status: baseStatus } = responseOf(base.res);
+        const { body: quoteBody, status: quoteStatus } = responseOf(quote.res);
         if (!prefilterSimilar(baseBody, baseStatus, quoteBody, quoteStatus)) {
-          // [OPT-FIX 2026-09-08] 输入校验甄别（fp_strict 类 205 请求削减）：单引号探针报错后，
-          // 追加 1 个「良性非法值」探针（zz9qx0，无任何 SQL 特征）：
-          //   · 良性探针响应与单引号探针同构（状态码+正文指纹一致）→ 是输入白名单/校验报错
-          //     而非 SQL 报错 → 该点注入面无效 → 安全跳过（实测 205 请求 → ~7 请求）；
-          //   · 任一差异 → 真实 SQL 报错信号 → 保守保留完整检测（不漏检）；
-          //   · 良性探针失败/超时 → 保守保留。
-          // [OPT-FIX 2026-09-08#2] 甄别仅适用于「报错状态码」响应（status>=400）：无报错状态
-          // 的空结果页（200 "No results found"）在真注入点（布尔差异型，如 sqli-labs L04）上
-          // 与良性非法值天然同构——若不限定状态码会把布尔差异型注入点误跳过（实测漏检）。
-          // 200 空结果页不受影响（走正常信号判定保留完整检测），仅牺牲 200 自定义错误页
-          // 目标的削减收益（保守换取零漏检）。
-          // [D35 实战 P0-1 补] **启用请求变换时不做这条甄别**。
-          // 理由不是性能而是语义：这条判据成立的前提是"良性非法值也被拒 ⇒ 那是输入白名单在报错"。
-          // 但在签名/加密型接口上，"改一个字段就连良性值一起被拒"恰恰是**签名没覆盖 / 密文没重算**
-          // 的定义，不是输入校验 —— 此时剪掉该点，就把本仓最贵的那类失效（静默假阴性）
-          // 又往上挪了一层：连攒够 transform_rejected 的样本都不会发生。
-          // 实测出处（e2e/signed-api-lab B2）：加密目标上 prefilter 在第 4 次同构 400 后剪点，
-          // 整轮只发 5 条请求 ⇒ injectRejects 恒 < 8 ⇒ 判据永不成立、verdict 落成
-          // "no_vulnerability_detected" —— 而 transform_rejected 的阈值本来就是照"注入请求全被拒"
-          // 设计的，两类目标（单点 + 早剪）叠加时那条判据是**不可达**的。
-          // 保守方向：多测一些点只花请求预算，少测则是把"没测"写成"没有洞"。
-          if (quoteStatus != null && quoteStatus >= 400 && transformActive !== true) {
-            try {
-              const benign = await probe(`${orig}zz9qx0`);
-              if (benign && benign.res != null) {
-                const bBody = String(benign.res?.data ?? '');
-                const bStatus = benign.res?.status ?? null;
-                if (prefilterSimilar(quoteBody, quoteStatus, bBody, bStatus)) {
-                  skipIds.add(point.id);
-                  return;
-                }
-              }
-            } catch { /* 甄别失败 → 保守保留 */ }
+          // [OPT-FIX 2026-09-08 / D419] 输入校验甄别：单引号报错后追加良性非法值探针（zz9qx0），
+          // 同构才判「输入白名单」；200 空结果页、签名变换、401/403/406/429/503 一律不适用。
+          // 判据本体（含取舍说明）抽到 isValidationReject，避免本回调顶破复杂度基线。
+          if (await isValidationReject({ probe, orig, quoteBody, quoteStatus, transformActive })) {
+            skipIds.add(point.id);
           }
           return;
         }
         // 探测② 时间向量：任一族探针耗时明显高于绝对下限 → 触发延迟 → 保留
-        if (timed.some((t) => t.elapsed >= timeFloorMs)) return;
+        if (hasTimeSignal(timed, timeFloorMs)) return;
         // 两探皆无信号 → 判为无注入迹象，跳过完整检测
         skipIds.add(point.id);
       } catch {

@@ -32,11 +32,18 @@ export function exitForSingleScan(report, args) {
   const incomplete = scanIncompleteReason(report);
   if (incomplete) console.error(`[cli] 报告未完成（非「未检出」）：${incomplete} → exit 1`);
   const untrusted = allowInconclusive || incomplete ? null : scanInconclusiveReason(report);
+  const code = scanExitCode(report, { allowInconclusive });
   if (untrusted) {
-    console.error(`[cli] 结论不可信（未检出 ≠ 无漏洞）：${untrusted} → exit 1`);
-    console.error('      确认目标可达/认证有效后重扫；确要按风险等级判码可加 --allow-inconclusive');
+    if (code === 2) {
+      // [D419] 阳性优先：已命中 Critical/High 时判码是 2，不得再打「未检出 ≠ 无漏洞 → exit 1」
+      // （旧文案与真实退出码矛盾，使用者会以为 CI 会红而实际是 2，或反之）。
+      console.error(`[cli] 已命中高危（判码仍为 2），但目标健康度告警：${untrusted}`);
+    } else {
+      console.error(`[cli] 结论不可信（未检出 ≠ 无漏洞）：${untrusted} → exit 1`);
+      console.error('      确认目标可达/认证有效后重扫；确要按风险等级判码可加 --allow-inconclusive');
+    }
   }
-  process.exit(scanExitCode(report, { allowInconclusive }));
+  process.exit(code);
 }
 
 export function exitBatchScan(summary, args) {
