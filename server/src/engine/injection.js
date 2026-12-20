@@ -127,6 +127,48 @@ function buildGraphQLBodyRequest(req, target, point, injected) {
   return true;
 }
 
+/**
+ * [D422] GraphQL 裸查询 body（Content-Type: application/graphql 原文）点的请求构造。
+ *
+ * 与 buildGraphQLBodyRequest 同判据，区别是查询串直接是 target.graphqlBody（不在 JSON 里）：
+ * 按区间替换那一个字面量，其余查询骨架逐字保留；未声明 Content-Type 时兜底 application/graphql
+ * （已声明则原样保留——SOAP/GraphQL 网关常带 charset 或自定义媒体类型）。
+ * @param {object} req 已带 method/url/headers 的请求对象（就地写 data）
+ * @param {object} target 扫描目标（用 graphqlBody）
+ * @param {object} point 注入点（carrier='graphqlRaw'）
+ * @param {string} injected 已编码/包裹后的注入值
+ * @returns {boolean} 是否成功构造
+ */
+function buildGraphQLRawRequest(req, target, point, injected) {
+  const query = target && target.graphqlBody;
+  if (typeof query !== 'string' || !query) return false;
+  const next = replaceGraphQLStringLiteral(
+    query,
+    Number(point.graphqlLiteralStart),
+    Number(point.graphqlLiteralEnd),
+    injected,
+    point.originalValue,
+    point.graphqlLiteralRaw
+  );
+  if (next == null) return false;
+  req.data = next;
+  if (!Object.keys(req.headers).some((k) => /^content-type$/i.test(k))) {
+    req.headers['Content-Type'] = 'application/graphql';
+  }
+  return true;
+}
+
+/**
+ * [D121/D422] GraphQL 内联字面量点分流：JSON 包裹的 query 字段（graphql）与裸查询 body（graphqlRaw）。
+ * 合成一个入口是为了让 buildInjectionRequest（复杂度基线在册）不因新增载体再涨分支。
+ * @returns {boolean} 是否已构造（true 调用方直接返回 req）
+ */
+function buildGraphQLLiteralRequest(req, target, point, injected) {
+  if (point.carrier === 'graphql') return buildGraphQLBodyRequest(req, target, point, injected);
+  if (point.carrier === 'graphqlRaw') return buildGraphQLRawRequest(req, target, point, injected);
+  return false;
+}
+
 // 读取 target.config 的 prefix/suffix（对标 sqlmap --prefix / --suffix），
 // 包裹「被注入的参数值」：最终注入值 = prefix + 原值 + payload + suffix。
 // 仅影响注入请求——value 恰为原始值（基线请求）或直连模式时原样返回，不污染基线请求。
@@ -431,10 +473,8 @@ export function buildInjectionRequest(target, point, value) {
   } else if (point.location === 'body') {
     // [D121 2026-10-21] GraphQL 内联字面量点：先于普通 JSON 叶子/表单分支处理。
     // 构造成功即返回；失败则继续走既有分支（不会把整个 query 串当值替换 —— 那会
-    // 生成非法 GraphQL，D114 已实测其后果）。
-    if (point.carrier === 'graphql' && buildGraphQLBodyRequest(req, target, point, injected)) {
-      return req;
-    }
+    // 生成非法 GraphQL，D114 已实测其后果）。[D422] 裸查询 body（graphqlRaw）同入口分流。
+    if (buildGraphQLLiteralRequest(req, target, point, injected)) return req;
     // [2026-10-01] XML / SOAP 叶子点（对标 ghauri XML·SOAP）：必须**先于**下面表单 /
     // urlencoded 分支处理 —— 否则 req.data 会被摊成 `路径=值` 的 urlencoded 对象，
     // 只吃 XML 的目标一个字段都解析不到 ⇒ 注入值从未进 SQL ⇒ 静默 0 检出

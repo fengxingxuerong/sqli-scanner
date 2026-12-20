@@ -30,6 +30,8 @@ import { diffReports } from '../engine/scanDiff.js';
 // （本文件的唯一调用点就在那簇里），故此处不再 import。
 import { parseScope, assertInScope, registerScanScope } from '../core/scopeGuard.js';
 import { parseXmlBody } from '../core/xmlBody.js';
+// [D422] GraphQL 裸查询 body（application/graphql 原文）的形态校验
+import { looksLikeGraphQLQuery } from '../engine/graphqlInline.js';
 // [大文件拆分 2026-09-21] 两簇外移后的引用（下方同时 re-export 保路径）
 import { clampParams } from './scanConfigUtils.js';
 import { acquireScanSlot, trackScanTerminal, _scanGovernance } from './scanGovernance.js';
@@ -227,16 +229,55 @@ const FORBIDDEN_HEADER_NAMES = new Set([
 // 都会误报一条"设置不会生效"。
 const DIRECT_ONLY_CFG_KEYS = new Set(['db', 'connectionString', 'sqlTemplate', 'mode']);
 
+/**
+ * [D422 抽取] XML / SOAP body 通道校验（逻辑与原内联块一致；抽出给 graphqlBody 腾
+ * sanitizeStart 的行数/复杂度预算，该函数在复杂度基线在册、只许持平）。
+ * 只接受 ≤10KB 的 XML 字符串，并用引擎同一把解析器校验 —— 解析失败即 warn 并置 null。
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function clampXmlBody(raw) {
+  if (raw == null) return null;
+  if (typeof raw !== 'string') {
+    logger.warn('xmlBody 须为 XML 字符串，忽略');
+    return null;
+  }
+  if (raw.length > 10000) {
+    logger.warn('xmlBody 超 10KB 上限，忽略（防超大 body DoS）');
+    return null;
+  }
+  const probe = parseXmlBody(raw);
+  if (probe.ok) return raw;
+  logger.warn(`xmlBody 解析失败（${probe.reason}），忽略 —— 本通道只支持「元素+文本」形态的 XML`);
+  return null;
+}
 
-// 校验并收敛 /scan/start 入参，防止非法目标 / 越界配置进入引擎。
-// 兼容两种入参形态（原逻辑），新增：headerParams 头名过滤。
-// 注意：保持同步函数（测试契约同步调用）；SSRF 校验在路由处理器 async 层执行
-// （见 /scan/start handler 中的 assertSafeHttpTarget 调用）。
+/**
+ * [D422] GraphQL 裸查询 body 通道校验：只接受 ≤10KB、形态像 GraphQL 查询串的字符串。
+ * 不像查询串也不静默收下 —— 否则引擎生成 0 个点、报告写「未检出」，与「没洞」同形。
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function clampGraphqlBody(raw) {
+  if (raw == null) return null;
+  if (typeof raw !== 'string') {
+    logger.warn('graphqlBody 须为 GraphQL 查询字符串，忽略');
+    return null;
+  }
+  if (raw.length > 10000) {
+    logger.warn('graphqlBody 超 10KB 上限，忽略（防超大 body DoS）');
+    return null;
+  }
+  if (looksLikeGraphQLQuery(raw)) return raw;
+  logger.warn('graphqlBody 不像 GraphQL 查询串（需以 query/mutation/subscription/fragment 或 { 字段 开头），忽略');
+  return null;
+}
+
 /**
  * 校验并收敛 /scan/start 入参（HTTP 与直连两条入口共用同一套守卫）。
  * 纯同步：SSRF 需要 DNS 解析，放在路由处理器里 await。
  * @param {object} body 请求体
- * @returns {object} 规范化后的目标与 config（含 bodyParams / jsonBody / xmlBody / scope 等）
+ * @returns {object} 规范化后的目标与 config（含 bodyParams / jsonBody / xmlBody / graphqlBody / scope 等）
  */
 export function sanitizeStart(body) {
   const b = body || {};
@@ -308,19 +349,9 @@ export function sanitizeStart(body) {
       logger.warn('jsonBody 非法 JSON 对象，忽略');
     }
   }
-  // [2026-10-01] XML / SOAP body 注入通道透传（对标 ghauri XML·SOAP）：接受 XML **字符串**，
-  // 体积限制与 jsonBody 同级（10KB）。形状用引擎同一把解析器校验：解析失败即 warn 并置 null
-  // —— 静默收下再被引擎丢弃会让调用方以为自己在测 XML（与 bodyParams 嵌套那次同型陷阱）。
-  let xmlBody = null;
-  if (src.xmlBody != null) {
-    if (typeof src.xmlBody !== 'string') logger.warn('xmlBody 须为 XML 字符串，忽略');
-    else if (src.xmlBody.length > 10000) logger.warn('xmlBody 超 10KB 上限，忽略（防超大 body DoS）');
-    else {
-      const probe = parseXmlBody(src.xmlBody);
-      if (probe.ok) xmlBody = src.xmlBody;
-      else logger.warn(`xmlBody 解析失败（${probe.reason}），忽略 —— 本通道只支持「元素+文本」形态的 XML`);
-    }
-  }
+  // [2026-10-01] XML / SOAP body 通道（对标 ghauri XML·SOAP）+ [D422] GraphQL 裸查询 body 通道：
+  // 两者的校验分别抽到 clampXmlBody / clampGraphqlBody（同口径：字符串 ≤10KB + 形态校验，
+  // 不像就 warn 并置 null，绝不静默收下让调用方以为在测）。
   // [JSON-BODY-FIX 2026-09-20] bodyParams 里放嵌套对象 = 得到一个不可能注入的畸形点。
   // clampParams 对非字符串值做 String(v)（:696），于是 {user:{id:1}} 变成 body 参数
   // `user=[object Object]`，扫描照常跑完、报告写「未检出」—— 与同批修的「CLI 嵌套 body
@@ -344,7 +375,8 @@ export function sanitizeStart(body) {
     method,
     bodyParams: clampParams(src.bodyParams),
     jsonBody,
-    xmlBody,
+    xmlBody: clampXmlBody(src.xmlBody),
+    graphqlBody: clampGraphqlBody(src.graphqlBody),
     cookieParams: clampParams(src.cookieParams),
     headerParams,
     config,

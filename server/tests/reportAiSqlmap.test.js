@@ -91,6 +91,24 @@ test('sqlmapReportToAiReport：命中 → vulnerability_detected + 高危 + 参�
   assert.match(r.summary.verdictNote, /2 条注入发现/);
 });
 
+test('[D421] sqlmapReportToAiReport：位置词映射注入点/vuln 位置；titles 首条带入 title；缺失回退 url', () => {
+  const r = sqlmapReportToAiReport('ai-s5', {
+    ...SNAP,
+    vulns: [
+      { param: 'id', technique: 'boolean-based blind', raw: 'x', location: 'GET', titles: ['OR boolean-based blind'] },
+      { param: 'pw', technique: 'time-based blind', raw: 'y', location: 'POST', titles: [] },
+      { param: 'sid', technique: 'union', raw: 'z', location: 'COOKIE' },
+      { param: 'old', technique: 'union', raw: 'w' },
+    ],
+  });
+  assert.deepEqual(r.points.map((p) => p.location), ['url', 'body', 'cookie', 'url']);
+  assert.equal(r.vulns[0].locationRaw, 'GET');
+  assert.equal(r.vulns[0].title, 'OR boolean-based blind');
+  assert.match(r.vulns[1].description, /pw（POST）/);
+  assert.equal(r.vulns[2].location, 'cookie');
+  assert.equal(r.vulns[3].location, 'url');
+});
+
 test('sqlmapReportToAiReport：0 命中 + completed → no_vulnerability_detected；未正常结束 → inconclusive 且不可信', () => {
   const clean = sqlmapReportToAiReport('ai-s2', { ...SNAP, vulns: [], logs: [] });
   assert.equal(clean.summary.verdict, 'no_vulnerability_detected');

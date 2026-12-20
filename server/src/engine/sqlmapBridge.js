@@ -80,22 +80,41 @@ function classify(line) {
 }
 
 /**
+ * [D421] sqlmap 摘要块的位置词（GET / POST / COOKIE / (custom) HEADER / URI…）→ 报告统一注入点位置。
+ * 未知或缺失时回退 'url'（与 D412 AI 映射口径一致；旧报告没有 location 字段时行为不变）。
+ * @param {string|null|undefined} raw
+ * @returns {'url'|'body'|'cookie'|'header'}
+ */
+export function mapSqlmapLocation(raw) {
+  const s = String(raw ?? '').toLowerCase();
+  if (s.includes('cookie')) return 'cookie';
+  if (s.includes('header')) return 'header';
+  if (s.includes('post') || s.includes('put') || s.includes('patch')) return 'body';
+  return 'url';
+}
+
+/**
  * [D409] 解析 sqlmap 漏洞摘要块 → 一条漏洞发现（纯函数）。
- * 输入是 sqlmap 末尾摘要块的行（形如 `Parameter: id (GET)` 后跟若干 `Type:` / `Payload:`），
- * 返回 { param, technique, raw } 或 null。technique 用 ' / ' 连接多种注入技术；
- * raw 优先取真实 Payload（比 `is vulnerable... [y/N]` 交互提示行对小白有用得多）。
+ * 输入是 sqlmap 末尾摘要块的行（形如 `Parameter: id (GET)` 后跟若干 `Type:` / `Title:` / `Payload:`），
+ * 返回 { param, technique, raw, location, titles } 或 null。technique 用 ' / ' 连接多种注入技术；
+ * raw 优先取真实 Payload（比 `is vulnerable... [y/N]` 交互提示行对小白有用得多）；
+ * [D421] location 取 `Parameter: id (GET)` 括号里的位置词（缺失为 null），titles 收每条 Type 的 Title。
  * @param {string[]} lines
  */
 export function parseSqlmapSummaryBlock(lines = []) {
   let param = null;
+  let location = null;
   const types = [];
+  const titles = [];
   const payloads = [];
   for (const raw of lines) {
     const line = String(raw ?? '');
     const p = line.match(/^Parameter:\s*(.+?)\s*(?:\(([^)]+)\))?\s*$/);
-    if (p) { param = p[1]; continue; }
+    if (p) { param = p[1]; location = p[2] ? p[2].trim() : null; continue; }
     const type = line.match(/^\s+Type:\s*(.+?)\s*$/);
     if (type) { types.push(type[1]); continue; }
+    const title = line.match(/^\s+Title:\s*(.+?)\s*$/);
+    if (title) { titles.push(title[1]); continue; }
     const payload = line.match(/^\s+Payload:\s*(.+?)\s*$/);
     if (payload) payloads.push(payload[1]);
   }
@@ -104,6 +123,8 @@ export function parseSqlmapSummaryBlock(lines = []) {
     param,
     technique: types.length ? types.join(' / ') : 'unknown',
     raw: payloads.length ? payloads.join('\n') : `Parameter: ${param}`,
+    location,
+    titles,
   };
 }
 
@@ -160,55 +181,119 @@ export function diffSqlmapVulns(baseVulns = [], curVulns = []) {
   };
 }
 
+// [D421] 报告元信息（目标/方法/起止时间/数据库）：md 与 html 导出共用，空字段不出行
+function sqlmapReportMeta(report) {
+  const r = report || {};
+  const t = r.target || {};
+  const logs = Array.isArray(r.logs) ? r.logs : [];
+  let dbms = '';
+  for (const l of logs) {
+    const m = String(l?.text || '').match(/back-end DBMS:\s*(.+)/i);
+    if (m) { dbms = m[1].trim(); break; }
+  }
+  return [
+    ['目标', t.url],
+    ['方法', t.method],
+    ['开始时间', r.startedAt],
+    ['结束时间', r.finishedAt],
+    ['数据库', dbms],
+  ].filter(([, v]) => typeof v === 'string' && v);
+}
+
+// [D421] 单条漏洞的 Markdown 详情块（位置 / 注入方式 / 细分类型 / Payload / 说明 / 修复建议）
+function sqlmapVulnMarkdown(v, i) {
+  const out = [
+    `### ${i + 1}. 参数 ${v?.param || '未知'}${v?.location ? `（${v.location}）` : ''}`,
+    '',
+    `- 注入方式：${v?.technique || 'unknown'}`,
+  ];
+  if (Array.isArray(v?.titles) && v.titles.length) out.push(`- 细分类型：${v.titles.join('；')}`);
+  if (v?.raw) {
+    out.push('- Payload：', '', ...String(v.raw).split(/\r?\n/).map((s) => `    ${s}`), '');
+  }
+  out.push('- 说明：该参数存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。');
+  out.push('- 修复建议：改用参数化查询（预编译语句或 ORM 绑定参数），不要把用户输入直接拼接进 SQL；数据库账号只给最小权限，并在输入入口做白名单校验。');
+  return out;
+}
+
 /**
  * [F2 2026-10-03] sqlmap 报告 → markdown（纯函数）。表格单元格做 | 转义
  * （报告内容来自 sqlmap 输出解析，param 可能含任意字符）。
- * @param {{status?:string, vulns?:Array<{param?:string|null, technique?:string}>}} report
+ * [D421] 补元信息（目标/方法/时间/数据库）与逐条漏洞详情（位置/细分类型/Payload/说明/修复建议）。
+ * @param {{status?:string, vulns?:Array<{param?:string|null, technique?:string, raw?:string, location?:string|null, titles?:string[]}>, logs?:Array<{text?:string}>, target?:{url?:string, method?:string}, startedAt?:string, finishedAt?:string}} report
  */
 export function renderSqlmapMarkdown(report) {
-  const vulns = report?.vulns || [];
-  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|');
+  const vulns = Array.isArray(report?.vulns) ? report.vulns : [];
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const metaLines = sqlmapReportMeta(report).map(([k, v]) => `- ${k}：${v}`);
   const vulnRows = vulns
-    .map((v) => `| ${cell(v.param || '-')} | ${cell(v.technique || 'unknown')} |`)
+    .map((v) => `| ${cell(v?.param || '-')} | ${cell(v?.location || '-')} | ${cell(v?.technique || 'unknown')} |`)
     .join('\n');
-  return [
+  const lines = [
     '# sqlmap 扫描报告',
     '',
     `- 状态：${report?.status ?? 'unknown'}`,
+    ...metaLines,
     `- 发现：${vulns.length} 条`,
     '',
-    '| 参数 | 技术 |',
-    '|---|---|',
-    vulnRows || '| - | （无发现） |',
-  ].join('\r\n');
+    '| 参数 | 位置 | 技术 |',
+    '|---|---|---|',
+    vulnRows || '| - | - | （无发现） |',
+  ];
+  for (let i = 0; i < vulns.length; i++) lines.push('', ...sqlmapVulnMarkdown(vulns[i], i));
+  return lines.join('\r\n');
+}
+
+// [D421] HTML 转义（sqlmap 输出字段不可信：param / technique / raw / logs 全部过这里）
+function sqlmapHtmlEsc(s) {
+  return String(s ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// [D421] 单条漏洞卡片：参数（位置）+ 注入方式 + 细分类型 + 白话说明 + 修复建议 + 原始行折叠
+function sqlmapVulnHtml(v, i) {
+  const esc = sqlmapHtmlEsc;
+  const titles = Array.isArray(v?.titles) && v.titles.length
+    ? `<p class="meta">细分类型：${esc(v.titles.join('；'))}</p>` : '';
+  return [
+    '<article class="card">',
+    `<h3>#${i + 1} 参数 ${esc(v?.param || '未知')}${v?.location ? esc(`（${v.location}）`) : ''}</h3>`,
+    `<p class="meta">注入方式：${esc(v?.technique || 'unknown')}</p>`,
+    titles,
+    '<p>这意味着什么：该参数存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。</p>',
+    '<div class="fix"><strong>修复建议：</strong>改用参数化查询（预编译语句或 ORM 绑定参数），不要把用户输入直接拼接进 SQL；数据库账号只给最小权限，并在输入入口做白名单校验。</div>',
+    `<details><summary>原始命中行</summary><pre>${esc(v?.raw || '')}</pre></details>`,
+    '</article>',
+  ].join('\n');
+}
+
+// [D421] 报告元信息行（有哪几项渲染哪几项，值走 HTML 转义）
+function sqlmapMetaHtml(report) {
+  const parts = sqlmapReportMeta(report).map(([k, v]) => `${k}：${sqlmapHtmlEsc(v)}`);
+  return parts.length ? `<p class="meta">${parts.join(' · ')}</p>` : '';
+}
+
+// [D421] 原始日志折叠块（无日志返回空串）
+function sqlmapLogsHtml(logs) {
+  if (!logs.length) return '';
+  const text = logs.map((l) => sqlmapHtmlEsc(l?.text || '')).join('\n');
+  return `<details class="logs-wrap"><summary>sqlmap 输出日志（${logs.length} 条）</summary><pre class="logs">${text}</pre></details>`;
 }
 
 /**
  * [D409] sqlmap 报告 → 独立 HTML（纯函数，浏览器直接打开 / 打印交付）。
  * 面向小白的「一键出漏洞报告」：每条命中给白话说明 + 修复建议 + 可折叠原始行。
  * 来自 sqlmap 输出的所有字段一律 HTML 转义（param / technique / raw / logs 不可信）。
- * @param {{status?:string, vulns?:Array<{param?:string|null, technique?:string, raw?:string}>, logs?:Array<{text?:string}>}} report
+ * [D421] 补报告元信息（目标/方法/时间/数据库）与每条的位置、细分类型。
+ * @param {{status?:string, vulns?:Array<{param?:string|null, technique?:string, raw?:string, location?:string|null, titles?:string[]}>, logs?:Array<{text?:string}>, target?:{url?:string, method?:string}, startedAt?:string, finishedAt?:string}} report
  * @returns {string}
  */
 export function renderSqlmapHtml(report) {
-  const esc = (s) => String(s ?? '')
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const esc = sqlmapHtmlEsc;
   const vulns = Array.isArray(report?.vulns) ? report.vulns : [];
   const logs = Array.isArray(report?.logs) ? report.logs : [];
-  const card = (v, i) => [
-    '<article class="card">',
-    `<h3>#${i + 1} 参数 ${esc(v?.param || '未知')}</h3>`,
-    `<p class="meta">注入方式：${esc(v?.technique || 'unknown')}</p>`,
-    '<p>这意味着什么：该参数存在 SQL 注入，攻击者可借此读取、篡改甚至删除数据库里的数据。</p>',
-    '<div class="fix"><strong>修复建议：</strong>改用参数化查询（预编译语句或 ORM 绑定参数），不要把用户输入直接拼接进 SQL；数据库账号只给最小权限，并在输入入口做白名单校验。</div>',
-    `<details><summary>原始命中行</summary><pre>${esc(v?.raw || '')}</pre></details>`,
-    '</article>',
-  ].join('\n');
-  const cards = vulns.length ? vulns.map(card).join('\n') : '<p class="none">sqlmap 未确认注入点。</p>';
-  const logsHtml = logs.length
-    ? `<details class="logs-wrap"><summary>sqlmap 输出日志（${logs.length} 条）</summary><pre class="logs">${logs.map((l) => esc(l?.text || '')).join('\n')}</pre></details>`
-    : '';
+  const cards = vulns.length ? vulns.map(sqlmapVulnHtml).join('\n') : '<p class="none">sqlmap 未确认注入点。</p>';
   const style = 'body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#f5f7fb;color:#1f2937;margin:0;padding:32px 16px}'
     + 'main{max-width:860px;margin:0 auto}h1{font-size:24px;margin:0 0 6px}.meta{color:#6b7280;margin:4px 0;font-size:14px}'
     + '.card{background:#fff;border:1px solid #e5e7eb;border-left:4px solid #d32f2f;border-radius:10px;padding:16px 20px;margin:14px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}'
@@ -221,9 +306,9 @@ export function renderSqlmapHtml(report) {
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width, initial-scale=1">',
     `<title>sqlmap 漏洞扫描报告</title><style>${style}</style></head><body><main>`,
-    `<header><h1>sqlmap 漏洞扫描报告</h1><p class="meta">状态：${esc(report?.status || 'unknown')} · 确认注入点：${vulns.length} 个</p></header>`,
+    `<header><h1>sqlmap 漏洞扫描报告</h1><p class="meta">状态：${esc(report?.status || 'unknown')} · 确认注入点：${vulns.length} 个</p>${sqlmapMetaHtml(report)}</header>`,
     cards,
-    logsHtml,
+    sqlmapLogsHtml(logs),
     '<footer>由 sqli-scanner 图形化 sqlmap 生成 · 仅限已授权目标使用</footer>',
     '</main></body></html>',
   ].join('\n');

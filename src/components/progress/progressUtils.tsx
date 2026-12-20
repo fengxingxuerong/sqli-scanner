@@ -117,8 +117,10 @@ function renderSqlmapEvent(e: ScanEvent, t: TFunc): ReactNode | null {
     );
   }
   if (e.type === 'sqlmap_vuln') {
-    const v = e.payload as { param?: string; technique?: string };
-    return <span>{t('progress.vulnFoundPrefix')}<b>{v.param}</b>{t('progress.vulnFoundSep')}<b>{v.technique}</b></span>;
+    const v = e.payload as { param?: string; location?: string | null; technique?: string };
+    // [D421] 位置词（GET/POST/COOKIE…）放在参数名后；单独 span 不污染参数名自身的文本节点
+    const loc = v.location ? <span>（{v.location}）</span> : null;
+    return <span>{t('progress.vulnFoundPrefix')}<b>{v.param}</b>{loc}{t('progress.vulnFoundSep')}<b>{v.technique}</b></span>;
   }
   return null;
 }

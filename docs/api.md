@@ -249,12 +249,26 @@ curl http://127.0.0.1:4567/api/health
 - 文档契约形态：`{ "target": { "url", "method", "bodyParams", "cookieParams", "headerParams" }, "config": {} }`
 - 前端扁平形态：`{ "url", "method", "bodyParams", "cookieParams", "headerParams", "config": {} }`
 
-**两种结构化 body 通道**（嵌套结构的注入点只能走这两条，放进 `bodyParams` 会被 `String(v)` 摊成不可注入的畸形值）：
+**三种结构化 body 通道**（嵌套结构的注入点只能走这三条，放进 `bodyParams` 会被 `String(v)` 摊成不可注入的畸形值）：
 
 | 入参 | 形态 | 注入点形态 | 说明 |
 |---|---|---|---|
 | `jsonBody` | JSON 对象（≤10KB） | 叶子点路径，如 `user.id` / `tags.0` | 2026-09-08 起支持，见 `_discoverJsonLeaves` |
 | `xmlBody` | XML **字符串**（≤10KB） | 叶子点路径，如 `soap:Envelope.soap:Body.GetUser.id` | 2026-10-01 起支持（对标 ghauri XML·SOAP）。只认「元素 + 文本」形态：注释 / CDATA / DOCTYPE / 正文处理指令一律**整体放弃**（解析失败记 warn 并置 null，不发畸形报文） |
+| `graphqlBody` | GraphQL 裸查询**字符串**（≤10KB，`Content-Type: application/graphql` 原文，非 JSON `{query:"…"}` 包裹） | 查询串里的每个双引号字面量一个点（`carrier=graphqlRaw`），param 取参数名（重名 `filter[2]`）或 `literal1` | [D422] 只替换该字面量、查询骨架原样保留；不像 GraphQL 查询串记 warn 并置 null。block string / 未闭合字符串不生点；`variables` 传参请用 `jsonBody` 的 `query` + `variables`（D121 通道）。与 `jsonBody` 同时给时以 `jsonBody` 为准 |
+
+```bash
+# GraphQL 裸查询目标（application/graphql）：只换 filter 的字面量，不动查询骨架
+curl -X POST http://127.0.0.1:4567/api/scan/start \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "url": "http://target/graphql",
+    "method": "POST",
+    "graphqlBody": "{ pastes(filter: \"x\") { id title } }",
+    "headerParams": { "Content-Type": "application/graphql" },
+    "config": { "level": 1 }
+  }'
+```
 
 ```bash
 # XML / SOAP 目标：注入点自动取叶子路径，不需要手工标注
@@ -968,5 +982,5 @@ running，额度随收尾释放。启动限速的跨进程共享另由 `SQLI_MUL
 | `scan_stopped` | 已停止 | `{ scanId }` |
 | `scan_error` | 扫描失败 | `{ scanId, message }` |
 | `sqlmap_log` | sqlmap 原始输出行 | `{ level, text }` |
-| `sqlmap_vuln` | sqlmap 确认注入点 | `{ param, technique, raw }` |
+| `sqlmap_vuln` | sqlmap 确认注入点 | `{ param, technique, raw, location?, titles? }`（`location` = 摘要块位置词 GET/POST/COOKIE/…；`titles` = 每条 Type 的 Title） |
 | `waf_detected` | 识别到 WAF | `{ vendors: [], suggestions: [] }` |

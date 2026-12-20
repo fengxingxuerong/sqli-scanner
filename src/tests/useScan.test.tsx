@@ -250,4 +250,18 @@ describe('wrapSqlmapReport 纯函数', () => {
     expect(r.points).toHaveLength(2);
     expect(r.points[0]).toMatchObject({ param: 'id', location: 'url', confirmed: true, technique: 'boolean', dbms: 'MySQL' });
   });
+
+  it('[D421] 位置词映射注入点 location（POST→body / COOKIE→cookie / HEADER→header），旧报告缺失回退 url', () => {
+    const r = wrapSqlmapReport('m4', {
+      status: 'completed',
+      vulns: [
+        { param: 'uname', technique: 'boolean', raw: 'x', location: 'POST' },
+        { param: 'sid', technique: 'boolean', raw: 'y', location: 'COOKIE' },
+        { param: 'x-ff', technique: 'union', raw: 'z', location: '(custom) HEADER' },
+        { param: 'q', technique: 'union', raw: 'w', location: 'GET' },
+        { param: 'legacy', technique: 'union', raw: 'v' },
+      ],
+    });
+    expect(r.points.map((p) => p.location)).toEqual(['body', 'cookie', 'header', 'url', 'url']);
+  });
 });

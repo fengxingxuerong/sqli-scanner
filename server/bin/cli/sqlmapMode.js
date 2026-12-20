@@ -74,7 +74,11 @@ function emitSqlmapReport(report, fmt, out) {
   }
   const vulns = report.vulns || [];
   console.error(`[sqlmap] 状态=${report.status} 确认注入点=${vulns.length}`);
-  for (const v of vulns) console.error(`  - 参数 ${v.param || '未知'}：${v.technique || 'unknown'}`);
+  for (const v of vulns) {
+    // [D421] 位置词（GET/POST/COOKIE…）一并打印，命令行与报告卡口径一致
+    const loc = v.location ? `（${v.location}）` : '';
+    console.error(`  - 参数 ${v.param || '未知'}${loc}：${v.technique || 'unknown'}`);
+  }
 }
 
 /**

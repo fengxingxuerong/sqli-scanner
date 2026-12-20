@@ -330,6 +330,8 @@
       "param": "Parameter {{param}}",
       "unknownParam": "Unknown parameter",
       "confirmedInjection": "sqlmap confirmed injection",
+      "locationChip": "{{location}} parameter",
+      "titles": "Detail: {{titles}}",
       "confirmedBadge": "Confirmed injection (sqlmap)",
       "rawHitLine": "Raw hit line",
       "showRaw": "Show raw hit line",

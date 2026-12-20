@@ -55,6 +55,9 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
                              JSON 的目标收到 urlencoded 会 415/400 ⇒ 静默 0 检出）
   --xml-body <xml>           XML / SOAP body 原文（注入点取叶子路径，如 soap:Envelope.soap:Body.GetUser.id）
   --xml-body-file <path>     同上，从文件读（多行 SOAP 信封用这个）
+  --graphql-body <query>     [D422] GraphQL 裸查询 body 原文（Content-Type: application/graphql，非 JSON 包裹）：
+                             只替换查询串里的双引号字面量、骨架原样保留；-r 抓包声明了
+                             application/graphql 时自动识别。变量传参仍走 JSON body 的 query + variables
   --cookie <str>             认证 Cookie 串（透传 config.auth.cookie，非注入点）
   --load-cookies <file>      [D198] 从 cookie 文件载入会话（对标 sqlmap --load-cookies）：
                              支持 Netscape/wget cookies.txt、浏览器扩展导出的 JSON 数组

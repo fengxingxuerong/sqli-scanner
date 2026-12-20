@@ -47,7 +47,7 @@ export function buildKnownArgKeys(parseArgsFn) {
     // —— CSRF/认证/网络 ——
     'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData', 'skipParams',
     'tor', 'mobile', 'retries', 'httpTimeoutMs', 'refreshUrl', 'refreshToken', 'refreshField',
-    'requestScript', 'clientCert', 'xmlBody', 'xmlBodyFile',
+    'requestScript', 'clientCert', 'xmlBody', 'xmlBodyFile', 'graphqlBody',
     // —— [D52] 响应解密脚本（与 requestScript 对偶）——
     'postprocess',
     // —— [D53] 时间提取基线漂移重采样间隔 ——

@@ -81,7 +81,7 @@ function buildVerdictNote({ inconclusive, nothingTested, negative, v, rep, unvSe
     if (nothingTested) {
       return (
         `本次扫描未发现任何可测注入点（${rep.summary.noInjectionPointsHint || '目标 URL 无参数且未启用请求头/path 段'}）——` +
-        '一次检测都没跑，「未检出」不构成任何结论。若目标是可达的 API，请确认 URL 带 query 参数或改用 --body / jsonBody / xmlBody 指定注入面'
+        '一次检测都没跑，「未检出」不构成任何结论。若目标是可达的 API，请确认 URL 带 query 参数或改用 --body / jsonBody / xmlBody / graphqlBody 指定注入面'
       );
     }
     return `未检出漏洞 ≠ 无漏洞：本次扫描 ${v.reason}；${v.inconclusivePoints.length} 个注入点未完成有效检测，阴性结论不成立，需按建议处置后复扫（${v.advice}）`;

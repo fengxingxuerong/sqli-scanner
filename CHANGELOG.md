@@ -7,13 +7,15 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 83 个批次（D321–D420，2026-11-25 → 2026-12-20）**。正文按时间倒序排列；
+**本段覆盖 85 个批次（D321–D422，2026-11-25 → 2026-12-21）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D422 | 12-21 | GraphQL 裸查询 body 通道（application/graphql） |
+| D421 | 12-21 | sqlmap 报告补全详细参数（参数位置 / Title / 报告元信息 / 导出详情） |
 | D420 | 12-20 | D419 改动后的外部裁判复核证据落盘 |
 | D419 | 12-20 | 独立靶场暴露的四类缺陷修复（JSON 顶层多字段 / 登录表单预筛与 401 判定 / GET 空体 / 文案口径） |
 | D414 | 12-19 | 外部裁判复跑 + 证据清单重生成 + Benchmark `{call}` 口径同步 |
@@ -98,6 +100,26 @@
 | D322 | 11-25 | Benchmark 构建偶发依赖解析抖动的有限重试 |
 | D321 | 11-25 | Release 安装包名规范与校验清单失配修复 |
 <!-- changelog-index:end -->
+
+### 2026-12-21 批次 D422 · GraphQL 裸查询 body 通道（application/graphql）
+
+- **背景**：GraphQL 服务常把查询原文直接当 body 发（`Content-Type: application/graphql`，不是 JSON `{query:"…"}`）。此前只有 D121 的 JSON `query` 字段通道：`-r` 抓到这种包时 body 不是合法 JSON/表单 ⇒ 整段被静默丢弃 ⇒ **0 个注入点**；`--body '<query>'` 在 CLI 直接 `JSON.parse` 抛错；REST/MCP 没有承载字段（`jsonBody` 要对象、`xmlBody` 要 XML）。这是竞品对标里挂账的「裸 application/graphql 未覆盖」（D359/P2）。
+- **引擎**（`server/src/engine/models.js` / `TargetParser.js` / `injection.js` / `scan/prefilter.js`）：`Target` 增 `graphqlBody`；`TargetParser._appendStructuredBodyPoints` 统一分派 XML 与 GraphQL 裸查询（`jsonBody` 优先不变），`_appendGraphqlRawPoints` 复用 D121 的字面量扫描，与 JSON query 字段共用 `_pushGraphqlLiteralPoints` 命名规则（参数名 / 重名 `filter[2]` / 无名 `literal1`），`carrier='graphqlRaw'` 不带 `graphqlPath`；`injection.buildGraphQLRawRequest` 只替换目标字面量、骨架逐字保留，未声明 Content-Type 时兜底 `application/graphql`（已声明含 charset 的原样保留），`buildGraphQLLiteralRequest` 统一分流两种 GraphQL 载体（保住 `buildInjectionRequest` 复杂度基线）；同值去重对 `graphqlRaw` 按点保留（`isGraphqlCarrier`）；`paramMine` 对裸 GraphQL 跳过（与 xml 同口径）。
+- **入口**：CLI 新增 `--graphql-body <query>`（`server/bin/cli/graphqlBody.js` 独立成件：`pickGraphqlBody` / `parseCliBody` / `announceGraphqlBody`，`--body` + `Content-Type: application/graphql` 也可用，不再 JSON.parse 崩）；`-r` 抓包声明 `application/graphql` 时 `applyBodyToArgs` 自动写入 `graphqlBody`；REST `POST /scan/start` 接受 `graphqlBody`（≤10KB + `looksLikeGraphQLQuery` 形态校验，非法/超限/不像记 warn 并置 null，校验逻辑抽到 `clampXmlBody` / `clampGraphqlBody`）；MCP `run_scan` 的原始 `request` 与 `body`+headers 两路都能进该通道；config 档案登记 `graphqlBody`。
+- **测试**：新增 `server/tests/graphqlRawBody.test.js` 15 例（发现/命名/保守边界/jsonBody 优先、构造/基线逐字不变/转义/互不串改、同值不去重、CLI `--graphql-body`/`--body`+CT/`-r`/零回归、REST 校验、MCP 两形态）。
+- **文档**：`docs/api.md` 结构化 body 通道表补 `graphqlBody` 与示例；README CLI 旗标表补 `--graphql-body`；`MAINTAINERS.md` 结构化 body 通道行补 GraphQL 裸查询；`server/bin/cli/help.js` 补旗标说明。
+- **收口**：`npm run facts:refresh:fast` → 前端 810 / 服务端 4766 用例（4760 pass / 0 fail / 6 skip，徽章 5570），`docs/_facts.json` / `docs/质量台账.md` / README 同步；复杂度基线同步下调 4 个函数（`sanitizeStart` 79→70 行 / 32→28 圈、`buildInjectionRequest` 127→125 / 81→80、`TargetParser.discover` 144→143 / 79→77、`runSingleScanInner` 25→24 圈）；`npm run gate:fast` **23/23 通过**（203.3s，超 150s 预算仅打标）；`npm run gate:close` **57/57 通过**（含 server-coverage 631.5s）。
+- **边界**：block string（`"""…"""`）与未闭合字符串不生点（沿用 D121 保守边界）；`variables` 传参仍走 `jsonBody` 的 `query` + `variables`；单点重测（`POST /scan/:id/point/:pointId/retest`）对 `xmlBody`/`graphqlBody` 目标仍不重建 body（沿既有边界）；本轮未起真实 GraphQL 靶场 e2e，证据为单测 + CLI/REST/MCP 接线测试。
+
+### 2026-12-21 批次 D421 · sqlmap 报告补全详细参数（参数位置 / Title / 报告元信息 / 导出详情）
+
+- **背景**：sqlmap 引擎从 D409 起已有报告页与 HTML/Markdown/JSON 导出，但摘要块解析只取 `Parameter:` / `Type:` / `Payload:` 三类行——`Parameter: id (GET)` 括号里的**参数位置词**被丢掉、每条 `Type` 下的 `Title`（细分类型）不采集；前端漏洞卡只显示「参数 id」，报告页注入点位置固定 `url`，HTML/Markdown 导出也没有目标/时间/数据库与逐条详情（Markdown 只有一张 参数|技术 表）。
+- **解析与映射**（`server/src/engine/sqlmapBridge.js`）：`parseSqlmapSummaryBlock` 新增返回 `location`（括号内位置词，缺失 null）与 `titles`（每条 Type 的 Title 数组）；新增 `mapSqlmapLocation`（GET/URI→url、POST/PUT/PATCH→body、COOKIE→cookie、HEADER→header，未知/缺失回退 url）；`renderSqlmapHtml` / `renderSqlmapMarkdown` 补报告元信息（目标/方法/起止时间/数据库行）与逐条详情（位置、细分类型、Payload、白话说明、修复建议），不可信字段继续 HTML 转义 / 表格单元格转义；拆出 `sqlmapHtmlEsc` / `sqlmapVulnHtml` / `sqlmapMetaHtml` / `sqlmapLogsHtml` / `sqlmapReportMeta` / `sqlmapVulnMarkdown` 助手守住复杂度门禁。
+- **前端与 AI**：`SqlmapVulnEntry` 增可选 `location?` / `titles?`（旧报告/快照无字段兼容）；`SqlmapVulnCard` 增位置 chip（`{{location}} 参数`）与细分类型行；进度事件 `sqlmap_vuln` 在参数名后显示 `（GET）`；`wrapSqlmapReport` 的注入点 `location` 按位置词映射（此前固定 `url`）；`server/src/services/sqlmapAiReport.js` 的 points/vulns 同步映射并带入 `locationRaw` / `title`；CLI `--engine sqlmap` stderr 摘要打印位置词；zh/en i18n 新增 `report.sqlmapVuln.locationChip` / `titles`。
+- **测试**：服务端 +4（摘要块位置/Title 解析、`mapSqlmapLocation`、HTML/MD 导出新字段+转义、AI 适配器位置/title 映射）；前端 +3（`wrapSqlmapReport` 位置映射、报告页卡片位置 chip 与细分类型渲染、进度事件位置词）。
+- **文档**：`docs/api.md` 的 `sqlmap_vuln` 事件载荷补 `location?` / `titles?`；README `/api/sqlmap/:id/report/export` 格式列表补 `html`（D409 已支持的格式，此前文档滞后）。
+- **收口**：`npm run facts:refresh:fast` → 前端 810 / 服务端 4751 用例（4745 pass / 0 fail / 6 skip，徽章 5555），README / `_facts.json` / `docs/质量台账.md` 同步；`npm run gate:fast` **23/23 通过**（102.0s）；`npm run gate:close` **57/57 通过**（含 server-coverage 755.1s）。
+- **边界**：不伪造风险等级/CVSS（sqlmap 无分级，沿用「确认注入」徽章与 High 门槛口径）；位置词只做展示与注入点归类，不改 sqlmap 调用参数；`titles` 只取 Title 原文（英文）不翻译；旧快照/历史报告缺字段时卡片与导出按原样省略。
 
 ### 2026-12-20 批次 D420 · D419 改动后的外部裁判复核证据落盘
 

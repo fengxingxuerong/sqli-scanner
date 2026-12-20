@@ -182,9 +182,8 @@ export class TargetParser {
     // 保守边界：解析器只认「元素 + 文本」，遇到注释/CDATA/DOCTYPE/处理指令**整体放弃**
     // （宁可少发现，也不发畸形报文 —— 畸形会让目标解析失败，整轮判「不可注入」）。
     // 与 jsonBody 互斥优先 JSON：两者同时给属于调用方误用，JSON 语义更明确。
-    if (typeof target.xmlBody === 'string' && target.xmlBody.trim() && target.jsonBody == null) {
-      this._appendXmlPoints(target, points, config.testParamNames === true);
-    }
+    // [D422] 同处一并处理 GraphQL 裸查询 body（application/graphql 原文，见 _appendStructuredBodyPoints）。
+    this._appendStructuredBodyPoints(target, points, config);
 
     // 3.6) 二阶存储点标记（--second-order 显式开启时）
     //   isStorePoint 此前只在「表单爬取」（crawlForms 开启）路径标记，于是
@@ -294,6 +293,7 @@ export class TargetParser {
         (m === 'POST' || m === 'PUT' || m === 'PATCH') &&
         target.jsonBody == null &&
         typeof target.xmlBody !== 'string' &&
+        typeof target.graphqlBody !== 'string' &&
         !/multipart|json/i.test(declaredCt);
       if (!hasPrecisionMark && (queryCarrier || bodyCarrier)) {
         try {
@@ -549,6 +549,54 @@ export class TargetParser {
     return segs.length ? segs[segs.length - 1] : null;
   }
 
+  // [D422] 结构化 body 通道分派：XML/SOAP 叶子（D105）与 GraphQL 裸查询（D422）。
+  // 二者都与 jsonBody 互斥（同时给时以 JSON 为优先，jsonBody 通道覆盖 query 字段内的字面量）；
+  // 从 discover 主函数抽出，保持其行数/圈复杂度基线不涨。
+  _appendStructuredBodyPoints(target, points, config) {
+    if (target.jsonBody != null) return;
+    if (typeof target.xmlBody === 'string' && target.xmlBody.trim()) {
+      this._appendXmlPoints(target, points, config.testParamNames === true);
+    }
+    if (typeof target.graphqlBody === 'string' && target.graphqlBody.trim()) {
+      this._appendGraphqlRawPoints(target.graphqlBody, points);
+    }
+  }
+
+  // [D422] GraphQL 裸查询 body（application/graphql 原文）的内联字面量注入点。
+  // 与 D121 的 JSON `query` 字段同判据，区别是不需要 graphqlPath——构造侧直接在整份
+  // 原文上按区间替换字面量（injection.buildGraphQLRawRequest）。像不像 GraphQL 查询由
+  // 入口层（CLI/REST）先用 looksLikeGraphQLQuery 把关；这里再兜一层，不像就不生成点。
+  _appendGraphqlRawPoints(query, points) {
+    if (!looksLikeGraphQLQuery(query)) return;
+    this._pushGraphqlLiteralPoints(points, findGraphQLInlineLiterals(query), { prefix: '', raw: true });
+  }
+
+  // [D121/D422] GraphQL 内联字面量 → 注入点（JSON query 字段与裸查询 body 共用）。
+  // param：有参数名用参数名（重名追加 [2]/[3]），无名用 literal1/literal2…；
+  // raw=false 带 graphqlPath（JSON 步路径，构造侧按路径找到 query 串）；raw=true 不带。
+  _pushGraphqlLiteralPoints(points, literals, { prefix, raw }) {
+    const used = new Set(points.map((p) => p.param));
+    let unnamed = 0;
+    for (const lit of literals) {
+      if (points.length >= 50) break;
+      const name = lit.argName || `literal${++unnamed}`;
+      const base = prefix ? `${prefix}.${name}` : name;
+      let param = base;
+      for (let n = 2; used.has(param); n += 1) param = `${base}[${n}]`;
+      used.add(param);
+      points.push(
+        createInjectionPoint('body', param, lit.value, {
+          carrier: raw ? 'graphqlRaw' : 'graphql',
+          ...(raw ? {} : { graphqlPath: prefix }),
+          graphqlLiteralStart: lit.start,
+          graphqlLiteralEnd: lit.end,
+          graphqlLiteralRaw: lit.raw,
+          graphqlArgName: lit.argName,
+        })
+      );
+    }
+  }
+
   // [D121 2026-10-21] GraphQL 查询串的内联值位点。
   //
   // 背景：DVGA 外部裁判真值点是 `{ pastes(filter: "x") { … } }`，SQL 拼接发生在
@@ -562,27 +610,10 @@ export class TargetParser {
   // 都走 variables，或 resolver 不接收字符串参数）不生成点，但也不回退整串点。
   _collectGraphqlQueryLeaf(points, childPath, key, query) {
     if (key !== 'query' || typeof query !== 'string' || !looksLikeGraphQLQuery(query)) return false;
-    const literals = findGraphQLInlineLiterals(query);
-    const prefix = childPath.join('.');
-    const used = new Set(points.map((p) => p.param));
-    let unnamed = 0;
-    for (const lit of literals) {
-      if (points.length >= 50) break;
-      const base = lit.argName ? `${prefix}.${lit.argName}` : `${prefix}.literal${++unnamed}`;
-      let param = base;
-      for (let n = 2; used.has(param); n += 1) param = `${base}[${n}]`;
-      used.add(param);
-      points.push(
-        createInjectionPoint('body', param, lit.value, {
-          carrier: 'graphql',
-          graphqlPath: prefix,
-          graphqlLiteralStart: lit.start,
-          graphqlLiteralEnd: lit.end,
-          graphqlLiteralRaw: lit.raw,
-          graphqlArgName: lit.argName,
-        })
-      );
-    }
+    this._pushGraphqlLiteralPoints(points, findGraphQLInlineLiterals(query), {
+      prefix: childPath.join('.'),
+      raw: false,
+    });
     return true;
   }
 

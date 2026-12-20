@@ -18,6 +18,7 @@ import { defaults } from '../config/defaults.js';
  * @property {object|null} [jsonBody]
  * @property {string|null} [xmlBody] XML / SOAP body 原文（2026-10-01）
  * @property {object|null} [xmlTree] xmlBody 解析后的树（TargetParser 惰性填充，供 injection 复用）
+ * @property {string|null} [graphqlBody] [D422] GraphQL 裸查询原文（application/graphql body，非 JSON 包裹）
  * @property {Array<{name:string, filename:string, contentType?:string}>} [fileParts] multipart 文件字段（D159，来自 -r 抓包）
  * @property {Record<string, any>} [cookieParams]
  * @property {Record<string, any>} [headerParams]
@@ -49,7 +50,7 @@ import { defaults } from '../config/defaults.js';
  * @property {string} [decodedValue] 运行期补充：解码后的值
  * @property {boolean} [precisionMarked] 运行期补充：精确标记点（跳静态探测）
  * @property {string} [_baselineTitle] 运行期补充：基线页 <title>
- * @property {'json'|'xml'|'graphql'|'form'} [carrier] 载体（paramName 键名 / GraphQL 内联值位 / D166 multipart 字段名）
+ * @property {'json'|'xml'|'graphql'|'graphqlRaw'|'form'} [carrier] 载体（paramName 键名 / GraphQL 内联值位（graphql=JSON query 字段，graphqlRaw=裸查询 body，D422）/ D166 multipart 字段名）
  * @property {boolean} [fileField] D159：multipart 文件字段点（注入值写进 filename，不写文本内容）
  * @property {string} [graphqlPath] GraphQL 查询串在 jsonBody 内的点路径（如 query / 0.query）
  * @property {number} [graphqlLiteralStart] 内联字面量在查询串内的起始下标（含引号）
@@ -164,6 +165,9 @@ function buildHttpTarget(input, method, cfgIn, authIn) {
     // 替换叶子文本后重序列化发送。xmlTree 为解析后的树（首次发现时惰性填充，避免重复解析）。
     xmlBody: typeof input.xmlBody === 'string' ? input.xmlBody : null,
     xmlTree: null,
+    // [D422] GraphQL 裸查询 body（Content-Type: application/graphql 的原文，非 JSON 包裹）：
+    // 传入查询串时 TargetParser 只替换其中的内联字符串字面量，查询骨架保持原样。
+    graphqlBody: typeof input.graphqlBody === 'string' && input.graphqlBody.trim() ? input.graphqlBody : null,
     // [D159 2026-10-25] multipart 的文件字段（来自 `-r` 抓包）：[{ name, filename, contentType }]。
     // TargetParser 把每个 name 变成注入点（注入 filename），injection.js 重建报文时保留
     // 文件字段结构 —— 否则目标读的是 filename，而我们把注入值写进了「文本字段内容」。

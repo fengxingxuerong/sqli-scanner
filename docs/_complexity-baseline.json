@@ -136,7 +136,7 @@
     },
     "server/bin/cli.js::runSingleScanInner": {
       "lines": 67,
-      "complexity": 25,
+      "complexity": 24,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -255,8 +255,8 @@
       "limitComplexity": 15
     },
     "server/src/api/scanRoutes.js::sanitizeStart": {
-      "lines": 79,
-      "complexity": 32,
+      "lines": 70,
+      "complexity": 28,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -603,8 +603,8 @@
       "limitComplexity": 15
     },
     "server/src/engine/TargetParser.js::TargetParser.discover": {
-      "lines": 144,
-      "complexity": 79,
+      "lines": 143,
+      "complexity": 77,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -819,8 +819,8 @@
       "limitComplexity": 15
     },
     "server/src/engine/injection.js::buildInjectionRequest": {
-      "lines": 127,
-      "complexity": 81,
+      "lines": 125,
+      "complexity": 80,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -902,7 +902,7 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/prefilter.js::<arrow@470>": {
+    "server/src/engine/scan/prefilter.js::<arrow@480>": {
       "lines": 45,
       "complexity": 33,
       "limitLines": 100,

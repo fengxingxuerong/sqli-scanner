@@ -191,6 +191,16 @@ export async function probeBaselineRttMs(httpClient, prefilterCtx, target, sampl
  * @param {object[]} points 注入点
  * @returns {Promise<object[]>} 保留的点
  */
+/**
+ * GraphQL 内联字面量载体判定（[D121] JSON query 字段 graphql · [D422] 裸查询 body graphqlRaw）。
+ * 两者共享查询串里常见同值字面量（如多处 `"x"`）的情形，按点区分、不做同值去重。
+ * @param {any} p 注入点
+ * @returns {boolean}
+ */
+function isGraphqlCarrier(p) {
+  return p.carrier === 'graphql' || p.carrier === 'graphqlRaw';
+}
+
 export async function skipStaticPoints(deps, ctxBase, target, points) {
   if (target.mode === 'direct' || !points?.length) return points || [];
   const httpClient = ctxBase.httpClient;
@@ -205,7 +215,7 @@ export async function skipStaticPoints(deps, ctxBase, target, points) {
       continue;
     }
     const val = p.originalValue == null ? '' : String(p.originalValue); // [D121] GraphQL 内联点按 param 区分
-    if (p.carrier === 'graphql' || !seenValues.has(val)) {
+    if (isGraphqlCarrier(p) || !seenValues.has(val)) {
       seenValues.add(val);
       toProbe.push(p);
       continue;

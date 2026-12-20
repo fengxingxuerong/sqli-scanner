@@ -14,6 +14,8 @@
 //     cvss 不填（prompt 会写「引擎未评分」，禁止模型编造分）
 //   · verdict 沿用内置引擎词表：有命中 vulnerability_detected；0 命中且正常结束
 //     no_vulnerability_detected；未正常结束（error/killed）inconclusive（≠ 未检出）
+//   · [D421] location 按 sqlmap 摘要块位置词（GET/POST/COOKIE/HEADER）映射，不再固定 url；
+//     每条命中的 Title 首条带入 title 字段（旧报告无此字段则为空串）
 // ============================================================================
 
 // sqlmap 官方 "back-end DBMS: ..." 行 → DBMS 分类（口径对齐前端 src/shared/sqlmapReport.ts 的
@@ -71,8 +73,22 @@ export function inferSqlmapDbms(logs) {
 }
 
 /**
+ * [D421] sqlmap 位置词（GET/POST/COOKIE/(custom) HEADER…）→ 注入点位置；缺失/未知回退 url。
+ * 与 engine/sqlmapBridge.js 的 mapSqlmapLocation 及前端 sqlmapReport.ts 同口径。
+ * @param {unknown} raw
+ * @returns {'url'|'body'|'cookie'|'header'}
+ */
+function pointLocation(raw) {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('cookie')) return 'cookie';
+  if (s.includes('header')) return 'header';
+  if (s.includes('post') || s.includes('put') || s.includes('patch')) return 'body';
+  return 'url';
+}
+
+/**
  * 按参数去重构造注入点列表（同一参数多种技术只算一个注入点，与前端 wrapSqlmapReport 同口径）。
- * @param {Array<{param?: string}>} rawVulns
+ * @param {Array<{param?: string, location?: string|null}>} rawVulns
  * @returns {Array<{id: string, location: string, param: string, originalValue: string, confirmed: boolean}>}
  */
 function buildPoints(rawVulns) {
@@ -84,7 +100,7 @@ function buildPoints(rawVulns) {
     seen.add(param);
     points.push({
       id: `sqlmap-point-${points.length + 1}`,
-      location: 'url',
+      location: pointLocation(v?.location),
       param,
       originalValue: '',
       confirmed: true,
@@ -95,7 +111,7 @@ function buildPoints(rawVulns) {
 
 /**
  * 把 sqlmap 命中映射成 ReportAI prompt 认识的 vuln 字段（不补造 trace / cvss）。
- * @param {Array<{param?: string, technique?: string, raw?: string}>} rawVulns
+ * @param {Array<{param?: string, technique?: string, raw?: string, location?: string|null, titles?: string[]}>} rawVulns
  * @param {string|null} dbms
  * @returns {Array<object>}
  */
@@ -104,15 +120,19 @@ function buildVulns(rawVulns, dbms) {
     const param = nonEmptyStr(v?.param) || '（未知参数）';
     const technique = nonEmptyStr(v?.technique) || 'unknown';
     const raw = String(v?.raw || '');
+    const loc = nonEmptyStr(v?.location);
+    const title = Array.isArray(v?.titles) ? nonEmptyStr(v.titles[0]) : '';
     return {
       id: `sqlmap-${i + 1}`,
       type: 'SQL注入',
       technique,
       param,
-      location: 'url',
+      location: pointLocation(loc),
+      locationRaw: loc,
+      title,
       dbms: dbms || '未知',
       riskLevel: 'High',
-      description: `sqlmap 确认参数 ${param} 存在 SQL 注入（技术：${technique}）`,
+      description: `sqlmap 确认参数 ${param}${loc ? `（${loc}）` : ''}存在 SQL 注入（技术：${technique}）`,
       evidence: raw.slice(0, 500),
       payloads: raw ? [raw] : [],
       source: 'sqlmap',

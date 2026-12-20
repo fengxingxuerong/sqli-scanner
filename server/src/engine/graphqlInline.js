@@ -9,7 +9,9 @@
 // 边界（诚实标注）：
 //   · 只认标准双引号字符串；block string（"""…"""）整体跳过，不生成点；
 //   · 只认内联字面量；`variables` 里的值由既有 JSON 叶子通道处理，不在这里重复；
-//   · 非 JSON body（application/graphql 裸查询串）不在本通道内。
+//   · [D422] 非 JSON body（application/graphql 裸查询串）：本模块的定位/替换函数同时供
+//     裸查询通道复用（TargetParser._appendGraphqlRawPoints + injection.buildGraphQLRawRequest），
+//     入口为 CLI --graphql-body / -r 自动识别 / REST·MCP `graphqlBody`。
 
 /**
  * GraphQL 字符串字面量的扫描结果。

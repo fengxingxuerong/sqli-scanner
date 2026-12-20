@@ -47,6 +47,8 @@ import { runSqlmapMode } from './cli/sqlmapMode.js';
 // [D197] --list-tampers 的渲染层（对标 sqlmap --list-tampers）：入口元信息查询，与 --version 同形态
 import { printTamperCatalog } from './cli/tamperCatalog.js';
 import { parseXmlBody, xmlLeafPaths } from '../src/core/xmlBody.js';
+// [D422] GraphQL 裸查询 body（application/graphql）的解析/播报（独立成件守 cli.js 1200 行上限）
+import { pickGraphqlBody, parseCliBody, announceGraphqlBody } from './cli/graphqlBody.js';
 // [D24 2026-10-09 扩展生态] 自定义检测条目：validate（纯校验）+ merge（冲突拒绝）+ ALS 注入
 import { validateCustomEntries, mergeCustomEntries } from '../src/engine/payloads/customPayloads.js';
 import { PAYLOAD_REGISTRY, runWithCustomPayloads } from '../src/engine/payloadRegistry.js';
@@ -161,12 +163,15 @@ function jsonChannelWhy(declaredCt) {
  */
 function buildHttpScanInput(url, args, parts) {
   const { bodyParams, jsonBody, xmlBody, config, auth, injTarget } = parts;
+  const graphqlBody = pickGraphqlBody(args);
+  announceGraphqlBody(graphqlBody);
   return {
     url,
     method: args.method,
     bodyParams,
     jsonBody,
     xmlBody,
+    graphqlBody,
     // [D159] multipart 文件字段（-r 抓包）：TargetParser 建 filename 注入点，
     // injection.js 重建报文时保留文件字段结构
     fileParts: Array.isArray(args.fileParts) ? args.fileParts : [],
@@ -177,7 +182,8 @@ function buildHttpScanInput(url, args, parts) {
 }
 
 async function runSingleScanInner(sm, url, args) {
-  const parsedBody = args.body ? JSON.parse(args.body) : {};
+  // [D422] parseCliBody：GraphQL 裸查询 body（--graphql-body / -r application/graphql）返回 {}，其余 JSON.parse
+  const parsedBody = parseCliBody(args);
   // [JSON-BODY-FIX 2026-09-20] 判定本体在 cli/config.js 的 resolveBodyChannel（带完整理由注释）：
   // 含嵌套的 --body 走 jsonBody（引擎 _discoverJsonLeaves 取叶子路径），扁平 body 继续
   // bodyParams（urlencoded），既有行为不变。这里只负责接线与播报。
@@ -977,7 +983,7 @@ async function main() {
       // 结论是 inconclusive —— 批量里必须把这类目标单独点名，否则"100 个站点全绿"里可能
       // 有 30 个根本没连上。
       audit: (report) => (report?.points?.length === 0
-        ? '未发现可测注入点（一个检测请求都没发）：确认目标可达、URL 是否带参数，或改用 --body / --xml-body 指定注入面'
+        ? '未发现可测注入点（一个检测请求都没发）：确认目标可达、URL 是否带参数，或改用 --body / --xml-body / --graphql-body 指定注入面'
         : null),
     });
 

@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5548%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5570%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -262,7 +262,7 @@ npm run quality:all         # 全量质量校验
 | 协议形态与宿主钩子（[D199] 对标 sqlmap） | `--chunked`：请求体 `Transfer-Encoding: chunked` 分块发送（仅 HTTP/1.1 带体请求，h2 原生分帧无此语义）；`--skip-urlencode`：注入值不做百分号编码（自解码/二次解码网关；值里的 `&`/`#` 会改 query 结构，调用方自担）；`--skip-xmlencode`：XML/SOAP 注入值不做实体转义（默认转义保证 XML 结构完整）；`--skip-waf`：跳过 WAF 指纹识别/主动探测阶段（只省请求，检测中拦截判定与自适应重跑不变）；`--retry-on <正则>`：状态码命中即重试，复用 `--retries` 余量；`--crawl-exclude <正则>`：爬虫排除 URL（登出/危险动作页不入队不取页）；`--alert <命令>`：命中时执行宿主命令（**仅单目标模式**），只认命令行字面量，不进 `--config`/REST、不插值目标数据，命中条数与风险等级走 `SQLI_ALERT_FINDINGS` / `SQLI_ALERT_RISK` 环境变量 |
 | 补充检测与 WAF | `--no-sql` `--oob` `--oob-interactsh` `--oob-background` `--audit` `--ldap` `--xpath` `--identify-waf` `--active-waf-probe` `--advise` `--confirm-extreme` `--payload-file` |
 | 枚举与提取 | `--dump` `--dump-all` `--dbs` `--tables` `--banner` `--statements` `--procs` `--exclude` `--current-db` `--current-user` `--users` `--passwords` `--hostname` `--is-dba` `--search` `--common-tables` `--common-columns` `--where` `--param-del` `--dump-format` `--fetch-using` `--hex` |
-| 请求与会话扩展 | `--second-order` `--second-req` `--xml-body` `--xml-body-file` `--cert` `--postprocess` `--refresh-url` `--csrf-url` `--csrf-token` `--prefix` `--suffix` `--time-sec` `--mobile` |
+| 请求与会话扩展 | `--second-order` `--second-req` `--xml-body` `--xml-body-file` `--graphql-body` `--cert` `--postprocess` `--refresh-url` `--csrf-url` `--csrf-token` `--prefix` `--suffix` `--time-sec` `--mobile` |
 | 输出、流量与性能 | `--format` `--save-config` `--no-truncate` `--dump-file` `--csv-del` `--data-dir` `--traffic-file` `--traffic-max-body` `--parse-errors` `--delay` `--predict-output` `--skip-static` `--safe-url` `--safe-freq` `--safe-post` `--test-param` `--param-exclude` `--param-filter` `--ignore-code` `--abort-code` `--unstable` `--randomize` |
 | 安全护栏与授权 | `--authorized` `--confirm-destructive` `--confirm-form-writes` `--poc-redact-auth` `--no-poc-redact-auth` `--no-production-mode` `--no-xp-auto-enable` `--no-validation-skip` `--yes` `--allow-inconclusive` |
 | 已移除的占位参数（**收参数但不生效**，仅为兼容旧命令行） | `--no-escape` `--union-char` `--max` `--days` |
@@ -327,7 +327,7 @@ npm run quality:all         # 全量质量校验
 | `/api/sqlmap/start` | POST | 启动一次 sqlmap 桥接扫描 |
 | `/api/sqlmap/:id/events` | GET | sqlmap 扫描 SSE 事件流 |
 | `/api/sqlmap/:id/report` | GET | 取 sqlmap 扫描报告 |
-| `/api/sqlmap/:id/report/export` | GET | 导出 sqlmap 报告（`?format=json\|markdown\|md`；html/csv/sarif 属内置引擎渲染器，桥侧显式 400 而非静默降级） |
+| `/api/sqlmap/:id/report/export` | GET | 导出 sqlmap 报告（`?format=json\|markdown\|md\|html`；csv/sarif 属内置引擎渲染器，桥侧显式 400 而非静默降级） |
 | `/api/sqlmap/:id/diff` | GET | 与基线扫描比差异（`?base=<scanId>` → `added`/`removed`/`unchanged`；缺 base 或任一侧不存在 ⇒ 显式错误码，不返回空 diff） |
 | `/api/sqlmap/:id/stop` | POST | 停止 sqlmap 扫描 |
 
@@ -404,10 +404,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（807 个用例）
+# 前端测试（810 个用例）
 npm test
 
-# 服务端测试（4747 个用例）
+# 服务端测试（4766 个用例）
 cd server && npm test
 
 # 全部测试
@@ -419,8 +419,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 807/807 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4747 用例（4741 pass / 0 fail / 6 skip，并发口径 2026-12-20 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 前端测试: 810/810 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
+- 服务端测试: 4766 用例（4760 pass / 0 fail / 6 skip，并发口径 2026-12-20 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

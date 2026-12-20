@@ -68,6 +68,12 @@ describe('progressUtils.renderSecondary', () => {
     expect(screen.getByText('id')).toBeInTheDocument();
   });
 
+  it('[D421] sqlmap_vuln 带位置词时在参数名后显示（GET）', () => {
+    render(<>{renderSecondary(ev('sqlmap_vuln', 't', { param: 'id', technique: 'U', location: 'GET' }), t)}</>);
+    expect(screen.getByText('id')).toBeInTheDocument();
+    expect(screen.getByText('（GET）')).toBeInTheDocument();
+  });
+
   it('waf_detected 渲染厂商列表，无厂商时回退「未知」', () => {
     render(
       <>

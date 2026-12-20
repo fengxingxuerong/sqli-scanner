@@ -48,6 +48,16 @@ function firstTechnique(raw: string): TechniqueType | null {
   return key as TechniqueType | null;
 }
 
+// [D421] sqlmap 摘要块的位置词（GET / POST / COOKIE / (custom) HEADER / URI…）→ 报告注入点位置；
+// 缺失/未知回退 'url'（与 D412 旧口径一致，旧报告行为不变）。服务端 mapSqlmapLocation 同口径。
+function sqlmapPointLocation(raw: string | null | undefined): InjectionPoint['location'] {
+  const s = String(raw || '').toLowerCase();
+  if (s.includes('cookie')) return 'cookie';
+  if (s.includes('header')) return 'header';
+  if (s.includes('post') || s.includes('put') || s.includes('patch')) return 'body';
+  return 'url';
+}
+
 // 把 sqlmap 确认的注入参数映射成 InjectionPoint（报告摘要的「注入点」计数与检测摘要
 // 列表不再显示 0 个注入点；同一参数多种技术只算一个注入点）。
 function buildPoints(vulns: SqlmapVulnEntry[], dbms: DbmsType | null): InjectionPoint[] {
@@ -59,7 +69,7 @@ function buildPoints(vulns: SqlmapVulnEntry[], dbms: DbmsType | null): Injection
     seen.add(param);
     points.push({
       id: `sqlmap-${points.length + 1}`,
-      location: 'url',
+      location: sqlmapPointLocation(v.location),
       param,
       originalValue: '',
       confirmed: true,

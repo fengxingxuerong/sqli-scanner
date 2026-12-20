@@ -265,6 +265,8 @@ function applyTransportBaseArgs(a, args, next) {
   // XML 不是合法 JSON ⇒ 必须独立入口；--xml-body-file 便于多行 XML/SOAP 信封。
   if (a === '--xml-body') { args.xmlBody = next(); return true; }
   if (a === '--xml-body-file') { args.xmlBodyFile = next(); return true; }
+  // [D422] GraphQL 裸查询 body（application/graphql 原文）：与 --xml-body 同因，--body 是 JSON 解析。
+  if (a === '--graphql-body') { args.graphqlBody = next(); return true; }
   return false;
 }
 function applyChannelHeadersArgs(a, args, next) {
@@ -988,6 +990,12 @@ function applyMultipartBody(args, parsed) {
  * @param {string} ctForBody 抓包里声明的 Content-Type
  */
 function applyBodyToArgs(args, parsed, ctForBody) {
+  // [D422] GraphQL 裸查询 body：整串就是查询原文，不按 JSON/表单拆（-r 抓包装
+  // Content-Type: application/graphql 时自动走这里，此前整段 body 被静默丢弃 ⇒ 0 注入点）。
+  if (/application\/graphql/i.test(ctForBody) && String(parsed.body || '').trim()) {
+    args.graphqlBody = String(parsed.body);
+    return;
+  }
   if (/multipart\/form-data/i.test(ctForBody)) {
     applyMultipartBody(args, parsed);
     return;

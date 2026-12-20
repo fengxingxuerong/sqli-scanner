@@ -154,6 +154,9 @@ function applyRawRequestBody(next, parsed, contentType) {
   next._requestRawBody = parsed.body;
   if (/application\/json/i.test(contentType)) {
     next.body = parsed.body;
+  } else if (/application\/graphql/i.test(contentType)) {
+    // [D422] 原始请求是 GraphQL 裸查询（application/graphql）：此前不进任何 body 通道 ⇒ 0 注入点
+    next._requestGraphqlBody = parsed.body;
   } else if (Object.keys(parsed.bodyFields || {}).length) {
     next._requestBodyParams = { ...parsed.bodyFields };
   }
@@ -205,6 +208,10 @@ function attachRawRequest(args, target) {
   if (args._requestBodyParams && typeof args._requestBodyParams === 'object') {
     target.bodyParams = { ...(target.bodyParams || {}), ...args._requestBodyParams };
   }
+  // [D422] 原始抓包里的 GraphQL 裸查询 body
+  if (typeof args._requestGraphqlBody === 'string' && args._requestGraphqlBody.trim()) {
+    target.graphqlBody = args._requestGraphqlBody;
+  }
 }
 
 /**
@@ -214,6 +221,11 @@ function attachRawRequest(args, target) {
  */
 function attachBody(args, target) {
   if (typeof args.body !== 'string' || !args.body.trim()) return;
+  // [D422] GraphQL 裸查询 body（application/graphql）：整串是查询原文，不按 JSON 解析
+  if (/application\/graphql/i.test(args._contentType || declaredContentType(args))) {
+    target.graphqlBody = args.body;
+    return;
+  }
   let parsed;
   try { parsed = JSON.parse(args.body); }
   catch { throw new AppError(ErrorCode.INVALID_PARAM, 'body 必须是合法 JSON 字符串'); }
@@ -261,6 +273,10 @@ function baselineHeaders(args, target) {
   }
   if (target.jsonBody && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
     headers['Content-Type'] = 'application/json';
+  }
+  // [D422] GraphQL 裸查询 body 未声明 Content-Type 时兜底（已声明则原样保留）
+  if (target.graphqlBody && !Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
+    headers['Content-Type'] = 'application/graphql';
   }
   if (!target.jsonBody && (typeof args.body === 'string' && args.body.trim() || args._requestBodyParams) && Object.keys(target.bodyParams || {}).length) {
     headers['Content-Type'] ||= 'application/x-www-form-urlencoded';

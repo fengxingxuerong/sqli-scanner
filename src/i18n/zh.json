@@ -330,6 +330,8 @@
       "param": "参数 {{param}}",
       "unknownParam": "未知参数",
       "confirmedInjection": "sqlmap 确认注入",
+      "locationChip": "{{location}} 参数",
+      "titles": "细分类型：{{titles}}",
       "confirmedBadge": "已确认注入（sqlmap）",
       "rawHitLine": "原始命中行",
       "showRaw": "展开原始命中行",

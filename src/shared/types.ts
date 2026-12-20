@@ -659,6 +659,10 @@ export interface SqlmapVulnEntry {
   param: string | null;
   technique: string;
   raw: string;
+  /** [D421] 摘要块 `Parameter: id (GET)` 的位置词（GET/POST/COOKIE/(custom) HEADER/URI…）；旧报告无此字段 */
+  location?: string | null;
+  /** [D421] 摘要块每条 Type 的 Title（sqlmap 的细分类型说明）；旧报告无此字段 */
+  titles?: string[];
 }
 
 /** sqlmap 模式报告附加数据（桥 getReport 返回 {logs,vulns} 的包装） */

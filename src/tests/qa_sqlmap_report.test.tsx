@@ -142,6 +142,28 @@ describe('P0-U1 ReportPage sqlmap 报告分支', () => {
     // 漏洞列表标签页
     expect(screen.getByText(/漏洞列表/)).toBeTruthy();
   });
+
+  it('[D421] sqlmap 漏洞卡片显示参数位置与细分类型（Title）', async () => {
+    useScanStore.setState({
+      scanId: 'sq1',
+      report: wrapSqlmapReport('sq1', {
+        ...SQLMAP_RAW,
+        vulns: [{
+          param: 'id', technique: 'boolean-based blind', raw: "id=1' AND 1=1--",
+          location: 'GET', titles: ['OR boolean-based blind - WHERE or HAVING clause'],
+        }],
+      }, { targetUrl: 'http://target/app?id=1', method: 'GET' }),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/report/sq1']}>
+        <ReportPage />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('GET 参数')).toBeTruthy();
+    expect(screen.getByText(/细分类型：OR boolean-based blind - WHERE or HAVING clause/)).toBeTruthy();
+  });
 });
 
 // ===== ③ useScan.startScan：SqlmapConfig 新字段序列化 + 代理复用 =====

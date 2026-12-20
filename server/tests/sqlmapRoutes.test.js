@@ -60,7 +60,7 @@ test('POST /sqlmap/:id/stop 不存在时返回 SCAN_NOT_FOUND（不得报成功�
 import { bridge } from '../src/api/sqlmapRoutes.js';
 import {
   diffSqlmapVulns, renderSqlmapMarkdown, renderSqlmapHtml,
-  parseSqlmapSummaryBlock, createSqlmapVulnCollector,
+  parseSqlmapSummaryBlock, createSqlmapVulnCollector, mapSqlmapLocation,
 } from '../src/engine/sqlmapBridge.js';
 import { listenAppSafe } from './support/listenSafe.js';
 
@@ -228,6 +228,75 @@ test('★[D409] 摘要块缺失时用 is vulnerable 行兜底（不丢命中）'
   assert.equal(got.length, 1);
   assert.equal(got[0].param, 'id');
   assert.equal(got[0].technique, 'unknown');
+});
+
+test('★[D421] 摘要块解析补全：位置词 location 与每条 Type 的 Title', () => {
+  const v = parseSqlmapSummaryBlock([
+    'Parameter: id (GET)',
+    '    Type: boolean-based blind',
+    '    Title: OR boolean-based blind - WHERE or HAVING clause',
+    "    Payload: id=1' OR 1=1--",
+    '    Type: time-based blind',
+    '    Title: MySQL >= 5.0.12 AND time-based blind',
+    "    Payload: id=1' AND SLEEP(5)--",
+  ]);
+  assert.equal(v.location, 'GET');
+  assert.deepEqual(v.titles, [
+    'OR boolean-based blind - WHERE or HAVING clause',
+    'MySQL >= 5.0.12 AND time-based blind',
+  ]);
+  assert.equal(v.technique, 'boolean-based blind / time-based blind');
+  // 无括号位置词（旧输出/自定义请求）→ location 为 null、titles 为空数组，不崩不猜
+  const bare = parseSqlmapSummaryBlock(['Parameter: q', '    Type: time-based blind']);
+  assert.equal(bare.location, null);
+  assert.deepEqual(bare.titles, []);
+  assert.equal(parseSqlmapSummaryBlock(['Parameter: sid (COOKIE)', '    Type: union']).location, 'COOKIE');
+});
+
+test('★[D421] mapSqlmapLocation：GET/POST/COOKIE/HEADER/未知 → 注入点位置', () => {
+  assert.equal(mapSqlmapLocation('GET'), 'url');
+  assert.equal(mapSqlmapLocation('POST'), 'body');
+  assert.equal(mapSqlmapLocation('(custom) HEADER'), 'header');
+  assert.equal(mapSqlmapLocation('COOKIE'), 'cookie');
+  assert.equal(mapSqlmapLocation('URI'), 'url');
+  assert.equal(mapSqlmapLocation('PUT'), 'body');
+  assert.equal(mapSqlmapLocation(null), 'url');
+  assert.equal(mapSqlmapLocation(undefined), 'url');
+});
+
+test('★[D421] export html/markdown：报告元信息 + 参数位置 + 细分类型 + 逐条 Payload（不可信字段转义）', async () => {
+  bridge.scans.set('d421-exp', {
+    logs: [{ level: 'info', text: 'back-end DBMS: MySQL >= 5.6', ts: 't' }],
+    vulns: [{
+      param: 'id', location: 'GET', technique: 'boolean-based blind', raw: "id=1' AND 1=1--",
+      titles: ['OR boolean-based blind - <script>alert(2)</script>'],
+    }],
+    state: 'completed', startedAt: Date.now(), finishedAt: Date.now(),
+    target: { url: 'http://t.example/item?id=1', method: 'GET' },
+  });
+  try {
+    const server2 = await listenAppSafe(buildApp());
+    const { port } = server2.address();
+    try {
+      const html = await (await fetch(`http://127.0.0.1:${port}/sqlmap/d421-exp/report/export?format=html`)).text();
+      assert.match(html, /目标：http:\/\/t\.example\/item\?id=1/);
+      assert.match(html, /方法：GET/);
+      assert.match(html, /数据库：MySQL &gt;= 5\.6/);
+      assert.match(html, /#1 参数 id（GET）/);
+      assert.match(html, /细分类型：OR boolean-based blind - &lt;script&gt;/);
+      assert.ok(!html.includes('<script>alert(2)</script>'), 'titles 必须 HTML 转义');
+      const md = await (await fetch(`http://127.0.0.1:${port}/sqlmap/d421-exp/report/export?format=md`)).text();
+      assert.match(md, /- 目标：http:\/\/t\.example\/item\?id=1/);
+      assert.match(md, /- 数据库：MySQL >= 5\.6/);
+      assert.match(md, /\| id \| GET \| boolean-based blind \|/);
+      assert.match(md, /### 1\. 参数 id（GET）/);
+      assert.match(md, /- 细分类型：OR boolean-based blind/);
+      assert.match(md, /- Payload：/);
+      assert.match(md, /- 修复建议：/);
+    } finally {
+      await new Promise((r) => server2.close(r));
+    }
+  } finally { unseed('d421-exp'); }
 });
 
 // ── [D404] GET /sqlmap/:id/status：批量队列轮询用的轻量运行态 ──
