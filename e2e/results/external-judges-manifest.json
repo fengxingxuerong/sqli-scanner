@@ -1,8 +1,8 @@
 {
-  "generatedAt": "2026-12-19T15:53:11.961Z",
-  "head": "407295cc",
+  "generatedAt": "2026-12-20T12:53:41.209Z",
+  "head": "055183cd",
   "environment": {
-    "node": "v22.23.2",
+    "node": "v22.23.4",
     "platform": "win32",
     "arch": "x64"
   },

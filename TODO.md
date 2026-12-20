@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-20 批次 D420 · D419 改动后的外部裁判复核证据落盘
+
+- **背景**：D419 改了预筛选、有效性守卫、JSON 顶层多字段与 GET 空体归一，属核心引擎改动。改动后复跑三个第三方外部裁判，结果此前只写在 D419 的 TODO/CHANGELOG 条目与 `%TEMP%` 日志里，缺一份可追溯的落盘证据。
+- **证据**：新增 `e2e/results/external-recheck-2026-12-20.md`（环境、三裁判关键数字、可信度告警检查、三份 exit 行逐字誊写）；`docs/_claims-ledger.json` 新增 verified 声明 `external-judge-recheck-2026-12-20-d419`；`e2e/results/external-judges-manifest.json` 重生成（6/6 verified，head=055183cd）；`docs/质量台账.md` 重生成（54 条结论）。
+- **复核结果**：VAmPI 真值 2/2 + 同源 2/2 + 安全 0/5 + Bearer 未测 0；DVWA 真值 5/5 + 同源 1/1 + impossible 0 误报；Juice Shop 真值 2/2 + 同源 2/2 + 安全 0/4；三份 `run.mjs` 均 exit 0 / pass=true，日志零 `session_expired`/`target_error`/`inconclusive`/`结论不可信` 告警。
+- **边界**：只复跑三个裁判，非全量 43 套件；Benchmark / DVGA / VulnLab / extract-proof / oob-interactsh 沿用 D414 证据未重跑；单裁判声明仍指 D414 既有 id，新声明是汇总复核、不替代单裁判口径。
+
+---
+
 ## 2026-12-20 批次 D419 · 独立靶场暴露的四类缺陷修复（JSON 顶层多字段 / 登录表单预筛与 401 判定 / GET 空体 / 文案口径）
 
 - **背景**：用全新独立靶场（Python 标准库 + SQLite，项目此前从未见过）做能力测试，暴露四类问题：

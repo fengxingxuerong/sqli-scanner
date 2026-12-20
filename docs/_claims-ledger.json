@@ -501,6 +501,16 @@
       "refute_cmd": "node scripts/labs.mjs --up=benchmark-db,benchmark-app && node e2e/benchmark-lab/run.mjs —— 须 43/43 真值 + 0/24 安全误报 + {call} 4/4 检出 + 0/3 误报、exit 0；任一漏检/误报即转 refuted",
       "recheck_batch": "D414（2026-12-19）：外部靶场重建后复跑，清单重生成时用作 Benchmark 的现行 claim；同步修正旧 claim 的 `{call}` 口径。",
       "caveat": "Benchmark 是合成靶场（HSQLDB），74 条基线是官方标注 sqli 子集，43/43 与 {call} 4/4 不外推真实系统检出率；参数名形态依赖 testParamNames、header 形态依赖 testHeaders（opt-in）；本轮只复跑 74 条基线，178 条三份全量清单未重跑（沿用 2026-10-21 D115–D117 记录）；Tomcat 9.0.122 取自华为云镜像（SHA-512 与 Maven Central 一致）；Benchmark 未就绪时套件 SKIP 不计通过。"
+    },
+    {
+      "id": "external-judge-recheck-2026-12-20-d419",
+      "claim": "2026-12-20 真实靶场复核（D419 核心引擎改动后）：Juice Shop 真值 2/2 + 同源复检 2/2 + 安全 0/4；VAmPI 真值 2/2 + 同源复检 2/2 + 安全 0/5 + Bearer 5 端点未测 0；DVWA 真值 5/5 + 同源复检 1/1 + impossible 0 误报。三份 run.mjs 均 exit 0 / pass=true，日志中零 session_expired/target_error/inconclusive/结论不可信 告警 —— D419 改动的预筛选（401/403/406/429/503 不再走输入校验甄别）与有效性守卫（凭据字段 401 不再判会话失效）未引入回归或新的可信度误判。既有 verified 声明在 HEAD 055183cd 上仍成立。",
+      "status": "verified",
+      "evidence": "e2e/results/external-recheck-2026-12-20.md（本轮复跑汇总：环境、三裁判关键数字、可信度告警检查、三份 exit 行逐字誊写）；原始 stdout 日志为 %TEMP% 临时文件不入库；e2e/results/external-judges-manifest.json 已重生成（6/6 verified）。",
+      "refute_cmd": "node scripts/labs.mjs --up=mariadb,dvwa,vampi-vuln,vampi-safe,juice（juice 需 NODE22_EXE）; node e2e/vampi-lab/run.mjs && node e2e/dvwa-lab/run.mjs && node e2e/juice-shop-lab/run.mjs（三份均须 exit 0/pass=true、真值全中、安全 0 误报；任一转红即转 refuted）",
+      "lastReviewed": "2026-12-20",
+      "recheck_batch": "D419（2026-12-20）：核心引擎改动（预筛/有效性守卫/JSON 顶层多字段/GET 空体/文案）后的定向复核，确认三个第三方裁判无回归；不替代 D414 的全量 6 套件证据。",
+      "caveat": "只复跑三个裁判，非全量 43 套件；Benchmark / DVGA / VulnLab / extract-proof / oob-interactsh 沿用 D414 证据未重跑；样本小（Juice 2 + VAmPI 2 + DVWA 5），不外推通用检出率；工作区改动已全部提交（HEAD 055183cd）。"
     }
   ]
 }
