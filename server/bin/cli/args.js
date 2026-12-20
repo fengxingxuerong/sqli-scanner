@@ -143,6 +143,12 @@ const OPTIONAL_VALUE_FLAGS = new Map([
   // [D202 对标 sqlmap --os/--encoding/--charset] 三个值型「强制面」：
   //   os=windows|linux（覆盖 UDF 平台/指纹标注）、encoding=页面字符集标签、
   //   charset=盲注字节提取的候选字符集。缺值落 true ⇒ buildConfig 硬拒。
+  // [D423 对标 sqlmap -v/--verbose 与 --tor-type] 详细度 0-6 与 Tor 代理类型。
+  //   走本表而非 if 链：applyOutputMiscArgs 圈复杂度已贴 15 上限（与 --load-cookies 同因）。
+  //   值型不带值落 true ⇒ buildConfig 硬拒（--tor-type）/按 1 处理（-v）。
+  ['-v', 'verbose'],
+  ['--verbose', 'verbose'],
+  ['--tor-type', 'torType'],
   ['--os', 'os'],
   ['--encoding', 'encoding'],
   ['--charset', 'charset'],
@@ -386,6 +392,22 @@ function applyScopeAuthzArgs(a, args, next) {
   return false;
 }
 
+/**
+ * [D423] --rate 数值解析：**显式 0 = 不限速**（与 REST `ratePerSec:0`、`--req-rate 0`、
+ * 引擎 TokenBucket「<=0 不限速」同义；help/verify 的 COMMON_CLI_ARGS 都按 0=不限速用）。
+ * 旧实现 `Number(next()) || 默认值` 把 0 当 falsy 回落成 10 req/s —— 同一专属靶场对比
+ * sqlmap（无隐式限速，2.3s/靶点）时我方 10-16s 的真因就是它，不是引擎慢。
+ * 非法/缺值/负数仍回落默认值（不把 NaN 或负速率传进配置）。上限对齐 TokenBucket 10000。
+ * @param {string|undefined} raw 旗标后的原始实参
+ * @returns {number}
+ */
+function parseRateLimit(raw) {
+  if (raw === undefined || raw === null || raw === '') return SHARED_SCAN_DEFAULTS.ratePerSec;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return SHARED_SCAN_DEFAULTS.ratePerSec;
+  return Math.min(n, 10000);
+}
+
 /** 认证与性能格式（子族：--auth/速率·格式 与 网络·性能·协议层/--help） */
 function applyPerfFormatArgs(a, args, next) {
   if (applyAuthFormatArgs(a, args, next)) return true;
@@ -394,7 +416,7 @@ function applyPerfFormatArgs(a, args, next) {
 function applyAuthFormatArgs(a, args, next) {
   if (a === '--auth') { args.auth = next(); return true; }
   if (a === '--auth-type') { args.authType = next(); return true; }
-  if (a === '--rate' || a === '--ratePerSec') { args.ratePerSec = Number(next()) || SHARED_SCAN_DEFAULTS.ratePerSec; return true; }
+  if (a === '--rate' || a === '--ratePerSec') { args.ratePerSec = parseRateLimit(next()); return true; }
   if (a === '--threads' || a === '--concurrency-det') { args.concurrencyDet = Number(next()) || SHARED_SCAN_DEFAULTS.concurrency; return true; }
   if (a === '--format' || a === '-f') { args.format = next(); return true; }
   if (a === '--out' || a === '-o') { args.out = next(); return true; }
@@ -528,6 +550,8 @@ function applyCsrfParamArgs(a, args, next) {
   if (a === '--csrf-refresh') { args.csrfRefreshFreq = Number(next()) || 50; return true; }
   // [D379 对标 sqlmap --csrf-data] 取 token 的 POST 附加表单体
   if (a === '--csrf-data') { args.csrfData = next(); return true; }
+  // [D423 对标 sqlmap --csrf-retries] 取 token 失败/缺失时的重试次数（0-10，默认 0）
+  if (a === '--csrf-retries') { args.csrfRetries = Number(next()) || 0; return true; }
   if (a === '--skip') { args.skipParams = String(next()).split(',').map((s) => s.trim()).filter(Boolean); return true; }
   // [D41 2026-10-11 对标 sqlmap -p] 只测指定参数（逗号分隔；config.js → config.testParameter）
   if (a === '-p' || a === '--test-param') { args.testParam = next(); return true; }

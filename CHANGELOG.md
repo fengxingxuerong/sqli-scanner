@@ -7,8 +7,30 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-当前没有未发布批次（最近一次发版见下方版本段落）。
+**本段覆盖 1 个批次（D423–D423，2026-12-21 → 2026-12-21）**。正文按时间倒序排列；
+下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
+（被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
+`node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
+
+| 批次 | 日期 | 主题 |
+|---|---|---|
+| D423 | 12-21 | 对比 sqlmap 后的性能修复（`--rate 0`）与 P3 长尾三项（`--tor-type` / `--csrf-retries` / `-v`） |
 <!-- changelog-index:end -->
+
+### 2026-12-21 批次 D423 · 对比 sqlmap 后的性能修复（`--rate 0`）与 P3 长尾三项（`--tor-type` / `--csrf-retries` / `-v`）
+
+- **背景**：在专属靶场对 sqlmap 1.10.12 做同题对比时发现：`verify.mjs` 传 `--rate 0`（名义不限速）的实际耗时 10-16s/靶点，而 sqlmap（`--threads 4`、无限速）只要 2.3s。定位到 `server/bin/cli/args.js` 的 `Number(next()) || SHARED_SCAN_DEFAULTS.ratePerSec` 把显式 `0` 当 falsy 回落成 10 req/s —— 引擎 TokenBucket 本就支持 0=不限速，REST `ratePerSec:0` 与 `--req-rate 0` 也都是不限速，只有 CLI `--rate 0` 被吃掉。修复后同一靶点 15.9s → 1.03s（15×），不是引擎慢，是解析 bug。
+- **性能修复**（`server/bin/cli/args.js`）：新增 `parseRateLimit()`：显式 `0`=不限速（上限 10000；缺值/非法/负数仍回落默认 10）；`help.js` 的 `--rate` 文案补「0=不限速」。
+- **双引擎同题对比**（`e2e/dedicated-lab/sqlmap-compare.mjs`）：由「只跑 sqlmap」扩为同一轮跑两方——我方 CLI 复用 `targets.mjs` 的 `COMMON_CLI_ARGS` + 靶点 `cli`（`--out` 临时报告读命中/漏洞数/请求数/墙钟），sqlmap 保持各注入面最佳配置（`--dbms SQLite --threads 4`）。汇总新增 `oursVulnHits` / `oursMissed` / `oursFalsePositives` / `oursTotalMs` / `oursTotalRequests`（旧字段保留兼容）。实测（2026-12-21，本机 8140 专属靶场）：我方 **8/8 注入面（含 sqlmap 无通道的二阶）**、安全对照 0/3 误报、合计 11.6s / 1444 请求；sqlmap 7/7（二阶 skip）、安全对照 0/3、合计 24.4s → 同题总耗时约 2.1× 更快（单靶点 1.0-1.2s vs 2.2-3.2s）。
+- **`--tor-type <socks5|socks4|http>`**（对标 sqlmap `--tor-type`）：`args.js` 走 `OPTIONAL_VALUE_FLAGS`（不加分支，守住 `applyOutputMiscArgs` 圈复杂度 15 上限）；`config.js applyTorUaAndDumpOpts` 校验并生成对应 scheme 的 `config.proxy`（`socks5://127.0.0.1:9050` 默认）；单给 `--tor-type` 没给 `--tor`、或值非法 ⇒ 硬拒（「传了没生效」红线）；显式 `--proxy` 优先不覆盖。
+- **`--csrf-retries <0-10>`**（对标 sqlmap `--csrf-retries`）：`csrfKeeper.js` 拆 `fetchTokenAttempt` + `fetchTokenFrom` 重试循环（页面无 token / 取页抛错均重试；全部失败才在首次取页打 warn，重试成功不打误报；默认 0 = 旧行为）；`clampCsrfRetries` 夹 0-10；接线：`args.js` 解析、`config.js`（`applyCsrfRetriesOpt`，拆出守复杂度）、`configFile.js` 登记、`defaults.js` 默认 0、`scanRoutes.js` `KNOWN_CFG_KEYS`、`scalarsCore.js` `applyCsrfGuard` 0-10、`scanClient.js` 传入 `withCsrf`。
+- **`-v, --verbose <0-6>`**（对标 sqlmap `-v`，底账记 `part:--verbose`）：`logger.js` 增 `setVerbosity(v)`（0=error、1=info 默认、2-6=debug；只调 Console 传输与 logger.level，文件日志固定 warn）；`cli.js prepareScan` 调 `applyVerbosity`；`args.js` 走 `OPTIONAL_VALUE_FLAGS`（`-v`/`--verbose`）。sqlmap 3-6 的 payload/请求/响应逐级报文分档**未单设四级通道**，2 以上统一放开 debug（不冒充逐级对位）。
+- **底账**：`scripts/sqlmap-parity.mjs` 更新 `STATUS`/`NOTES`/`PLAN` 后 `--write` → 分母 242，缺口 **32 → 29**（`--tor-type`、`--csrf-retries` → `ok`；`-v` → `part:--verbose`，从 D204 长尾计划移除三项）。
+- **测试**：新增 `server/tests/d423.longtail.test.js` 9 例（`--rate 0` 语义/非法值/夹取；`--tor-type` 三 scheme + 单给硬拒 + 非法值 + `--proxy` 优先；`--csrf-retries` 解析/透传/夹取/缺 token 重试/抛错重试/耗尽降级/默认 0 零回归；`-v` 映射与非法值）；`configWhitelist.passthrough.test.js` 补 `csrfRetries` 成对透传守卫；CLI 实测 `-v 0` 静音、`--tor-type` 缺 `--tor` 硬拒、`--csrf-retries 2` 真机扫描命中。
+- **文档**：`README.md` 旗标表补 `--tor-type` / `--csrf-retries` / `--verbose`；`server/bin/cli/help.js` 三处说明；`docs/sqlmap-对标底账.md` 与 `docs/_sqlmap-parity.json` 重生成。
+- **测试健壮性**：`server/tests/oobDetector.test.js` 回连端口由写死 `19010` 改为运行时取空闲端口（宿主机跑着 Clash/mihomo 占 19010 时 `listen EACCES` 坏 3 条用例，与代码无关的环境冲突）；`src/tests/scanConfig.contract.test.ts` 的 `KNOWN_MISSING_UI_KEYS` 登记 `csrfRetries`（CLI 对标键，本批不接面板）。
+- **收口**：`npm run facts:refresh:fast` → 前端 810 / 服务端 4775 用例（4769 pass / 0 fail / 6 skip，徽章 5579），`docs/_facts.json` / `docs/质量台账.md` / README 同步；`npm run gate:fast` **25/25 通过**（164.8s，超 150s 预算仅打标）；`npm run gate:close` **57/57 通过**（含 server-coverage 596.6s）。
+- **边界**：`--tor-type` 端口仍固定 9050（`--tor-port` 仍为 part:--tor，不在本批）；`--csrf-retries` 只重试「取 token 页」，不重试带 token 后的业务请求；`-v` 3-6 不等价于 sqlmap 的逐级 HTTP 报文输出；对比数字为本地专属靶场（SQLite/10 靶点）观测，不外推通用检出率。
 
 ## [1.4.3] - 2026-12-21
 

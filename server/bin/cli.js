@@ -10,7 +10,7 @@ import './cli/mcpStrictEnv.js';
 // 事件经 eventBus 订阅转控制台进度输出，扫描结束打印报告到 stdout 并可按 --format 导出到文件。
 import { ScanManager } from '../src/engine/ScanManager.js';
 import * as eventBus from '../src/core/eventBus.js';
-import { logger } from '../src/core/logger.js';
+import { logger, setVerbosity } from '../src/core/logger.js';
 // 终端控制序列消毒（拖库结果与 os-shell 回显都是目标可控字节流）
 import { sanitizeForTerminal } from '../src/core/terminalSafe.js';
 // 对标 sqlmap -r：解析 Burp/curl 文本请求文件（parseRequestFile 在 args.js 消费）
@@ -775,9 +775,21 @@ async function prepareScan(args) {
   // 相对路径由 setter 按当前工作目录解析。无条件调用（setter 自己忽略 undefined），
   // 以免给 main() 增加分支/行数（complexity 门禁按函数体行数与圈复杂度双重卡）。
   scanLedger.setLedgerDirOverride(args.dataDir);
+  // [D423 对标 sqlmap -v/--verbose] 控制台详细度（0=仅报错 1=info 默认 2+=debug）
+  applyVerbosity(args);
   setupTrafficLog(args);
   applySqlFile(args);
   if (args.checkInternet) await checkInternet();
+}
+
+/**
+ * [D423 对标 sqlmap -v/--verbose] 控制台详细度：0=仅报错 1=info（默认）2+=debug。
+ * 非法值静默保持默认（不阻断扫描）。只动本次 CLI 进程的控制台输出。
+ * @param {any} args CLI 参数
+ * @returns {void}
+ */
+function applyVerbosity(args) {
+  if (args.verbose !== undefined) setVerbosity(args.verbose);
 }
 
 async function main() {

@@ -177,6 +177,9 @@ function applyCsrfGuard(config, cfg, scopeRules) {
       if (typeof cfg.csrfData === 'string' && cfg.csrfData.trim()) {
         config.csrfData = clampStr(cfg.csrfData.trim(), '', 4096);
       }
+      // [D423 对标 sqlmap --csrf-retries] 取 token 失败/缺失时的重试次数（0-10；0=只取一次）
+      const csrfRetries = pickInt(cfg, 'csrfRetries', defaults.csrfRetries, 0, 10);
+      if (csrfRetries !== undefined) config.csrfRetries = csrfRetries;
     }
   }
 }

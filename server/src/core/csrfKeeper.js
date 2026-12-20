@@ -55,6 +55,17 @@ const clampFreq = (v) => {
 };
 
 /**
+ * [D423 对标 sqlmap --csrf-retries] 取 token 失败/缺失时的重试次数（0-10，默认 0）。
+ * 0 = 只取一次（旧行为，零回归）。
+ * @param {*} v
+ * @returns {number}
+ */
+export const clampCsrfRetries = (v) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 10) : 0;
+};
+
+/**
  * [D279] 从 csrfUrl 取页并提取 token（模块级：取页是独立职责，拆出以控 withCsrf 体量）。
  * 失败静默降级为「无 token 照扫」，但首次失败打 warn——静默到扫完全无 token 比明确告警更危险。
  * @param {object} client 内层视图（取页请求经它发出，走同一条 SSRF/限速链）
@@ -81,24 +92,50 @@ function tokenPageRequest(cfg, opts) {
   };
 }
 
-async function fetchTokenFrom(client, cfg, state, opts) {
+/**
+ * [D423] 单次取 token 尝试（从 fetchTokenFrom 拆出，供 --csrf-retries 重试循环复用）。
+ * @returns {Promise<{ok:boolean, kind?:'missing'|'error', message?:string}>}
+ */
+async function fetchTokenAttempt(client, cfg, state, opts) {
   try {
     const res = await client.request(tokenPageRequest(cfg, opts));
     const hit = extractCsrfToken(res?.data ?? '', cfg.csrfTokenName);
-    if (hit) {
-      state.token = hit;
-      if (!state.fetched) {
-        state.fetched = true;
-        logger.info(`[csrf] token 已获取（${hit.name}，长度 ${hit.value.length}）`);
-      }
-    } else if (!state.fetched) {
-      state.fetched = true;
-      logger.warn(`[csrf] csrfUrl 响应中未找到 token（name=${cfg.csrfTokenName || '自动探测'}）——将以无 token 继续扫描`);
-    }
-  } catch (e) {
+    if (!hit) return { ok: false, kind: 'missing' };
+    state.token = hit;
     if (!state.fetched) {
       state.fetched = true;
-      logger.warn(`[csrf] csrfUrl 取页失败（${e.message}）——将以无 token 继续扫描`);
+      logger.info(`[csrf] token 已获取（${hit.name}，长度 ${hit.value.length}）`);
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, kind: 'error', message: e.message };
+  }
+}
+
+/**
+ * 取 token：失败或页面无 token 时按 csrfRetries 重试（默认 0 = 只取一次，旧行为）。
+ * 只有全部尝试都失败才在首次取页时打 warn（重试成功则不打误报）。
+ * @param {object} client 内层视图
+ * @param {{csrfUrl:string, csrfTokenName?:string, csrfMethod?:string, csrfData?:string, csrfRetries?:number}} cfg
+ * @param {{token:object|null, fetched:boolean}} state
+ * @param {object} [opts]
+ */
+async function fetchTokenFrom(client, cfg, state, opts) {
+  const retries = clampCsrfRetries(cfg.csrfRetries);
+  for (let attempt = 0; attempt <= retries; attempt += 1) {
+    const r = await fetchTokenAttempt(client, cfg, state, opts);
+    if (r.ok) return;
+    if (attempt < retries) {
+      logger.info(`[csrf] 取 token 未成功（${r.kind === 'missing' ? '页面无 token' : '请求失败'}），重试 ${attempt + 1}/${retries}`);
+      continue;
+    }
+    if (!state.fetched) {
+      state.fetched = true;
+      if (r.kind === 'missing') {
+        logger.warn(`[csrf] csrfUrl 响应中未找到 token（name=${cfg.csrfTokenName || '自动探测'}）——将以无 token 继续扫描`);
+      } else {
+        logger.warn(`[csrf] csrfUrl 取页失败（${r.message}）——将以无 token 继续扫描`);
+      }
     }
   }
 }
@@ -131,7 +168,7 @@ function makeCsrfHeadView(client, api) {
 /**
  * 包装扫描级 httpClient 视图：每请求自动携带/定期刷新 CSRF token。
  * @param {object} client 原始 httpClient 视图（request/headRequest）
- * @param {{csrfUrl:string, csrfTokenName?:string, csrfMethod?:string, csrfData?:string, refreshFreq?:number}} cfg
+ * @param {{csrfUrl:string, csrfTokenName?:string, csrfMethod?:string, csrfData?:string, csrfRetries?:number, refreshFreq?:number}} cfg
  */
 export function withCsrf(client, cfg) {
   // refreshFreq 是内部形参名：入口键是 csrfRefreshFreq（REST/CLI），scanClient 传入时改名。

@@ -1,11 +1,23 @@
 // OobDetector 单元测试：模拟目标带外回连验证 vulnerable=true；未启动抛 OOB_DISABLED
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import net from 'node:net';
 import { OobDetector } from '../src/engine/detectors/OobDetector.js';
 import { oobReceiver } from '../src/core/oobReceiver.js';
 import { ErrorCode } from '../src/core/errors.js';
 
-const PORT = 19010;
+// [D423 测试健壮性] 端口改为运行时取空闲值：此前写死 19010，宿主机若跑着 Clash/mihomo
+// （mixed-port 常设 19010，0.0.0.0 绑定）时 listen 直接 EACCES，3 条 OOB 用例全红——
+// 是环境端口冲突而非代码回归；用例断言不变。
+const PORT = await new Promise((resolve, reject) => {
+  const s = net.createServer();
+  s.unref();
+  s.once('error', reject);
+  s.listen(0, '127.0.0.1', () => {
+    const p = s.address().port;
+    s.close(() => resolve(p));
+  });
+});
 const CALLBACK_BASE = `127.0.0.1:${PORT}`;
 const OOB_CFG = { enabled: true, callbackBase: CALLBACK_BASE, httpPort: PORT, timeoutMs: 2000 };
 

@@ -309,6 +309,7 @@ function wrapSessionLayers(view, scanId, cfg, target) {
       csrfTokenName: cfg.csrfTokenName,
       csrfMethod: cfg.csrfMethod,
       csrfData: cfg.csrfData,
+      csrfRetries: cfg.csrfRetries,
       refreshFreq: cfg.csrfRefreshFreq,
     }));
   }

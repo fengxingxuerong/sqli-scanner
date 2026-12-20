@@ -698,6 +698,19 @@ function applyDumpRangeAndSessionUrls(config, args) {
     if (args.csrfRefreshFreq > 0) config.csrfRefreshFreq = Math.min(args.csrfRefreshFreq, 10000);
     // [D379 对标 sqlmap --csrf-data] 取 token POST 的附加表单体
     if (typeof args.csrfData === 'string' && args.csrfData.trim()) config.csrfData = args.csrfData.trim().slice(0, 4096);
+    // [D423 对标 sqlmap --csrf-retries] 取 token 失败/缺失时的重试次数（0-10；0=只取一次）
+    applyCsrfRetriesOpt(config, args);
+  }
+}
+
+/**
+ * [D423 对标 sqlmap --csrf-retries] 仅正数写入（0/缺省=默认，零回归）；上限 10。
+ * 拆出以守住 applyDumpRangeAndSessionUrls 的圈复杂度基线（调用语句不加分支）。
+ * @param {object} config @param {any} args
+ */
+function applyCsrfRetriesOpt(config, args) {
+  if (Number.isFinite(args.csrfRetries) && args.csrfRetries > 0) {
+    config.csrfRetries = Math.min(10, Math.floor(args.csrfRetries));
   }
 }
 
@@ -730,7 +743,21 @@ function applySkipAndRequestLayer(config, args) {
  * @param {object} config 目标 config（原地写）
  * @param {object} args CLI 参数
  */
+/** [D423] --tor-type 合法值（与 sqlmap --tor-type 的 SOCKS4/SOCKS5/HTTP 对齐） */
+const TOR_TYPES = new Set(['socks4', 'socks5', 'http']);
+
 function applyTorUaAndDumpOpts(config, args) {
+  // [D423 对标 sqlmap --tor-type] Tor 出口类型：socks4/socks5/http（sqlmap 三选一），仅与 --tor 同用。
+  // 传了 --tor-type 却没开 --tor ⇒ 硬拒（「传了没生效」红线：不能假装配置了代理实际直连）。
+  // 值来自 OPTIONAL_VALUE_FLAGS（无分支解析）：转小写后校验，缺值 true 自然落入非法值分支。
+  if (args.torType !== undefined) {
+    const torType = String(args.torType).toLowerCase();
+    if (!TOR_TYPES.has(torType)) {
+      throw new Error(`--tor-type 仅支持 socks4 / socks5 / http（收到 ${JSON.stringify(args.torType)}）`);
+    }
+    if (!args.tor) throw new Error('--tor-type 需要与 --tor 同用（当前未启用 Tor 出口）');
+    if (!config.proxy) config.proxy = `${torType}://127.0.0.1:9050`;
+  }
   if (args.tor && !config.proxy) config.proxy = 'socks5://127.0.0.1:9050';
   if (args.mobile) patchGroup(config, 'wafEvasion', { randomUA: 'mobile' });
   if (args.randomAgent && !args.mobile) patchGroup(config, 'wafEvasion', { randomUA: 'desktop' });

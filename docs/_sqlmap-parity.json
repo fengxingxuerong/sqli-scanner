@@ -4,15 +4,15 @@
   "sqlmapVersion": "1.10.12",
   "stats": {
     "total": 242,
-    "ok": 133,
+    "ok": 135,
     "alias": 32,
-    "part": 11,
+    "part": 12,
     "auto": 3,
-    "gap": 32,
+    "gap": 29,
     "out": 31,
     "gapP1": 0,
     "gapP2": 0,
-    "gapP3": 32
+    "gapP3": 29
   },
   "groups": [
     {
@@ -313,11 +313,11 @@
         },
         {
           "opt": "--tor-type",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "仅 socks5；socks4/http 代理类型未暴露为独立开关"
+          "note": null
         },
         {
           "opt": "--check-tor",
@@ -449,11 +449,11 @@
         },
         {
           "opt": "--csrf-retries",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "取 token 失败的重试次数未暴露"
+          "note": null
         },
         {
           "opt": "--force-ssl",
@@ -2012,11 +2012,11 @@
         },
         {
           "opt": "-v",
-          "kind": "gap",
-          "ours": null,
-          "priority": "P3",
+          "kind": "part",
+          "ours": "--verbose",
+          "priority": null,
           "reason": null,
-          "note": "日志详细度无 CLI 开关（级别走环境变量/配置），与 sqlmap -v 0-6 的逐级详细度不对位"
+          "note": "[D423] -v/--verbose 0-6 已接：0=error、1=info（默认）、2-6=debug（只调控制台，文件日志固定 warn）；sqlmap 3-6 的 payload/请求/响应逐级报文分档未单设四级通道"
         },
         {
           "opt": "-z",
@@ -2044,7 +2044,6 @@
       "items": [
         "--ignore-timeouts",
         "--safe-req",
-        "--csrf-retries",
         "--openapi",
         "--openapi-base",
         "--openapi-tags",
@@ -2071,8 +2070,6 @@
         "--binary-fields",
         "--proxy-file",
         "--proxy-freq",
-        "--tor-type",
-        "-v",
         "--dbms-cred"
       ]
     }

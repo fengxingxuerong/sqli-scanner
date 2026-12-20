@@ -133,7 +133,9 @@ const LOG_PATH = NO_FILE_LOG ? null : resolveLogPath();
 
 // 日志器：控制台 + 文件（warn 级别以上落盘）
 // [P0-FIX] 文件日志加轮转：maxsize 10MB × maxFiles 5，防止长驻进程日志无界增长
-const transports = [new winston.transports.Console()];
+// [D423] 控台传输单独持引用：-v/--verbose 只调它，文件日志固定 warn 不受影响
+const consoleTransport = new winston.transports.Console();
+const transports = [consoleTransport];
 if (LOG_PATH) {
   const fileTransport = new winston.transports.File({
     filename: LOG_PATH,
@@ -165,3 +167,23 @@ export const logger = winston.createLogger({
 });
 
 export default logger;
+
+/**
+ * [D423 对标 sqlmap -v/--verbose] 详细度 0-6 → 控制台日志级别：
+ *   0 = error（仅报错）｜1 = info（默认档）｜2-6 = debug（引擎调试日志）。
+ * sqlmap 的 3-6 是 payload / HTTP 请求 / 响应头 / 响应体逐级明细；本工具不单设这四级通道，
+ * 2 以上统一放开 debug（如实标注为异构等价，不冒充逐级对位）。
+ * 只动 Console 传输；文件日志固定 warn（落盘口径不随终端刷屏级别漂移）。
+ * @param {number|string} v 0-6（越界夹到 0/6；非数字不生效）
+ * @returns {string|null} 实际生效的级别，未生效返回 null
+ */
+export function setVerbosity(v) {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n)) return null;
+  const level = n <= 0 ? 'error' : n === 1 ? 'info' : 'debug';
+  consoleTransport.level = level;
+  // winston 的 logger.level 仍会先过一道：放开到 debug 时同步抬 logger.level，
+  // 文件传输自带 level:'warn' 不受影响。
+  logger.level = level === 'error' ? 'info' : level;
+  return level;
+}

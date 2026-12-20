@@ -261,6 +261,8 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
    --csrf-method <m>        取页方法（默认 GET）
    --csrf-refresh <n>       每 n 个请求刷新一次 token（默认 50）
    --csrf-data <data>       取 CSRF token 的附加表单体（urlencoded，配合 --csrf-method POST）
+   --csrf-retries <n>       取 token 失败/页面无 token 时的重试次数（0-10，默认 0=只取一次；
+                            对标 sqlmap --csrf-retries）
    --skip <params>          排除指定参数不测（逗号分隔参数名，对标 sqlmap --skip）
   -D, --db <dbname>         数据库（枚举目标）
   -T, --table <tablename>   表（枚举目标）
@@ -334,8 +336,10 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   --auth-type <Basic|Digest|NTLM>  认证类型（默认 Basic；Digest 走 RFC 7616 挑战-响应；
                              NTLM 走 Type1-3 握手（引擎完整实现），凭据用 DOMAIN\\user:pass
                              形态对齐 sqlmap --auth-cred，domain 可省略）
-  --rate <n>                 限速 req/s（默认 10，与引擎/REST/UI 同一默认值）
+  --rate <n>                 限速 req/s（默认 10；**0=不限速**，与 REST ratePerSec:0 同义）
   --threads <n>              检测并发数（默认 4）；别名 --concurrency-det（同义）
+  -v, --verbose <0-6>        控制台日志详细度（对标 sqlmap -v）：0=仅报错，1=info（默认），
+                             2-6=debug（引擎调试日志；不做 sqlmap 那样的逐级 HTTP 报文分档）
   -f, --format <fmt>         报告格式 json|csv|markdown|md|html|sarif|db-json（默认 json）。
                              md = markdown 别名；sarif = SARIF 2.1.0（GitHub Security/DefectDojo）；
                              db-json = 仅拖库数据（库/表/列/行，扩展名 db.json，与 REST 导出同源）。
@@ -438,6 +442,8 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   --predict-output          启用常见值缓存预测（默认已开，显式覆盖用）
   --skip-static             跳过静态参数预筛
   --tor                     走 Tor（默认 socks5://127.0.0.1:9050）
+  --tor-type <t>            Tor 代理类型：socks5（默认）/ socks4 / http（须与 --tor 同用；
+                            对标 sqlmap --tor-type；已显式 --proxy 时不覆盖）
   --check-tor               先校验 Tor 出口（请求 check.torproject.org 确认匿名化生效）再扫描
   --check-internet          开扫前做本机联网自检（[D242] 对标 sqlmap --check-internet）：TCP 探
                             1.1.1.1:53 / 223.5.5.5:53，任一通即有网。**只警告不阻断**（内网/离线

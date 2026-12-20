@@ -45,15 +45,15 @@ export function buildKnownArgKeys(parseArgsFn) {
     'forms', 'crawl', 'sessionFile', 'timeSec', 'delay', 'delaySec', 'maxRequests', 'reqRate',
     'startRow', 'stopRow', 'safeUrl', 'safeFreq', 'safePost', 'proxyBypassLocal',
     // —— CSRF/认证/网络 ——
-    'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData', 'skipParams',
-    'tor', 'mobile', 'retries', 'httpTimeoutMs', 'refreshUrl', 'refreshToken', 'refreshField',
+    'csrfUrl', 'csrfTokenName', 'csrfMethod', 'csrfRefreshFreq', 'csrfData', 'csrfRetries', 'skipParams',
+    'tor', 'torType', 'mobile', 'retries', 'httpTimeoutMs', 'refreshUrl', 'refreshToken', 'refreshField',
     'requestScript', 'clientCert', 'xmlBody', 'xmlBodyFile', 'graphqlBody',
     // —— [D52] 响应解密脚本（与 requestScript 对偶）——
     'postprocess',
     // —— [D53] 时间提取基线漂移重采样间隔 ——
     'timeBaselineEvery',
     // —— 入口控制 ——
-    'advise', 'yes',
+    'advise', 'yes', 'verbose',
     // —— [D41] 注入点筛选三件套 / 配置档案 ——
     'testParam', 'paramExclude', 'paramFilter', 'configFile', 'saveConfigFile',
     // —— [D42] 对标 sqlmap 四件 + --verify 开关 ——

@@ -139,7 +139,7 @@ export const STATUS = {
   '--proxy-freq': 'gap:P3',
   '--tor': 'ok',
   '--tor-port': 'part:--tor',
-  '--tor-type': 'gap:P3',
+  '--tor-type': 'ok',
   '--check-tor': 'ok',
   '--delay': 'ok:--delay-sec',
   '--timeout': 'ok:--http-timeout',
@@ -160,7 +160,7 @@ export const STATUS = {
   '--csrf-method': 'ok',
   // [D379] 取 token 的 POST 附加表单体（csrfKeeper fetchTokenFrom）
   '--csrf-data': 'ok',
-  '--csrf-retries': 'gap:P3',
+  '--csrf-retries': 'ok',
   '--force-ssl': 'ok',
   '--chunked': 'ok',
   '--hpp': 'ok',
@@ -399,7 +399,7 @@ export const STATUS = {
   '-p': 'ok:--test-param',
   '-s': 'part:--session-file',
   '-t': 'ok:--traffic-file',
-  '-v': 'gap:P3',
+  '-v': 'part:--verbose',
   '-z': 'out:sqlmap 助记符缩写语法；本仓要求显式长旗标（可读与可审计优先）',
   '-hh': 'out:本仓 --help 即全量清单，不分基础/高级两段',
 };
@@ -435,10 +435,8 @@ export const NOTES = {
   '--proxy-file': '代理池轮换（每请求换出口）未实现；--proxy 只有单出口',
   '--proxy-freq': '配合代理池的换出口频率未实现（与 --proxy-file 同批）',
   '--tor-port': 'Tor 端口固定 9050，无旗标覆盖（wafEvasion 可配但无 CLI 面）',
-  '--tor-type': '仅 socks5；socks4/http 代理类型未暴露为独立开关',
-  '--safe-req': '保活请求无法整请求导入（带认证头的保活页）',
-  '--csrf-retries': '取 token 失败的重试次数未暴露',
-  // [D199 2026-11-04] 上四条缺口说明随实现落地作废（retry-on / skip-urlencode /
+    '--safe-req': '保活请求无法整请求导入（带认证头的保活页）',
+    // [D199 2026-11-04] 上四条缺口说明随实现落地作废（retry-on / skip-urlencode /
   // skip-xmlencode / chunked）；保留空缺而不是留着「当前无」的过期描述。
   '--dbms-cred': 'DBMS 侧凭据（UDF/注册表操作的 EXECUTE AS 等）无入口',
   '--union-values': 'UNION 判真的自定义测试值未暴露（非常规字符集目标）',
@@ -457,7 +455,7 @@ export const NOTES = {
   '--no-logging': '关闭日志落盘开关未暴露（当前恒写 ledger）',
   '-c': '档案格式为 JSON（键=长旗标名）；不支持 sqlmap 的 INI(`sqlmap.conf`) 语法',
   '-s': '会话是 JSON 台账（断点续跑语义一致），不读写 sqlmap 的 SQLite 会话文件',
-  '-v': '日志详细度无 CLI 开关（级别走环境变量/配置），与 sqlmap -v 0-6 的逐级详细度不对位',
+  '-v': '[D423] -v/--verbose 0-6 已接：0=error、1=info（默认）、2-6=debug（只调控制台，文件日志固定 warn）；sqlmap 3-6 的 payload/请求/响应逐级报文分档未单设四级通道',
 };
 
 /**
@@ -478,12 +476,12 @@ export const PLAN = [
     batch: 'D204',
     title: '长尾 P3（按需；不与上面抢优先级，但都在底账里点名，不许「关起门来」）',
     items: [
-      '--ignore-timeouts', '--safe-req', '--csrf-retries',
+      '--ignore-timeouts', '--safe-req',
       '--openapi', '--openapi-base', '--openapi-tags', '--esperanto', '--lengths', '--multi-bit',
       '--links', '--xslt', '--xxe', '--hql', '--sparql', '--odata', '--jwt', '--oob-token',
       '--union-values', '--abort-on-empty', '--table-prefix',
       '--unsafe-naming', '--web-root', '--no-logging', '--comments', '--pivot-column',
-      '--common-files', '--binary-fields', '--proxy-file', '--proxy-freq', '--tor-type', '-v',
+      '--common-files', '--binary-fields', '--proxy-file', '--proxy-freq',
       '--dbms-cred',
     ],
   },

@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-21 批次 D423 · 对比 sqlmap 后的性能修复（`--rate 0`）与 P3 长尾三项
+
+- **背景**：同靶场对比 sqlmap 1.10.12 暴露 `--rate 0` 被 `Number(next()) || 默认` 吃成 10 req/s（`verify` 的 `COMMON_CLI_ARGS` 名义不限速实际限速，10-16s/靶点 vs sqlmap 2.3s）；同一批收 P3 长尾 3 项（底账 32 → 29）。
+- **性能**：`args.js parseRateLimit()` 显式 `0`=不限速（非法/负/缺省仍 10）；修复后同靶点 15.9s → 1.03s。
+- **对比脚本**：`e2e/dedicated-lab/sqlmap-compare.mjs` 扩为双引擎同题（我方 CLI 复用 `targets.mjs` + sqlmap）；实测我方 8/8（含二阶）0/3 误报 11.6s/1444 req，sqlmap 7/7（二阶 skip）0/3 误报 24.4s → 总耗时约 2.1× 更快。
+- **长尾三项**：`--tor-type`（socks4/socks5/http，须配 `--tor`，非法/单给硬拒）、`--csrf-retries`（0-10，取 token 失败/缺失重试，默认 0 旧行为；CLI+档案+REST+defaults+csrfKeeper 全链）、`-v/--verbose`（0=error 1=info 2+=debug，只动控制台；底账记 part:--verbose，3-6 不逐级分档）。
+- **测试**：`server/tests/d423.longtail.test.js` 9 例 + `configWhitelist.passthrough.test.js` 补 `csrfRetries` 成对守卫；CLI 实测三项。
+- **文档**：README / help / CHANGELOG / `docs/sqlmap-对标底账.md` / `docs/_sqlmap-parity.json`。
+- **边界**：`--tor-port` 仍未暴露（part:--tor）；`--csrf-retries` 不重试业务请求；`-v` 3-6 不等价 sqlmap 逐级报文；对比为本地专属靶场观测。
+
+---
+
 ## 2026-12-21 发版 v1.4.3（D321–D422，打包测试版）
 
 - 版本号 10 处对齐 1.4.3（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.3] - 2026-12-21`（85 个批次汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成；`facts:refresh:fast` 重采（`server/package.json` 指纹随版本变化）。

@@ -216,6 +216,8 @@ const KNOWN_CFG_KEYS = new Set([
 ]);
 // [D380 对标 sqlmap --abort-code] 单独登记而非挤进上面的字面量列表：该列表已贴重复代码基线，多一个 token 就触发门禁
 KNOWN_CFG_KEYS.add('abortCodes');
+// [D423 对标 sqlmap --csrf-retries] 同上：单独登记（字面量多一个 token 即触发重复度门禁）
+KNOWN_CFG_KEYS.add('csrfRetries');
 
 
 // 禁止由调用者覆写的头名（P2-8，与 httpClient 侧 FORBIDDEN_HEADERS 保持一致）

@@ -281,6 +281,8 @@ export const defaults = {
   csrfRefreshFreq: 50,
   // [D379 对标 sqlmap --csrf-data] 取 CSRF token 的 POST 附加表单体（空=不带体）
   csrfData: '',
+  // [D423 对标 sqlmap --csrf-retries] 取 token 失败/缺失时的重试次数（0-10；0=只取一次，旧行为）
+  csrfRetries: 0,
   // 维持目标应用会话/防空闲锁死。safeUrl 为空时关闭。SSRF 校验由 HttpClient.request 逐请求执行。
   safeUrl: '',
   safeFreq: 0,
