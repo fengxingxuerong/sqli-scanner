@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 // ============================================================================
-// build-npm-package.mjs —— 生成可 `npm i -g` 的 CLI 包（D370）
+// build-npm-package.mjs —— 生成可 `npm i -g` 的 CLI 包（D370 / D427）
 //
 // 为什么不在仓库根直接 publish：
 //   根包是 monorepo（private:true，含前端/桌面壳/靶场/测试），发布它会把 14 万行
 //   测试与靶场一起塞给用户，也让 `npm i -g sqli-scanner` 的版本口径失去意义。
 //   本脚本从**同一份源码**裁出最小交付面：one-click-scan 入口 + server/src +
-//   server/bin + scripts + 运行时依赖（来自 server/package.json，不抄数字）。
+//   server/bin + 运行时依赖（来自 server/package.json，不抄数字）。
 //
-// 产物：dist-npm/package.json、dist-npm/bin/sqli-scanner.mjs、dist-npm/<源码>。
-// 校验：`npm pack --dry-run` 看文件清单，再用独立 prefix 全局安装跑 --help。
+// 产物：dist-npm/package.json、dist-npm/bin/sqli-scanner.mjs、dist-npm/scripts/one-click-scan.mjs、
+//       dist-npm/server/{src,bin}。
+// 校验：`npm pack ./dist-npm --pack-destination dist-npm` 生成 tarball（D427 修正：此前
+//       根目录 `npm pack` 会把整个 monorepo 打包），再用独立 prefix 全局安装跑 --help 与真靶场。
 // 不在这里 publish / push —— 那是外部动作，须单独确认。
 // ============================================================================
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -34,14 +36,27 @@ export function buildManifest(root, engine) {
   return {
     name: root.name,
     version: root.version,
-    description: `${root.description}（CLI 交付包）`,
+    description: 'SQL 注入检测工具 CLI 交付包（自研检测引擎 + 结构化报告 + Agent 门禁）',
     type: 'module',
     license: 'MIT',
     engines: root.engines,
     bin: { 'sqli-scanner': 'bin/sqli-scanner.mjs' },
-    files: ['bin', 'scripts', 'server/src', 'server/bin', 'server/package.json', 'README.md', 'LICENSE'],
+    files: ['bin', 'scripts/one-click-scan.mjs', 'server/src', 'server/bin', 'server/package.json', 'README.md', 'LICENSE'],
     dependencies: { ...engine.dependencies },
   };
+}
+
+/** D427：构建目录里混入了宿主标记、测试日志与临时脚本；这些不能进 npm 交付包。 */
+const IGNORED_PACKAGE_FILE = [
+  /\.artifact\.json$/i,
+  /\.log$/i,
+  /(^|[\\/])\.tmp-/i,
+  /(^|[\\/])\.DS_Store$/i,
+  /(^|[\\/])Thumbs\.db$/i,
+];
+
+export function isIgnoredPackagePath(filePath) {
+  return IGNORED_PACKAGE_FILE.some((re) => re.test(String(filePath)));
 }
 
 export const SHIM = `#!/usr/bin/env node
@@ -78,24 +93,27 @@ function main() {
 
   resetOutputDir(OUT);
   mkdirSync(join(OUT, 'bin'), { recursive: true });
+  mkdirSync(join(OUT, 'scripts'), { recursive: true });
   mkdirSync(join(OUT, 'server'), { recursive: true });
   writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(join(OUT, 'bin', 'sqli-scanner.mjs'), SHIM, { mode: 0o755 });
 
+  cpSync(join(ROOT, 'scripts/one-click-scan.mjs'), join(OUT, 'scripts/one-click-scan.mjs'));
   for (const [from, to] of [
-    ['scripts', 'scripts'],
     ['server/src', 'server/src'],
     ['server/bin', 'server/bin'],
-    ['README.md', 'README.md'],
-    ['LICENSE', 'LICENSE'],
   ]) {
-    cpSync(join(ROOT, from), join(OUT, to), { recursive: true });
+    cpSync(join(ROOT, from), join(OUT, to), {
+      recursive: true,
+      filter: (src) => !isIgnoredPackagePath(src),
+    });
   }
+  for (const f of ['README.md', 'LICENSE']) cpSync(join(ROOT, f), join(OUT, f));
   cpSync(join(ROOT, 'server/package.json'), join(OUT, 'server/package.json'));
 
   console.log(`[npm-package] ${manifest.name}@${manifest.version} → ${OUT}`);
   console.log(`[npm-package] 运行时依赖 ${Object.keys(manifest.dependencies).length} 项（取自 server/package.json）`);
-  console.log('[npm-package] 下一步：npm pack --dry-run（看清单）→ 独立 prefix 全局安装 → sqli-scanner --help');
+  console.log('[npm-package] 下一步：npm pack ./dist-npm --pack-destination dist-npm → 独立 prefix 全局安装 → sqli-scanner --help');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

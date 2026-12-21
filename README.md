@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5614%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5616%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -18,9 +18,10 @@
 | **Windows 免安装** | [Releases](https://github.com/fengxingxuerong/sqli-scanner/releases/latest) → `sqli-v*-portable-win32-x64.zip` | 解压即跑；**内置 sqlmap 1.10.12 + Python 3.9.13 运行时**（`tools/`，无需另装）；附 `manifest.json`（逐文件 sha256） |
 | **Docker** | `SCAN_API_TOKEN=$(openssl rand -hex 32) docker compose up -d` → <http://localhost:4567> | 前后端同端口；必须提供 API Token（compose 用 `${SCAN_API_TOKEN:?...}` 强制） |
 | **CLI（源码）** | `npm install && (cd server && npm install) && npm run scan -- -u <url>` | 引擎依赖在独立 `server` 包中，两次安装缺一不可；见下方「快速开始」 |
+| **CLI（npm 包）** | `npm run npm:pack` → `dist-npm/sqli-scanner-<version>.tgz` → `npm install -g <tgz 路径>` | 本地构建的独立 CLI 交付包（Node >=22；仅自研引擎，不含桌面壳和内置 Python/sqlmap 运行时；尚未发布到 npm registry） |
 
 > 每个 Release 同时挂 `SHA256SUMS.txt` 与 CycloneDX SBOM（前端 / 引擎各一份），下载后可 `sha256sum -c` 核对。
-> 桌面版当前只提供 Windows 构建；macOS / Linux 请用 Docker 或源码方式。
+> 桌面版当前只提供 Windows 构建；macOS / Linux 请用 Docker、源码或上面的 npm CLI 包。
 
 ## 界面预览
 
@@ -412,7 +413,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（819 个用例）
 npm test
 
-# 服务端测试（4801 个用例）
+# 服务端测试（4803 个用例）
 cd server && npm test
 
 # 全部测试
@@ -425,7 +426,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 819/819 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4801 用例（4795 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 服务端测试: 4803 用例（4797 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

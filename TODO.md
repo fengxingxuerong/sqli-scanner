@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-21 批次 D427 · npm CLI 交付包修复与安装实测
+
+- **背景**：D370 的 `npm:build` / `npm:pack` 从未实跑；D427 首跑发现 `npm:pack` 在仓库根裸跑 `npm pack`，把 2303 文件的 monorepo 打进 tarball，而不是 `dist-npm` 最小交付面。另有 459 个宿主 `.artifact.json` / 日志与 70 个开发/门禁/临时脚本混入。
+- **打包修复**：`package.json` `npm:pack` 改为 `npm pack ./dist-npm --pack-destination dist-npm`；`scripts/build-npm-package.mjs` 仅复制 `scripts/one-click-scan.mjs`，复制 `server/src`/`server/bin` 时按 `isIgnoredPackagePath` 过滤 `.artifact.json`、`*.log`、`.tmp-*`、`.DS_Store`、`Thumbs.db`；`buildManifest` 白名单收窄、描述改 CLI 交付包。
+- **测试**：`server/tests/npmPackage.guard.test.js` 3→5 例（打包对象、入口脚本白名单、残留过滤）。
+- **实测**：`npm run npm:pack` → `sqli-scanner-1.4.6.tgz` 1,505,034 B / 550 文件（修复前 1,883,397 B / 1089 文件）；独立 prefix 全局安装 207 依赖成功；独立 cwd `sqli-scanner --help` exit 0；真扫专属靶场 `product?id=1` exit 2、3 条命中（`id` 的 union/error/boolean）、`report.json` 可解析。
+- **收口**：`facts:refresh:fast` → 前端 819/819，服务端 4803（4797 pass / 0 fail / 6 skip，徽章 5616）；`gate:fast` 19/19（38.4s）；`gate:close` 57/57（含 server-coverage 733.4s）；版本维持 1.4.6。
+- **文档**：README 安装表新增 npm CLI 包一行并注明仅自研引擎/不含 sqlmap 运行时/未发布 registry；CHANGELOG/TODO 同步。
+- **边界**：仅本地打包与验证，不 publish、不推远端/tag；跨平台依赖 Node >=22；`--engine sqlmap` 需本机自备 Python + sqlmap。
+
+---
+
 ## 2026-12-21 批次 D426 · sqlmap 枚举/拖库结构化 + SQLite 产物导出（v1.4.6）
 
 - **背景**：D425 后 `--dbs/--tables/--columns/--dump` 结果只在原始日志里；本批把枚举/拖库输出结构化进报告，并把拖库 SQLite 文件做成可下载产物。

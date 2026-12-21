@@ -6,8 +6,25 @@
 
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
+### 2026-12-21 批次 D427 · npm CLI 交付包修复与安装实测
+
+- **背景**：D370 建了 `npm:build` / `npm:pack`，但从未实际打包过；D427 首跑暴露 `npm:pack` 在仓库根执行裸 `npm pack`，把 2303 文件的 monorepo（含前端、测试、靶场）装进 tarball，而不是 `dist-npm` 的最小交付面。
+- **打包修复**：`package.json` 的 `npm:pack` 改为 `npm pack ./dist-npm --pack-destination dist-npm`；`scripts/build-npm-package.mjs` 只复制入口 `scripts/one-click-scan.mjs`（不再整目录带 70 个开发/门禁/临时脚本），复制 `server/src`、`server/bin` 时过滤 `.artifact.json`、`*.log`、`.tmp-*`、`.DS_Store`、`Thumbs.db`；`package.json` 的 `files` 收窄为白名单；包描述改为「CLI 交付包」。
+- **测试**：`server/tests/npmPackage.guard.test.js` 新增 2 例（`npm:pack` 打包对象、入口脚本白名单、构建残留过滤），合计 5 例。
+- **实测**：`npm run npm:pack` → `dist-npm/sqli-scanner-1.4.6.tgz` **1,505,034 B / 550 文件**（修复前 1,883,397 B / 1089 文件）；独立 prefix 全局安装 207 个依赖成功；独立 cwd 执行 `sqli-scanner --help` exit 0；对专属靶场 `http://127.0.0.1:<port>/product?id=1` 真扫 exit 2、3 条命中（union/error/boolean，参数 `id`）、`report.json` 正常产出。
+- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4803 用例**（4797 pass / 0 fail / 6 skip，徽章 5616）；`gate:fast` **19/19 通过**（38.4s）；`gate:close` **57/57 通过**（含 server-coverage 733.4s）；版本维持 1.4.6。
+- **文档**：README「下载即用」新增 npm CLI 包安装行并标明不含桌面壳/内置 sqlmap 运行时、尚未发布 registry；TODO/CHANGELOG 同步。
+- **边界**：仅本地打包与安装验证，不 publish、不推远端/tag；npm 包跨平台依赖 Node >=22 与自研引擎，`--engine sqlmap` 需本机自备 Python + sqlmap（Windows 便携包才内置 sqlmap 1.10.12 + Python 3.9.13）。
+
 <!-- changelog-index:start -->
-当前没有未发布批次（最近一次发版见下方版本段落）。
+**本段覆盖 1 个批次（D427–D427，2026-12-21 → 2026-12-21）**。正文按时间倒序排列；
+下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
+（被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
+`node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
+
+| 批次 | 日期 | 主题 |
+|---|---|---|
+| D427 | 12-21 | npm CLI 交付包修复与安装实测 |
 <!-- changelog-index:end -->
 
 ## [1.4.6] - 2026-12-21

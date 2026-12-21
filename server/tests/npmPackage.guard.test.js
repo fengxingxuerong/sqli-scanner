@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(REPO, rel), 'utf8');
-const { auditRootManifest, buildManifest, SHIM } = await import(new URL('../../scripts/build-npm-package.mjs', import.meta.url).href);
+const { auditRootManifest, buildManifest, isIgnoredPackagePath, SHIM } = await import(new URL('../../scripts/build-npm-package.mjs', import.meta.url).href);
 
 test('① 根包 private、交付清单取 server 依赖真源，且不含 devDependencies', () => {
   const root = JSON.parse(read('package.json'));
@@ -19,6 +19,9 @@ test('① 根包 private、交付清单取 server 依赖真源，且不含 devDe
   assert.deepEqual(manifest.dependencies, engine.dependencies, '运行时依赖必须同源，不许抄数字');
   assert.equal(manifest.devDependencies, undefined, '全局包不得带 devDependencies');
   assert.deepEqual(manifest.bin, { 'sqli-scanner': 'bin/sqli-scanner.mjs' });
+  assert.ok(manifest.files.includes('scripts/one-click-scan.mjs'), '入口脚本必须白名单纳入');
+  assert.ok(!manifest.files.includes('scripts'), '不得整目录分发开发/门禁脚本');
+  assert.match(manifest.description, /CLI 交付包/);
   assert.match(read('.gitignore'), /dist-npm\//, '构建产物未忽略');
 });
 
@@ -43,4 +46,30 @@ test('③ 反例自证：根包丢失 private 或私设 bin 必须判红', () =>
   assert.ok(auditRootManifest(notPrivate).some((x) => /private/.test(x)));
   const withBin = { ...root, bin: { 'sqli-scanner': 'evil.mjs' } };
   assert.ok(auditRootManifest(withBin).some((x) => /bin\/files/.test(x)));
+});
+
+test('④ npm:pack 必须打包 dist-npm，不能把根 monorepo 打包进 tarball', () => {
+  const root = JSON.parse(read('package.json'));
+  const script = root.scripts?.['npm:pack'] || '';
+  assert.match(script, /npm pack \.\/dist-npm --pack-destination dist-npm/, 'npm:pack 打包对象必须是 dist-npm');
+  assert.ok(!/npm pack --pack-destination/.test(script), '裸 `npm pack` 会打包根 monorepo（D427 实测 2303 文件）');
+});
+
+test('⑤ 宿主标记 / 测试日志 / 临时脚本不得进 npm 交付包', () => {
+  for (const rel of [
+    'server/src/engine/.detect.js.artifact.json',
+    'server/src/core/tamper/logs/engine.log',
+    'server/src/.DS_Store',
+    'server/src/Thumbs.db',
+    'scripts/.tmp-probe.mjs',
+  ]) {
+    assert.equal(isIgnoredPackagePath(rel), true, `应过滤：${rel}`);
+  }
+  for (const rel of [
+    'server/src/engine/scan/detect.js',
+    'server/bin/cli.js',
+    'scripts/one-click-scan.mjs',
+  ]) {
+    assert.equal(isIgnoredPackagePath(rel), false, `不应过滤：${rel}`);
+  }
 });
