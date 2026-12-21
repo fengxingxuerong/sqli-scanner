@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "sqli-scanner"
-version = "1.4.7"
+version = "1.4.8"
 dependencies = [
  "serde",
  "serde_json",

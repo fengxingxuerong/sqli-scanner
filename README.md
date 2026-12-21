@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5635%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5642%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -414,7 +414,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（819 个用例）
 npm test
 
-# 服务端测试（4822 个用例）
+# 服务端测试（4829 个用例）
 cd server && npm test
 
 # 全部测试
@@ -427,7 +427,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 819/819 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4822 用例（4816 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 服务端测试: 4829 用例（4823 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证
@@ -435,7 +435,9 @@ npm run test:all
 ## 验证与边界
 
 - 质量门禁、测试覆盖率与结论台账：[docs/质量台账.md](docs/质量台账.md)
-- 性能门禁：`npm run perf:gate`（串跑三条判据——请求预算 [docs/_perf-budget.json](docs/_perf-budget.json) **只许持平或下降**、10MB 正文正则语义一致 + 病态上限、报告导出结构不变量；[D343] 起进收口清单，[D378] 扩为统一入口）；口径打印用 `npm run perf:budget`，绝对值只作跨版本对照
+- 性能门禁：`npm run perf:gate`（串跑四条判据——请求预算 [docs/_perf-budget.json](docs/_perf-budget.json) **只许持平或下降**、10MB 正文正则语义一致 + 病态上限、报告导出结构不变量、8 参数×并发 4 规模扫描 [docs/_perf-scale.json](docs/_perf-scale.json)；[D343] 起进收口清单，[D378] 扩为统一入口，[D430] 补规模扫描基线）；口径打印用 `npm run perf:budget`，绝对值只作跨版本对照
+- 真实环境矩阵：`npm run verify:reality`（按本机可用性跑 SQLite / MariaDB / PostgreSQL / SQL Server / Oracle 真库套件，缺项明确 SKIP；2026-12-22 本机实测 4 PASS / 1 SKIP / 0 FAIL，记录见 [docs/benchmarks/2026-12-22-reality-matrix.md](docs/benchmarks/2026-12-22-reality-matrix.md)）
+- 公开基准：`npm run bench:sqlmap -- --runs=3 --strict`（DVWA 第三方靶场同题对比，未设置 `SQLMAP_BIN` 时自动使用内置 sqlmap 1.10.12 运行时；2026-12-22 记录见 [docs/benchmarks/2026-12-22-dvwa.md](docs/benchmarks/2026-12-22-dvwa.md)）
 - 架构、评测证据、历史推翻链与维护命令：[MAINTAINERS.md](MAINTAINERS.md)
 - 文档导航：[docs/INDEX.md](docs/INDEX.md)
 

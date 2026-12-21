@@ -28,7 +28,7 @@
 // ============================================================================
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ScanManager } from '../server/src/engine/ScanManager.js';
@@ -36,6 +36,25 @@ import { ScanManager } from '../server/src/engine/ScanManager.js';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const BASE = process.env.DVWA_BASE || 'http://127.0.0.1:8099';
 const SQLMAP = process.env.SQLMAP_BIN || 'sqlmap';
+
+/**
+ * [D430] sqlmap 启动命令解析：显式 SQLMAP_BIN 优先；否则若仓库内置了
+ * server/tools/sqlmap + server/tools/python，直接走内置运行时（v1.4.4 起随项目交付，
+ * 用户不必再自己装 sqlmap 或配 PATH）。返回 {cmd, prefix} 兼容 Windows 下
+ * python.exe 不能直接执行 .py 的场景。
+ */
+function resolveSqlmapCommand(explicit = process.env.SQLMAP_BIN) {
+  if (explicit) return { cmd: explicit, prefix: [] };
+  const script = join(ROOT, 'server', 'tools', 'sqlmap', 'sqlmap.py');
+  if (!existsSync(script)) return { cmd: 'sqlmap', prefix: [] };
+  const winPy = join(ROOT, 'server', 'tools', 'python', 'python.exe');
+  if (process.platform === 'win32') {
+    return existsSync(winPy) ? { cmd: winPy, prefix: [script] } : { cmd: 'python', prefix: [script] };
+  }
+  const posixPy = join(ROOT, 'server', 'tools', 'python', 'bin', 'python3');
+  return { cmd: existsSync(posixPy) ? posixPy : 'python3', prefix: [script] };
+}
+const SQLMAP_CMD = resolveSqlmapCommand();
 const SQLMAP_TIMEOUT_MS = Number(process.env.BENCH_SQLMAP_TIMEOUT_MS) || 180000;
 const SCAN_TIMEOUT_MS = Number(process.env.BENCH_SCAN_TIMEOUT_MS) || 120000;
 const TAG = '[bench]';
@@ -178,7 +197,7 @@ function sqlmapOnce(c, rawFile) {
     ];
     if (c.method === 'POST') argv.push('--data', c.body);
     const t0 = Date.now();
-    const proc = spawn(SQLMAP, argv, { stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = spawn(SQLMAP_CMD.cmd, [...SQLMAP_CMD.prefix, ...argv], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     let settled = false;
     const finish = (extra = {}) => {
@@ -230,7 +249,7 @@ function summarize(rows) {
 }
 
 function toolVersion() {
-  const r = spawnSync(SQLMAP, ['--version'], { encoding: 'utf8' });
+  const r = spawnSync(SQLMAP_CMD.cmd, [...SQLMAP_CMD.prefix, '--version'], { encoding: 'utf8' });
   const text = `${r.stdout || ''}\n${r.stderr || ''}`;
   // sqlmap 的 pip wrapper 会在版本行后打印 "Press Enter..." 与 "[ERROR] exit"，
   // 不能取末行；只认 x.y[.z] 形态的版本号。
@@ -303,7 +322,7 @@ async function main() {
   }
   const sqlmapVersion = toolVersion();
   if (!sqlmapVersion) {
-    console.log(`${TAG} [SKIP] 未找到 sqlmap（SQLMAP_BIN=${SQLMAP}）；无法做同题对照，不计通过`);
+    console.log(`${TAG} [SKIP] 未找到 sqlmap（SQLMAP_BIN=${SQLMAP}；也未命中内置 server/tools/sqlmap 运行时）；无法做同题对照，不计通过`);
     return 0;
   }
   mkdirSync(join(OUT_DIR, 'raw'), { recursive: true });
@@ -356,13 +375,19 @@ function selftest() {
       const s = summarize([{ kind: 'safe', ours: { hit: false, weak: true }, sqlmap: { hit: false } }]);
       return s.ours.tn === 0;
     })()],
+    ['默认命中内置 sqlmap 运行时不依赖 PATH', (() => {
+      const r = resolveSqlmapCommand();
+      return existsSync(join(ROOT, 'server', 'tools', 'sqlmap', 'sqlmap.py'))
+        ? r.prefix.some((p) => p.endsWith('sqlmap.py'))
+        : r.cmd === 'sqlmap';
+    })()],
   ];
   const bad = checks.filter(([, ok]) => !ok).map(([name]) => name);
   if (bad.length) {
     console.error(`${TAG} ✗ selftest 失败：\n  - ${bad.join('\n  - ')}`);
     process.exitCode = 1;
   } else {
-    console.log(`${TAG} ✓ selftest 通过（7 条：解析 / 否定 / 中位 / 汇总 / 弱证据）`);
+    console.log(`${TAG} ✓ selftest 通过（8 条：解析 / 否定 / 中位 / 汇总 / 弱证据 / 内置运行时）`);
   }
 }
 

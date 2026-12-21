@@ -8,6 +8,21 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+## [1.4.8] - 2026-12-22
+
+> 本节自 v1.4.7（12-21，D429）起累计 **D430 共 1 个批次**。主线：补齐「发版清理自动化 + 规模性能基线 + 真实 DBMS 验证矩阵 + 基准脚本内置 sqlmap 运行时解析」，在不新增收口门禁项数的前提下把工程可信度再抬一档。
+
+### 2026-12-22 批次 D430 · 真实环境矩阵 + 规模性能基线 + 发版清理自动化（v1.4.8）
+
+- **发版清理自动化**：`e2e/lib/resetOutputDir.mjs` 新增 `pruneOutputArchives`（默认清空 `dist-npm.prev-*`，可 `keep` 指定保留最近 N 份，失败跳过不阻断构建）；`scripts/build-npm-package.mjs` 构建成功后自动清理旧备份并补 `--selftest`；`scripts/lib/portable.mjs` 新增 `stalePortableArtifacts` / `pruneStalePortableArtifacts`（只认同平台/架构的旧版本目录与 zip，当前版本、其它平台、无关文件不动），`scripts/build-portable.mjs` 默认 `dist-portable` 构建成功后自动清理旧版本便携产物（自定义 `--out` 不碰同级文件）。修掉此前「构建脚本只归档不清理，旧版本越攒越多」的问题。
+- **性能基准/回归**：新增 `e2e/perf/scan-scale.probe.mjs` + `e2e/perf/scanScaleBaseline.mjs` + 基线 `docs/_perf-scale.json`：本地 127.0.0.1 安全页、8 个 query 参数、并发 4、union/error/boolean，两轮取中位；硬判据为请求数（=595）、中位耗墙上限（10s，观测约 0.5s）、安全页 0 误报、不超时；`scripts/perf-gate.mjs` 由三探针扩为四探针（仍挂在既有一项 `perf-budget` 下，收口清单仍 57 项）；新增 `npm run bench:scale`。
+- **真实环境验证矩阵**：新增 `scripts/reality-matrix.mjs`（`npm run verify:reality`），按本机可用性依次跑 SQLite / MySQL/MariaDB / PostgreSQL / SQL Server / Oracle 真库套件；端口不通明确 SKIP + 原因 + 补法；PostgreSQL 检测到本机 `D:/pg-smoke` 沙箱时自动走 `e2e/run-with-pg.py`（同进程起库→验证→停库）；`--json` 可落盘证据、`--selftest` 纯函数自证。本机实测 **4 PASS / 1 SKIP / 0 FAIL**：SQLite 11/11、MariaDB 11/11、PostgreSQL OOB A/B、Oracle 检测+拖库通过；SQL Server 因本机 `MSSQL$SQLI` 服务 Stopped 且当前会话无权限拉起而 SKIP（非产品失败）。
+- **公开基准**：`bench/run.mjs` 未设置 `SQLMAP_BIN` 时优先解析内置 `server/tools/sqlmap/sqlmap.py` + `server/tools/python/python.exe`（Windows），不再要求手动把 sqlmap 放 `PATH`；DVWA 5 例 3 轮实测（v1.4.7 vs 内置 sqlmap 1.10.12）结论一致：双方 TP 3 / FN 0 / FP 0 / TN 2，我方 5 例中位耗时合计 12,927ms、sqlmap 82,636ms（约 1/6.4，仅本地小样本观测）；记录见 `docs/benchmarks/2026-12-22-dvwa.md`。
+- **测试**：新增 `server/tests/d430.engineeringBaseline.test.js` 7 例；扩 `e2e/lib/resetOutputDir.test.mjs` 1 例；扩 `scripts/build-portable.mjs --selftest` 1 条（16 条）；新增 `scripts/build-npm-package.mjs --selftest`（5 条）；`bench/run.mjs --selftest` 7→8 条。
+- **文档**：README「验证与边界」补性能四探针、真实环境矩阵、公开基准口径与链接；`docs/benchmarks/2026-12-22-reality-matrix.md`、`docs/benchmarks/2026-12-22-dvwa.md`、`bench/README.md`、TODO、CHANGELOG。
+- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4829 用例**（4823 pass / 0 fail / 6 skip，徽章 **5642**，测试源指纹 686 文件）；`gate:fast` **24/24 通过**（28.2s）；`gate:close` **57/57 通过**（含 `server-coverage` 818.4s）。
+- **边界**：本轮未新增商业 WAF 真机样本（仍仅 ModSecurity 1/62 历史证据）；SQL Server 真机矩阵项因本机服务权限 SKIP；性能墙钟为本地单机观测，不作为跨机器承诺；不 push/tag/publish。
+
 ## [1.4.7] - 2026-12-21
 
 > 本节自 v1.4.6（12-21，D426）起累计 **D427–D429 共 3 个批次**。主线：修复 npm CLI 交付包；补齐 sqlmap 1.10.12 同名 OpenAPI 三旗标与解析器能力；D429 加固 OpenAPI 边界（循环 `$ref` / `allOf` / `oneOf` / JSON Pointer / 远程规范 SSRF）并补 500 operation + 300 目标批量规模回归，随版重打 v1.4.7 便携包与 npm CLI 包。

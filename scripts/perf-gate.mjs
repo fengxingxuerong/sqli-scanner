@@ -6,9 +6,10 @@
 //   ① 请求预算（确定性请求数，只许持平/下降）
 //   ② 大 body 正则 CPU（有界/无界命中一致 + 病态上限）
 //   ③ 报告导出（结构不变量：字节完整/分块/无 Content-Length）
+// [D430] ④ 多参数规模扫描（8 参数 + 并发 4，请求数硬预算 + 宽松墙钟上界 + 0 误报）。
 // 收口清单有 57 项零增长上限（AGENTS.md §3 / D347），不能为每条探针各加一项。
 // 因此把既有 `perf-budget` 项的命令换成这个包装器：项名保留（历史锚点），
-// 一项内跑三条判据；`perf-budget:selftest` 同理跑三条自证。
+// 一项内跑全部判据；`perf-budget:selftest` 同理跑全部自证。
 //
 // 边界：包装器只负责编排与退出码传播，判据仍在各探针内；它不解释输出。
 // 退出码：任一步非 0 立即停并原样返回该步退出码（1 退化 / 2 结构漂移）。
@@ -24,11 +25,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** 三条性能判据的唯一清单（顺序 = 请求预算 → 大 body 正则 → 导出；任一红即停）。 */
+/** 四条性能判据的唯一清单（顺序 = 请求预算 → 大 body 正则 → 导出 → 规模扫描；任一红即停）。 */
 const STEPS = [
   { name: 'request-budget', file: join('e2e', 'perf', 'request-budget.probe.mjs') },
   { name: 'regex-body-cpu', file: join('e2e', 'perf', 'regex-body-cpu.probe.mjs') },
   { name: 'export-stream', file: join('e2e', 'perf', 'exportStream.probe.mjs') },
+  { name: 'scan-scale', file: join('e2e', 'perf', 'scan-scale.probe.mjs') },
 ];
 
 /**
@@ -76,16 +78,17 @@ function selftest() {
 
   const check = buildPlan('check');
   const self = buildPlan('selftest');
-  assert(check.length === 3, `check 计划应 3 步，实际 ${check.length}`);
+  assert(check.length === 4, `check 计划应 4 步，实际 ${check.length}`);
   assert(check.every((s) => s.flag === '--check'), 'check 计划旗标错误');
   assert(self.every((s) => s.flag === '--selftest'), 'selftest 计划旗标错误');
-  assert(new Set(check.map((s) => s.file)).size === 3, '三步探针文件重复');
+  assert(new Set(check.map((s) => s.file)).size === 4, '四步探针文件重复');
   assert(check.some((s) => s.file.endsWith('request-budget.probe.mjs')), '缺请求预算探针');
   assert(check.some((s) => s.file.endsWith('regex-body-cpu.probe.mjs')), '缺大 body 正则探针');
   assert(check.some((s) => s.file.endsWith('exportStream.probe.mjs')), '缺导出探针');
+  assert(check.some((s) => s.file.endsWith('scan-scale.probe.mjs')), '缺规模扫描探针');
 
   const ok = runPlan(check, () => ({ status: 0 }));
-  assert(ok.code === 0 && ok.ran.length === 3, '全 0 应放行且跑满 3 步');
+  assert(ok.code === 0 && ok.ran.length === 4, '全 0 应放行且跑满 4 步');
 
   const failSecond = runPlan(check, (s) => ({ status: s.name === 'regex-body-cpu' ? 2 : 0 }));
   assert(failSecond.code === 2, '第二步失败应原样返回 exit 2');
@@ -99,7 +102,7 @@ function selftest() {
     for (const b of bad) console.error('    · ' + b);
     process.exit(1);
   }
-  console.log('[perf-gate] ✓ 自证通过：三探针齐全 / 全 0 放行 / 失败即停且退出码原样传播 / 抛错判 1');
+  console.log('[perf-gate] ✓ 自证通过：四探针齐全 / 全 0 放行 / 失败即停且退出码原样传播 / 抛错判 1');
 }
 
 const args = new Set(process.argv.slice(2));

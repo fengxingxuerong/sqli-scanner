@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-22 批次 D430 · 真实环境矩阵 + 规模性能基线 + 发版清理自动化（v1.4.8）
+
+- **发版清理**：`pruneOutputArchives` + `build-npm-package` 成功后自动清 `dist-npm.prev-*`；`stalePortableArtifacts` / `pruneStalePortableArtifacts` + `build-portable` 默认输出目录自动清同平台旧版本目录/zip；自定义 `--out` 不碰同级文件；清理失败不阻断构建。
+- **性能基线**：新增 `e2e/perf/scan-scale.probe.mjs`（8 参数 × 并发 4 × union/error/boolean，两轮取中位）与 `docs/_perf-scale.json`（maxRequests=595 / maxMedianMs=10s / maxVulns=0）；`scripts/perf-gate.mjs` 从 3 探针扩成 4 探针，收口清单仍 57 项。
+- **真实环境矩阵**：新增 `scripts/reality-matrix.mjs`（`npm run verify:reality`），本机实测 4 PASS（SQLite 11/11、MariaDB 11/11、PostgreSQL OOB A/B、Oracle 检测+拖库）/ 1 SKIP（SQL Server 服务未启且无权限拉起）/ 0 FAIL；PostgreSQL 端口未开但存在 `D:/pg-smoke` 沙箱时自动经 `e2e/run-with-pg.py` 起停。
+- **公开基准**：`bench/run.mjs` 默认解析内置 sqlmap 1.10.12 + Python 运行时；DVWA 5 例 3 轮：双方 TP3/FN0/FP0/TN2，我方中位总耗时 12.9s vs sqlmap 82.6s（约 1/6.4，本地小样本，见 `docs/benchmarks/2026-12-22-dvwa.md`）。
+- **测试**：新增 `server/tests/d430.engineeringBaseline.test.js` 7 例；扩 resetOutputDir/portable/npm-package/bench selftest 与测试；文档补 README、bench/README、docs/benchmarks 两份记录。
+- **收口**：`facts:refresh:fast` → 前端 819/819，服务端 4829（4823 pass / 0 fail / 6 skip，徽章 5642）；`gate:fast` 24/24（28.2s）；`gate:close` 57/57（含 server-coverage 818.4s）。
+- **边界**：未新增商业 WAF 真机样本；SQL Server 真机项 SKIP；不 push/tag/publish。
+
+---
+
 ## 2026-12-21 批次 D429 · OpenAPI 边界加固 + 批量规模回归（v1.4.7）
 
 - **解析器**：`resolveSchemaNode` 支持 `allOf` 合并（properties/required/type/example）与 `oneOf`/`anyOf` 取首分支；拆 `mergeAllOfSchema` / `pickSchemaVariant` / `resolveSchemaChildren` 守复杂度；循环 `$ref` 深度封顶并告警。

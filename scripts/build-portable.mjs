@@ -28,7 +28,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildChecks, buildManifest, failWith, isDirectRun, portableLayout, readOpt, runSelftest } from './lib/portable.mjs';
+import { buildChecks, buildManifest, failWith, isDirectRun, portableLayout, pruneStalePortableArtifacts, readOpt, runSelftest } from './lib/portable.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TAG = '[portable]';
@@ -95,8 +95,9 @@ function main() {
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const layout = portableLayout(process.platform, process.arch);
   if (!layout.ok) fail(`不支持的平台：${process.platform} ${process.arch}`);
+  const customOut = readOpt(argv, '--out');
   const outDir = path.resolve(
-    readOpt(argv, '--out') ?? path.join(ROOT, 'dist-portable', `sqli-v${version}-portable-${process.platform}-${process.arch}`)
+    customOut ?? path.join(ROOT, 'dist-portable', `sqli-v${version}-portable-${process.platform}-${process.arch}`)
   );
 
   const { shellExe, sidecarExe } = assertInputs(layout);
@@ -129,18 +130,24 @@ function main() {
 
   if (argv.includes('--no-zip')) {
     console.log(`${TAG} 已跳过打 zip（--no-zip）`);
-    return;
+  } else {
+    const zip = `${outDir}.zip`;
+    fs.rmSync(zip, { force: true });
+    const r =
+      process.platform === 'win32'
+        ? spawnSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${outDir}\\*' -DestinationPath '${zip}' -Force`], { stdio: 'inherit' })
+        : spawnSync('zip', ['-qr', zip, '.'], { cwd: outDir, stdio: 'inherit' });
+    if (r.status !== 0 || !fs.existsSync(zip)) {
+      fail(`打 zip 失败（exit=${r.status}）。Windows 用 Compress-Archive、其它平台需要 zip 命令；确保产物完整再交付。`);
+    }
+    console.log(`${TAG} ✓ zip：${path.relative(ROOT, zip)}（${mb(fs.statSync(zip).size)}）`);
   }
-  const zip = `${outDir}.zip`;
-  fs.rmSync(zip, { force: true });
-  const r =
-    process.platform === 'win32'
-      ? spawnSync('powershell', ['-NoProfile', '-Command', `Compress-Archive -Path '${outDir}\\*' -DestinationPath '${zip}' -Force`], { stdio: 'inherit' })
-      : spawnSync('zip', ['-qr', zip, '.'], { cwd: outDir, stdio: 'inherit' });
-  if (r.status !== 0 || !fs.existsSync(zip)) {
-    fail(`打 zip 失败（exit=${r.status}）。Windows 用 Compress-Archive、其它平台需要 zip 命令；确保产物完整再交付。`);
+
+  // [D430] 默认产物目录里不保留旧版本目录/zip；自定义 --out 指向别处时不碰同级文件。
+  if (!customOut) {
+    const pruned = pruneStalePortableArtifacts(outDir, version, process.platform, process.arch);
+    if (pruned.length) console.log(`${TAG} 已清理旧版本便携产物 ${pruned.length} 个：${pruned.join('、')}`);
   }
-  console.log(`${TAG} ✓ zip：${path.relative(ROOT, zip)}（${mb(fs.statSync(zip).size)}）`);
   console.log(`${TAG} 下一步冒烟：node scripts/portable-smoke.mjs（干净解压 → 起壳 → 断言健康与版本）`);
 }
 

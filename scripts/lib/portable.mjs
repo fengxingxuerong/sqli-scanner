@@ -164,6 +164,47 @@ export function isDirectRun(moduleUrl) {
 }
 
 /**
+ * 找出旧版本便携产物（只认同平台/架构的 `sqli-v*-portable-<platform>-<arch>` 与同名 `.zip`）。
+ * 纯函数：不碰文件系统，当前版本的目录与 zip 永远保留，其它文件名（README/自定义产物）不动。
+ * @param {string[]} names 输出目录下的同级文件名
+ * @param {string} version 当前版本（package.json）
+ * @param {string} platform process.platform
+ * @param {string} arch process.arch
+ * @returns {string[]} 应清理的旧版本产物名
+ */
+export function stalePortableArtifacts(names, version, platform, arch) {
+  const suffix = `-portable-${platform}-${arch}`;
+  const currentDir = `sqli-v${version}${suffix}`;
+  const currentZip = `${currentDir}.zip`;
+  const re = new RegExp(`^sqli-v[0-9][0-9A-Za-z.+-]*${suffix}(?:\\.zip)?$`);
+  return names.filter((n) => re.test(n) && n !== currentDir && n !== currentZip);
+}
+
+/**
+ * 清理默认 dist-portable 目录里的旧版本产物（只删同平台/架构匹配项，失败跳过不阻断构建）。
+ * @param {string} outDir 当前版本便携目录（其父目录为待清理目录）
+ * @param {string} version 当前版本
+ * @param {string} platform process.platform
+ * @param {string} arch process.arch
+ * @returns {string[]} 实际删掉的旧产物名
+ */
+export function pruneStalePortableArtifacts(outDir, version, platform, arch) {
+  const parent = path.dirname(outDir);
+  if (!fs.existsSync(parent)) return [];
+  const stale = stalePortableArtifacts(fs.readdirSync(parent), version, platform, arch);
+  const removed = [];
+  for (const name of stale) {
+    try {
+      fs.rmSync(path.join(parent, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+      removed.push(name);
+    } catch {
+      // 被占用/权限不足：旧产物留在原地，不能因此把已成功的新构建判失败。
+    }
+  }
+  return removed;
+}
+
+/**
  * 自证harness：把「判据对合成样本必须有反应」的收尾逻辑收敛到一处。
  * 两个 portable 脚本各写一遍收尾（收集 → 逐条打印 → exit 1 → 通过文案）会让
  * duplication 门禁当场点名；这里只共享**harness**，各脚本的检查项仍各写各的。
@@ -235,6 +276,13 @@ export function buildChecks() {
     ['manifest 的 sha256 与内容一致（判据有牙）', m.files.find((f) => f.name === 'a.txt')?.sha256 === expect],
     ['manifest 子目录文件的 sha256 与相对路径一致', m.files.find((f) => f.name === 'sub/b.txt')?.sha256 === expectB],
     ['manifest 元信息字段正确', m.version === '1.2.3' && m.kind === 'portable'],
+    [
+      '旧版本便携目录/zip 应被识别，当前版本与其它平台/无关文件不得误伤',
+      JSON.stringify(stalePortableArtifacts(
+        ['sqli-v1.4.7-portable-win32-x64', 'sqli-v1.4.7-portable-win32-x64.zip', 'sqli-v1.4.6-portable-win32-x64', 'sqli-v1.4.6-portable-win32-x64.zip', 'sqli-v1.4.6-portable-linux-x64', 'manual.txt'],
+        '1.4.7', 'win32', 'x64'
+      )) === JSON.stringify(['sqli-v1.4.6-portable-win32-x64', 'sqli-v1.4.6-portable-win32-x64.zip']),
+    ],
   ];
 }
 

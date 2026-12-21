@@ -34,7 +34,7 @@ Both tools run with detection settings only:
 
 - our engine: `level=2`, `risk=1`, one thread, techniques `union/error/boolean/time/stacked`
 - sqlmap: `--level=2 --risk=1 --threads=1 --technique=BEUSTQ --no-cast`
-- sqlmap version is recorded in `summary.json` (expected: 1.10.7)
+- sqlmap version is recorded in `summary.json`（内置运行时为 1.10.12）
 
 Each case can be repeated (`--runs=N`): detection is majority-vote, time is median,
 techniques are the union of hit runs. Use `--runs=3` when publishing numbers.
@@ -52,7 +52,9 @@ node scripts/labs.mjs --check
 Alternatively, use the official DVWA container (`digininja/dvwa`) and point
 `DVWA_BASE` at it. Pin the image tag/digest you used.
 
-2. Ensure `sqlmap` is on `PATH` (or set `SQLMAP_BIN`).
+2. Ensure `sqlmap` is on `PATH` (or set `SQLMAP_BIN`). Since D430 the runner also
+   auto-resolves the bundled `server/tools/sqlmap/sqlmap.py` + `server/tools/python/`
+   runtime when `SQLMAP_BIN` is not set, so a fresh checkout needs no extra install.
 
 3. Run:
 
@@ -84,4 +86,5 @@ comparison.
 ## Recorded results
 
 See `bench/results/<timestamp>/summary.md` for the latest local run. A tracked summary with
-environment and caveats can be added under `docs/benchmarks/` when a result is published.
+environment and caveats can be added under `docs/benchmarks/` when a result is published;
+the D430 recheck is at [`docs/benchmarks/2026-12-22-dvwa.md`](../docs/benchmarks/2026-12-22-dvwa.md).

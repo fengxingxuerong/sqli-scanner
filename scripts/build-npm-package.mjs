@@ -17,7 +17,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resetOutputDir } from '../e2e/lib/resetOutputDir.mjs';
+import { resetOutputDir, pruneOutputArchives } from '../e2e/lib/resetOutputDir.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -111,9 +111,33 @@ function main() {
   for (const f of ['README.md', 'LICENSE']) cpSync(join(ROOT, f), join(OUT, f));
   cpSync(join(ROOT, 'server/package.json'), join(OUT, 'server/package.json'));
 
+  // [D430] 构建成功后再清旧备份：失败时保留上一份可回退，成功时交付目录只留当前版本。
+  const pruned = pruneOutputArchives(OUT);
+  if (pruned.length) console.log(`[npm-package] 已清理旧版本备份 ${pruned.length} 个`);
+
   console.log(`[npm-package] ${manifest.name}@${manifest.version} → ${OUT}`);
   console.log(`[npm-package] 运行时依赖 ${Object.keys(manifest.dependencies).length} 项（取自 server/package.json）`);
   console.log('[npm-package] 下一步：npm pack ./dist-npm --pack-destination dist-npm → 独立 prefix 全局安装 → sqli-scanner --help');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+function selftest() {
+  const root = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const engine = JSON.parse(readFileSync(join(ROOT, 'server/package.json'), 'utf8'));
+  const manifest = buildManifest(root, engine);
+  const checks = [
+    ['根包必须 private', auditRootManifest(root).length === 0],
+    ['交付清单版本与根包一致', manifest.version === root.version],
+    ['交付清单运行时依赖取自 server/package.json', JSON.stringify(manifest.dependencies) === JSON.stringify(engine.dependencies)],
+    ['宿主标记必须过滤', isIgnoredPackagePath('server/src/engine/.detect.js.artifact.json') === true],
+    ['正常源码不得过滤', isIgnoredPackagePath('server/src/engine/detect.js') === false],
+  ];
+  const failed = checks.filter(([, ok]) => !ok);
+  if (failed.length) {
+    console.error('[npm-package] ✗ selftest 失败：' + failed.map(([label]) => label).join('、'));
+    process.exit(1);
+  }
+  console.log(`[npm-package] ✓ selftest 通过（${checks.length} 条判据）`);
+}
+
+if (process.argv.includes('--selftest')) selftest();
+else if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();

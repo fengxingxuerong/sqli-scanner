@@ -1,0 +1,21 @@
+{
+  "note": "多参数规模扫描基线（[D430]）：8 个 query 参数 + concurrency=4 + 本地安全页，union/error/boolean + level=1/risk=1 + ratePerSec=0。maxRequests 为硬预算（只许持平/下降），maxMedianMs 取观测中位 5 倍（至少 10s）用于抓数量级退化；p95/elapsed 为观测值不参与判定。",
+  "generatedAt": "2026-12-21T18:34:16.978Z",
+  "baseline": {
+    "params": 8,
+    "concurrency": 4,
+    "maxRequests": 595,
+    "maxMedianMs": 10000,
+    "maxVulns": 0
+  },
+  "observed": {
+    "requests": 595,
+    "medianMs": 485,
+    "p95Ms": 539,
+    "elapsedMs": [
+      539,
+      431
+    ],
+    "vulns": 0
+  }
+}

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 
 /**
@@ -19,4 +19,36 @@ export function resetOutputDir(dir) {
     }
   }
   mkdirSync(dir, { recursive: true });
+}
+
+/**
+ * 清理 resetOutputDir 产生的旧目录归档（`<name>.prev-*`）。
+ *
+ * 为什么单独提供而不是改 resetOutputDir 的默认行为：靶场需要「保留上一轮现场」；
+ * 构建交付物则相反 —— 旧版本备份留着会堆积成用户看到的「旧版本没删干净」。
+ * 清理失败不抛错（调用方构建已成功，不能因为旧备份被占用而把整轮判失败），
+ * 未删掉的目录留在原地，下次构建再试。
+ *
+ * @param {string} dir 原产物目录（如 dist-npm）
+ * @param {{keep?: number}} [opts] 保留最近 N 份归档，默认 0 = 全清
+ * @returns {string[]} 实际删掉的归档目录名
+ */
+export function pruneOutputArchives(dir, { keep = 0 } = {}) {
+  const parent = dirname(dir);
+  const prefix = `${basename(dir)}.prev-`;
+  if (!existsSync(parent)) return [];
+  const archives = readdirSync(parent)
+    .filter((name) => name.startsWith(prefix))
+    .sort();
+  const cut = keep > 0 ? Math.max(0, archives.length - keep) : archives.length;
+  const removed = [];
+  for (const name of archives.slice(0, cut)) {
+    try {
+      rmSync(join(parent, name), { recursive: true, force: true, maxRetries: 2, retryDelay: 100 });
+      removed.push(name);
+    } catch {
+      // 被占用/权限不足：保底跳过，不阻断已经成功的构建。
+    }
+  }
+  return removed;
 }
