@@ -21,8 +21,16 @@ import { isAuthEnabled } from '../core/apiAuthState.js';
 import { isExploitEnabled } from '../core/exploitFlag.js';
 // [D425] sqlmap 全量选项目录校验 + 附加原始参数透传（分级门控在独立模块，避免 buildArgs 继续膨胀）
 import { appendSqlmapExtraArgs, isEvalAllowed, wantsExplicitProxyConfig } from './sqlmapArgsPassthrough.js';
+// [D426] sqlmap 枚举/拖库输出结构化 + 报告片段渲染（解析器独立，避免桥接继续膨胀）
+import {
+  createSqlmapResultCollector, sqlmapStructuredMarkdown, sqlmapStructuredHtml,
+} from './sqlmapResultParser.js';
 // [D412] 终态报告快照落盘：内存记录 60s 回收后报告/导出/AI 仍可回读（见 sqlmapReportStore.js）
-import { saveSqlmapReportSnapshot, readSqlmapReportSnapshot } from '../services/sqlmapReportStore.js';
+// [D426] 追加 SQLite 拖库产物落盘/解析/临时目录清理
+import {
+  saveSqlmapReportSnapshot, readSqlmapReportSnapshot,
+  captureSqlmapArtifacts, cleanupSqlmapOutDir,
+} from '../services/sqlmapReportStore.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -249,6 +257,7 @@ export function renderSqlmapMarkdown(report) {
     vulnRows || '| - | - | （无发现） |',
   ];
   for (let i = 0; i < vulns.length; i++) lines.push('', ...sqlmapVulnMarkdown(vulns[i], i));
+  lines.push(...sqlmapStructuredMarkdown(report));
   return lines.join('\r\n');
 }
 
@@ -309,6 +318,11 @@ export function renderSqlmapHtml(report) {
     + 'pre{background:#0f172a;color:#e2e8f0;padding:10px;border-radius:8px;overflow:auto;font-size:12px;white-space:pre-wrap;word-break:break-all;line-height:1.5}'
     + 'details{margin-top:10px}summary{cursor:pointer;color:#4f46e5;font-size:13px}.logs-wrap{margin-top:20px}'
     + '.none{background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;padding:14px 18px}'
+    + '.result{background:#fff;border:1px solid #e5e7eb;border-radius:10px;padding:16px 20px;margin:14px 0}'
+    + '.result h2{font-size:18px;margin:0 0 8px}.result h3{font-size:15px;margin:14px 0 6px}'
+    + '.result table{border-collapse:collapse;width:100%;font-size:13px;margin:6px 0}'
+    + '.result th,.result td{border:1px solid #e5e7eb;padding:6px 8px;text-align:left;vertical-align:top;word-break:break-all}'
+    + '.result th{background:#f8fafc}'
     + 'footer{margin-top:24px;color:#9ca3af;font-size:12px;text-align:center}';
   return [
     '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">',
@@ -316,6 +330,7 @@ export function renderSqlmapHtml(report) {
     `<title>sqlmap 漏洞扫描报告</title><style>${style}</style></head><body><main>`,
     `<header><h1>sqlmap 漏洞扫描报告</h1><p class="meta">状态：${esc(report?.status || 'unknown')} · 确认注入点：${vulns.length} 个</p>${sqlmapMetaHtml(report)}</header>`,
     cards,
+    sqlmapStructuredHtml(report),
     sqlmapLogsHtml(logs),
     '<footer>由 sqli-scanner 图形化 sqlmap 生成 · 仅限已授权目标使用</footer>',
     '</main></body></html>',
@@ -607,6 +622,12 @@ export function buildArgs(input) {
   }
   // [D425] 附加原始参数（全量目录校验 + 分级门控在 sqlmapArgsPassthrough）追加在结构化参数之后
   appendSqlmapExtraArgs(args, c.extraArgs);
+  // [D426] 只要本轮请求了拖库且调用方没显式指定 --dump-format，就统一写 SQLite 产物，
+  // 让报告页能下载可离线查询的 .sqlite3（CSV/HTML 仍由用户显式 --dump-format 选择）
+  const wantsDump = c.dump === true || args.includes('--dump') || args.includes('--dump-all');
+  if (wantsDump && !args.some((a) => a === '--dump-format' || a.startsWith('--dump-format='))) {
+    args.push('--dump-format=SQLITE');
+  }
 
   args.push('--batch');
   return args;
@@ -629,6 +650,32 @@ function createVulnSink(scans, scanId) {
     r.vulns.push(vuln);
     eventBus.emit(scanId, 'sqlmap_vuln', vuln);
   });
+}
+
+/**
+ * [D426] 构造 sqlmap 子进程白名单环境：只传运行所需变量 + UTF-8 管道编码；
+ * 未显式给 --proxy 时用 NO_PROXY='*' 旁路系统代理（防 Windows 注册表代理劫持本机靶站）。
+ * 拆出 start() 外，压住 start 函数体基线。
+ */
+function buildSqlmapEnv(input) {
+  const wantsExplicitProxy = wantsExplicitProxyConfig(input);
+  return {
+    PATH: process.env.PATH || '',
+    PYTHON_PATH: process.env.PYTHON_PATH || '',
+    SQLMAP_PATH: process.env.SQLMAP_PATH || '',
+    SQLMAP_PYTHON: process.env.SQLMAP_PYTHON || '',
+    SQLMAP_LOG_CAP: process.env.SQLMAP_LOG_CAP || '',
+    SQLMAP_MAX_RUNTIME_MS: process.env.SQLMAP_MAX_RUNTIME_MS || '',
+    SQLMAP_MAX_CONCURRENT: process.env.SQLMAP_MAX_CONCURRENT || '',
+    SQLMAP_OUTPUT_DIR: process.env.SQLMAP_OUTPUT_DIR || '',
+    HOME: process.env.HOME || '',
+    LANG: process.env.LANG || 'en_US.UTF-8',
+    // [D426] Windows 管道下 sqlmap 默认按系统代码页输出会把中文拖库数据写坏；
+    // 在 env 白名单里明确固定 UTF-8（仅 stdio 编码，不引入任何凭据/宿主环境）
+    PYTHONIOENCODING: 'utf-8',
+    PYTHONUTF8: '1',
+    ...(wantsExplicitProxy ? {} : { NO_PROXY: '*', no_proxy: '*' }),
+  };
 }
 
 /**
@@ -692,23 +739,9 @@ export class SqlmapBridge {
     // 与引擎侧 proxyBypassLocal 的既有防线对齐：调用方未显式给 --proxy 时，用
     // NO_PROXY='*'（python urllib 对 '*' 全绕过，env 层优先于注册表）让 sqlmap 直连目标；
     // 显式给了 proxy 则尊重调用方（sqlmap 自己的 --proxy 处理器接管），不注入旁路。
-    const wantsExplicitProxy = wantsExplicitProxyConfig(input);
     const child = spawn(py, [script, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-      // 安全：仅传 sqlmap 需要的环境变量，不泄露宿主机全部 env
-      env: {
-        PATH: process.env.PATH || '',
-        PYTHON_PATH: process.env.PYTHON_PATH || '',
-        SQLMAP_PATH: process.env.SQLMAP_PATH || '',
-        SQLMAP_PYTHON: process.env.SQLMAP_PYTHON || '',
-        SQLMAP_LOG_CAP: process.env.SQLMAP_LOG_CAP || '',
-        SQLMAP_MAX_RUNTIME_MS: process.env.SQLMAP_MAX_RUNTIME_MS || '',
-        SQLMAP_MAX_CONCURRENT: process.env.SQLMAP_MAX_CONCURRENT || '',
-        SQLMAP_OUTPUT_DIR: process.env.SQLMAP_OUTPUT_DIR || '',
-        HOME: process.env.HOME || '',
-        LANG: process.env.LANG || 'en_US.UTF-8',
-        ...(wantsExplicitProxy ? {} : { NO_PROXY: '*', no_proxy: '*' }),
-      },
+      env: buildSqlmapEnv(input), // 安全：仅传 sqlmap 需要的环境变量，不泄露宿主机全部 env
     });
     rec.child = /** @type {any} */ (child); // spawn 的 stdio 泛型与 rec.child 的声明不逐一匹配
 
@@ -737,6 +770,9 @@ export class SqlmapBridge {
       eventBus.emit(scanId, 'sqlmap_log', entry);
     };
 
+    // [D426] 结构化结果收集器（--dbs/--tables/--columns/--dump）+ 产物线索
+    const structured = createSqlmapResultCollector();
+    rec._structured = structured;
     let buf = '';
     // [D409] 漏洞解析改为「收集摘要块」：旧实现只认 `is vulnerable ... [y/N]` 提示行，
     // 报告里 technique 变成 "(if any)"、raw 是交互提示，对小白毫无意义。
@@ -750,6 +786,7 @@ export class SqlmapBridge {
         if (!line.trim()) continue;
         emitLog(classify(line), line);
         collector.feed(line);
+        structured.feed(line);
       }
     };
 
@@ -759,6 +796,7 @@ export class SqlmapBridge {
     child.on('error', (err) => {
       emitLog('error', `启动 sqlmap 失败：${err.message}`);
       eventBus.emit(scanId, 'scan_error', { message: `启动 sqlmap 失败：${err.message}` });
+      cleanupSqlmapOutDir(outDir);
       this._finish(scanId, 'error');
     });
 
@@ -766,6 +804,8 @@ export class SqlmapBridge {
       clearTimeout(runtimeTimer);
       collector.finish(); // [D409] 落盘残留摘要块 / 兜底提示行（停止/异常退出也不丢命中）
       const r = this.scans.get(scanId);
+      // [D426] 无论完成/失败/手动停止，都收尾结构化结果并尝试带走已写出的 SQLite 产物
+      this._finalizeStructured(scanId, r, structured, outDir);
       const killed = r && (r.state === 'killed' || r._forceTimedOut);
       if (!killed) {
         if (code === 0) {
@@ -786,12 +826,23 @@ export class SqlmapBridge {
     return scanId;
   }
 
+  // [D426] close 收尾：定格结构化结果，复制 SQLite 产物进持久目录，清理临时输出目录。
+  _finalizeStructured(scanId, r, structured, outDir) {
+    structured.finish();
+    if (r) {
+      r.result = structured.snapshot();
+      r.artifacts = captureSqlmapArtifacts(scanId, outDir, r.result);
+    }
+    cleanupSqlmapOutDir(outDir);
+  }
+
   // [D412] 新建扫描记录：只记非凭据元数据（url / method），供快照落盘与 AI 报告做上下文；
   // data/cookie/headers 等凭据字段一律不进记录，避免落盘面扩大。
   _newRecord(input) {
     const t = (input && input.target) || {};
     return {
       logs: [], vulns: [], state: 'running', child: null, startedAt: Date.now(),
+      result: null, artifacts: [],
       target: {
         url: typeof t.url === 'string' ? t.url : '',
         method: typeof t.method === 'string' && t.method ? t.method.toUpperCase() : 'GET',
@@ -813,6 +864,8 @@ export class SqlmapBridge {
       status: r.state,
       logs: r.logs,
       vulns: r.vulns,
+      result: r.result || null,
+      artifacts: r.artifacts || [],
       target: r.target || null,
       startedAt: iso(r.startedAt),
       finishedAt: iso(r.finishedAt),

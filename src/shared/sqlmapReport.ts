@@ -112,6 +112,10 @@ export function wrapSqlmapReport(
     data: null,
     riskLevel,
     summary: {},
-    sqlmap: { status: raw.status ?? 'completed', logs, vulns },
+    sqlmap: {
+      status: raw.status ?? 'completed', logs, vulns,
+      result: raw.result ?? null,
+      artifacts: Array.isArray(raw.artifacts) ? raw.artifacts : [],
+    },
   } as ReportModel;
 }

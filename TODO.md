@@ -5,6 +5,19 @@
 
 ---
 
+## 2026-12-21 批次 D426 · sqlmap 枚举/拖库结构化 + SQLite 产物导出（v1.4.6）
+
+- **背景**：D425 后 `--dbs/--tables/--columns/--dump` 结果只在原始日志里；本批把枚举/拖库输出结构化进报告，并把拖库 SQLite 文件做成可下载产物。
+- **解析器**：新增 `server/src/engine/sqlmapResultParser.js`（流式解析 `info/databases/tables/columns/dumps/artifacts/counts`；200 行/表、1000 字符/格、2000 表、4000 列上限；Markdown/HTML 片段转义）；新增 `d426.sqlmapResultParser.test.js` 5 例。
+- **产物链路**：`sqlmapReportStore.js` 新增 `captureSqlmapArtifacts` / `resolveSqlmapArtifactPath` / `cleanupSqlmapOutDir`，产物落 `<报告目录>/artifacts/<scanId>/`，快照淘汰同步删除；新测 `d426.sqlmapArtifacts.test.js` 4 例；REST 新增 `GET /api/sqlmap/:id/artifacts/:name`；`sqlmapBridge.js` 拖库自动补 `--dump-format=SQLITE`、固定 UTF-8 子进程管道、close 落 `result/artifacts`。
+- **入口与前端**：CLI `--out` 复制 `<out>.artifacts/`；MCP `sqlmap_scan` 返回 `result/artifacts`；导出 JSON/Markdown/HTML 带结构化结果；GUI 提取数据 Tab 新增 `SqlmapStructuredView`（表格 + 下载），`tauriBridge.saveBinaryFile` + `fs:allow-write-file` 权限；中英文 i18n 25 键；前端 `sqlmapStructured.d426.test.tsx` 4 例。
+- **文档**：README（功能表 + CLI `--out` + API 行）、`docs/api.md`（新端点 + 报告字段）、`docs/faq.md`、OpenAPI 45 端点、CHANGELOG/TODO。
+- **实测**：专属靶场 CLI `--dump -T users --columns -T users --tables` → 自动 SQLite 格式、`users` 4 行含中文 `张三`、`SQLite_masterdb.sqlite3` 8192 B 并复制到 `.artifacts/`，临时目录清理。
+- **收口**：`facts:refresh:fast` 前端 819/819、服务端 4801（4795 pass / 0 fail / 6 skip，徽章 5614）；`gate:fast` 23/23（187.1s）；`gate:close` 57/57（含 server-coverage 924.7s）；版本 1.4.6。
+- **边界**：报告内拖库数据截断（200 行/1000 字符），完整数据看 SQLite；旧报告无 `result/artifacts`；不推远端/tag。
+
+---
+
 ## 2026-12-21 批次 D425 · sqlmap 全量选项透传（274 组/283 旗标 + 分级门控）
 
 - **背景**：D424 内置运行时只是「跑得起来」；桥接层此前仅映射约 50 个结构化字段，其余 sqlmap 1.10.12 参数在 GUI/CLI/REST/MCP 不可达。

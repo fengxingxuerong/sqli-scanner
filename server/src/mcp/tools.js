@@ -536,7 +536,10 @@ function sqlmapToolResult(scanId, report, timedOut, waitedMs) {
     })),
     logCount: logs.length,
     logTail: logs.slice(-20).map((l) => String(l?.text || '').slice(0, 300)),
-    next: '完整报告落盘：CLI `node server/bin/cli.js --engine sqlmap -u <url> --out <file>` 或 REST `/api/sqlmap/:id/report/export`',
+    // [D426] 结构化枚举/拖库结果 + SQLite 产物清单（完整文件走 REST 下载 / CLI --out）
+    result: report.result || null,
+    artifacts: Array.isArray(report.artifacts) ? report.artifacts : [],
+    next: '完整报告落盘：CLI `node server/bin/cli.js --engine sqlmap -u <url> --out <file>` 或 REST `/api/sqlmap/:id/report/export`（SQLite 产物：GET `/api/sqlmap/:id/artifacts/<name>`）',
   };
 }
 

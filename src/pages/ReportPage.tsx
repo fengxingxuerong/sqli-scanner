@@ -21,11 +21,14 @@ import ReportLoadError from '../components/ReportLoadError';
 import ReportHeaderActions from '../components/ReportHeaderActions';
 import VulnCard from '../components/VulnCard';
 import SqlmapVulnCard from '../components/SqlmapVulnCard';
+import SqlmapStructuredView from '../components/SqlmapStructuredView';
 import DbTree, { extractedDbModel } from '../components/DbTree';
 import ReportSummarySection from '../components/ReportSummarySection';
 import ReportVerdictHint from '../components/ReportVerdictHint';
 import { resolveValidityMode } from '../components/ValidityBanner';
-import type { ReportModel, SqlmapVulnEntry } from '../shared/types';
+import type {
+  ExtractedData, ReportModel, SqlmapArtifactEntry, SqlmapStructuredResult, SqlmapVulnEntry,
+} from '../shared/types';
 
 // [P1-FIX] sqlmap 日志无界渲染：超大日志（数千行）全量挂 DOM 会冻结页面，仅渲染最近 500 行
 const VISIBLE_LOG_TAIL = 500;
@@ -87,6 +90,49 @@ function forceRefreshReport(
   getReport(id, { force: true }).catch((e: unknown) => {
     setError(e instanceof Error ? e.message : fallback);
   });
+}
+
+/** [D426] sqlmap 报告的结构化字段可能缺省（旧快照/未枚举），统一在 helper 里兜底。 */
+function sqlmapResultOf(report: ReportModel): SqlmapStructuredResult | null {
+  return report.sqlmap?.result ?? null;
+}
+
+function sqlmapArtifactsOf(report: ReportModel): SqlmapArtifactEntry[] {
+  const list = report.sqlmap?.artifacts;
+  return Array.isArray(list) ? list : [];
+}
+
+function sqlmapExtractCount(result: SqlmapStructuredResult | null, artifacts: SqlmapArtifactEntry[]): number {
+  const c = result?.counts;
+  if (!c) return artifacts.length;
+  return c.dumpRows || c.tables || c.columns || c.databases || artifacts.length;
+}
+
+function resolveExtractedTabCount(
+  isSqlmap: boolean, result: SqlmapStructuredResult | null, artifacts: SqlmapArtifactEntry[], dbCount: number,
+): number {
+  return isSqlmap ? sqlmapExtractCount(result, artifacts) : dbCount;
+}
+
+function sqlmapReportExtras(report: ReportModel, isSqlmap: boolean, dbCount: number) {
+  const sqlmapResult = sqlmapResultOf(report);
+  const sqlmapArtifacts = sqlmapArtifactsOf(report);
+  return { sqlmapResult, sqlmapArtifacts, extractedTabCount: resolveExtractedTabCount(isSqlmap, sqlmapResult, sqlmapArtifacts, dbCount) };
+}
+
+/** [D426] 提取数据 Tab：sqlmap 走结构化视图，内置引擎走 DbTree，空态给提示。 */
+function ExtractedDataPanel({ isSqlmap, scanId, result, artifacts, dbCount, data }: {
+  isSqlmap: boolean;
+  scanId: string;
+  result: SqlmapStructuredResult | null;
+  artifacts: SqlmapArtifactEntry[];
+  dbCount: number;
+  data: ExtractedData | null | undefined;
+}) {
+  const { t } = useTranslation();
+  if (isSqlmap) return <SqlmapStructuredView scanId={scanId} result={result} artifacts={artifacts} />;
+  if (dbCount > 0) return <DbTree data={data ?? null} />;
+  return <Alert severity="info" variant="outlined">{t('report.noExtractedData')}</Alert>;
 }
 
 export default function ReportPage() {
@@ -152,6 +198,8 @@ export default function ReportPage() {
   const isSqlmap = report.engine === 'sqlmap';
   const sqlmapVulns: SqlmapVulnEntry[] = (report.sqlmap?.vulns || []).filter((v) => !!v && !!v.raw);
   const sqlmapLogs = report.sqlmap?.logs || [];
+  // [D426] sqlmap 枚举/拖库结构化结果 + SQLite 产物（旧报告/未做枚举时为空）
+  const { sqlmapResult, sqlmapArtifacts, extractedTabCount } = sqlmapReportExtras(report, isSqlmap, extractedDbCount);
   const visibleSqlmapLogs = sqlmapLogs.length > VISIBLE_LOG_TAIL
     ? sqlmapLogs.slice(-VISIBLE_LOG_TAIL)
     : sqlmapLogs;
@@ -195,7 +243,7 @@ export default function ReportPage() {
       <Paper variant="outlined" className="mb-4">
         <Tabs value={tab} onChange={(_, v) => setTab(v)} aria-label={t('report.title')}>
           <Tab label={t('report.vulnListTab', { count: effectiveVulnCount })} id="report-tab-0" aria-controls="report-tabpanel-0" />
-          <Tab label={t('report.extractedDataTab', { count: extractedDbCount })} id="report-tab-1" aria-controls="report-tabpanel-1" />
+          <Tab label={t('report.extractedDataTab', { count: extractedTabCount })} id="report-tab-1" aria-controls="report-tabpanel-1" />
           <Tab label={t('report.summary')} id="report-tab-2" aria-controls="report-tabpanel-2" />
           {isSqlmap && <Tab label={t('report.sqlmapLogsTab', { count: sqlmapLogs.length })} id="report-tab-3" aria-controls="report-tabpanel-3" />}
         </Tabs>
@@ -238,13 +286,8 @@ export default function ReportPage() {
 
         {/* 提取数据 */}
         <TabPanel value={tab} index={1}>
-          {extractedDbCount > 0 ? (
-            <DbTree data={data} />
-          ) : (
-            <Alert severity="info" variant="outlined">
-              {t('report.noExtractedData')}
-            </Alert>
-          )}
+          <ExtractedDataPanel isSqlmap={isSqlmap} scanId={report.scanId} result={sqlmapResult}
+            artifacts={sqlmapArtifacts} dbCount={extractedDbCount} data={data} />
         </TabPanel>
 
         {/* 检测摘要 */}

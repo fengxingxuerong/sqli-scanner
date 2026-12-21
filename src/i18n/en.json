@@ -354,7 +354,34 @@
       }
     },
     "overview": "Report overview",
-    "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page."
+    "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page.",
+    "sqlmapStructured": {
+      "empty": "No enumeration or dump results in this scan (pass --sqlmap-args like --tables / --columns / --dump).",
+      "infoTitle": "Target & database info",
+      "dbms": "DBMS: {{value}}",
+      "currentDb": "Current DB: {{value}}",
+      "currentUser": "Current user: {{value}}",
+      "hostname": "Hostname: {{value}}",
+      "isDba": "DBA: {{value}}",
+      "yes": "Yes",
+      "no": "No",
+      "databases": "Databases ({{count}})",
+      "tables": "Tables ({{count}})",
+      "columns": "Columns ({{count}})",
+      "dumps": "Dumped data",
+      "artifacts": "SQLite artifacts",
+      "colDatabase": "Database",
+      "colTable": "Table",
+      "colName": "Column",
+      "colType": "Type",
+      "dumpMeta": "{{total}} rows total, showing first {{shown}} rows",
+      "truncated": "Row count exceeds the report display cap; download the SQLite file for full data",
+      "moreTables": "{{count}} more tables not shown",
+      "moreColumns": "{{count}} more columns not shown",
+      "download": "Download SQLite",
+      "downloading": "Downloading…",
+      "downloadFailed": "Download failed: {{detail}}"
+    }
   },
   "history": {
     "title": "Scan History",

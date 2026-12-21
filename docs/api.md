@@ -752,6 +752,7 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 
 > [D412] 报告快照：桥在终态把报告落盘到 `<台账目录>/_sqlmap-reports/<scanId>.json`
 > （`SQLI_SQLMAP_REPORT_DIR` 可覆盖目录，`SQLMAP_SNAPSHOT_MAX` 默认保留 100 份、超出按 mtime 淘汰最旧）。
+> [D426] SQLite 拖库产物落在 `<台账目录>/_sqlmap-reports/artifacts/<scanId>/`，随快照同生命周期（旧快照淘汰时一并删除）。
 > 内存记录 60s 回收后，`/report`、`/report/export`、`/status`、`/diff` 与 AI 分析都回退读这份快照，
 > 不再 `SCAN_NOT_FOUND`。快照与台账同口径脱敏：`target` 只留 `{url, method}`（url 内嵌凭据打码），
 > 日志里的 Cookie/Authorization 行打码，cookie/headers/body 等凭据字段不落盘。
@@ -771,6 +772,16 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
     "status": "completed",
     "logs": [ { "level": "success", "text": "…", "ts": "…" } ],
     "vulns": [ { "param": "id", "technique": "boolean-based blind / error-based", "raw": "id=1' AND …" } ],
+    "result": {
+      "info": { "dbms": "SQLite", "currentDb": null, "currentUser": null, "hostname": null, "isDba": null },
+      "databases": [],
+      "tables": [ { "database": "<current>", "name": "users" } ],
+      "columns": [ { "database": "<current>", "table": "users", "name": "username", "type": "TEXT" } ],
+      "dumps": [ { "database": "<current>", "table": "users", "columns": ["username"], "rows": [ { "username": "张三" } ], "rowCount": 4, "truncated": true } ],
+      "artifacts": [ { "file": "SQLite_masterdb.sqlite3", "database": "SQLite_masterdb", "tables": ["users"] } ],
+      "counts": { "databases": 0, "tables": 5, "columns": 5, "dumpTables": 1, "dumpRows": 4 }
+    },
+    "artifacts": [ { "id": "SQLite_masterdb.sqlite3", "name": "SQLite_masterdb.sqlite3", "kind": "sqlite", "size": 8192, "database": "SQLite_masterdb", "tables": ["users"] } ],
     "target": { "url": "http://127.0.0.1:8140/item?id=1", "method": "GET" },
     "startedAt": "2026-12-19T01:00:00.000Z",
     "finishedAt": "2026-12-19T01:00:09.000Z"
@@ -779,12 +790,19 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 }
 ```
 
-（`target` / `startedAt` / `finishedAt` 为 [D412] 新增的元数据字段：只记 url+method，供快照与 AI 报告做上下文。）
+（`target` / `startedAt` / `finishedAt` 为 [D412] 新增的元数据字段：只记 url+method，供快照与 AI 报告做上下文。
+[D426] `result` / `artifacts` 为 sqlmap 枚举/拖库结构化结果（无枚举动作或旧快照时为 `null` / `[]`）；
+报告中拖库数据每表最多保留 200 行、单元格最长 1000 字符，完整数据以下载的 SQLite 文件为准。）
+
+#### `GET /sqlmap/:id/artifacts/:name`
+
+[D426] 下载该次扫描落盘的 SQLite 拖库产物（`Content-Type: application/vnd.sqlite3`、`Content-Disposition: attachment; filename="…"`，流式返回）。`:name` 用报告 `artifacts[].id`；重名产物在落盘时已自动加 `-2`/`-3` 后缀。产物不存在或名字非法（路径穿越/不在报告登记清单）返回 `404` JSON，不泄露服务端路径。鉴权与其它 `/api/sqlmap/*` 接口一致。
 
 #### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 
 导出为附件（`content-disposition`）。格式**白名单是 json / markdown / md / html** ——
 `html`（D409）是面向小白的独立漏洞报告（含白话说明 + 修复建议 + 可折叠原始 Payload，所有来自 sqlmap 输出的字段做 HTML 转义）；csv / sarif 是内置引擎报告渲染器的交付面，桥侧不假装支持，传了返回 `400`（不做静默降级成 json）。
+[D426] json 导出带顶层 `result` / `artifacts`；markdown / html 导出追加「提取结果」段落（表清单、表结构、拖库数据表、SQLite 导出文件清单，HTML 逐字段转义）。
 
 ```bash
 curl -OJ "http://127.0.0.1:4567/api/sqlmap/sq1/report/export?format=markdown"

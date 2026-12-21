@@ -8,7 +8,9 @@
 
 import { Router } from 'express';
 import crypto from 'crypto';
+import fs from 'node:fs';
 import { SqlmapBridge, diffSqlmapVulns, renderSqlmapMarkdown, renderSqlmapHtml } from '../engine/sqlmapBridge.js';
+import { resolveSqlmapArtifactPath } from '../services/sqlmapReportStore.js';
 import * as eventBus from '../core/eventBus.js';
 import { ErrorCode, AppError } from '../core/errors.js';
 import { logger } from '../core/logger.js';
@@ -152,6 +154,37 @@ sqlmapRoutes.get(
       return res.json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
     }
     res.json({ code: 0, data: report, message: 'ok' });
+  }
+);
+
+// [D426] GET /:id/artifacts/:name —— 下载本轮拖库生成的 SQLite 产物。
+// 只按报告里登记的 artifact id 查找（不接受任意路径），缺产物/过期统一 404 JSON，
+// 前端靠 content-disposition 判断拿到的是文件而不是错误信封。
+sqlmapRoutes.get(
+  '/:id/artifacts/:name',
+  requireReport,
+  /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  (req, res) => {
+    const report = bridge.getReport(req.params.id);
+    if (!report) {
+      return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
+    }
+    const artifacts = Array.isArray(report.artifacts) ? report.artifacts : [];
+    const artifact = artifacts.find((a) => a && (a.id === req.params.name || a.name === req.params.name));
+    const file = artifact ? resolveSqlmapArtifactPath(req.params.id, artifact.id) : null;
+    if (!artifact || !file) {
+      return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: 'SQLite 产物不存在（可能已随快照过期清理）' });
+    }
+    const safeName = String(artifact.name || artifact.id).replace(/[^A-Za-z0-9._-]/g, '_') || 'dump.sqlite3';
+    res.setHeader('content-type', 'application/vnd.sqlite3');
+    res.setHeader('content-disposition', `attachment; filename="${safeName}"`);
+    const stream = fs.createReadStream(file);
+    stream.on('error', (e) => {
+      logger.warn(`读取 sqlmap SQLite 产物失败：${e?.message ?? e}`);
+      if (!res.headersSent) res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: 'SQLite 产物读取失败' });
+      else res.destroy();
+    });
+    stream.pipe(res);
   }
 );
 

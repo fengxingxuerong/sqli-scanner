@@ -10,6 +10,27 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+## [1.4.6] - 2026-12-21
+
+> 本节自 v1.4.5（12-21，D425）起累计 **D426 共 1 个批次**。主线：把 sqlmap 的
+> `--dbs` / `--tables` / `--columns` / `--dump` 输出从「只进原始日志」升级为结构化结果
+> `report.result` + 可下载 SQLite 拖库产物 `report.artifacts`，覆盖 GUI / CLI / REST / MCP
+> 与 JSON / Markdown / HTML 导出；同时修复 Windows 管道下 sqlmap 中文拖库数据乱码。
+> 本地测试与门禁数字见本批收口行。
+
+### 2026-12-21 批次 D426 · sqlmap 枚举/拖库结构化 + SQLite 产物导出（GUI/CLI/REST/MCP/导出同源）
+
+- **背景**：D425 把 sqlmap 全量参数接通后，`--dbs`/`--tables`/`--columns`/`--dump` 的结果仍只存在于原始日志中——结构化 `vulns` 只有注入点，GUI 报告「提取数据」Tab 对 sqlmap 恒为空，JSON/Markdown/HTML 导出也没有库表/拖库行；用户拖库后拿不到可离线查询的 SQLite 文件。
+- **流式解析器**（新增 `server/src/engine/sqlmapResultParser.js`）：逐行解析 sqlmap 控制台块（`Database:` / `Table:` / `[N tables|columns|entries]` / `[]` 数据库列表 / ASCII 网格 / `dumped to SQLITE database` 线索），产出 `result: { info, databases, tables, columns, dumps, artifacts, counts }`；上限：200 行/表、1000 字符/格、2000 表、4000 列，超限 `truncated=true`；支持 Markdown / HTML 片段渲染（HTML 全字段转义）；数据库列表与网格状态机拆成 helper/类方法守住复杂度基线。
+- **SQLite 产物存储**（`server/src/services/sqlmapReportStore.js`）：`captureSqlmapArtifacts` 把桥接 `--output-dir` 下 `dump/**/*.sqlite3` 复制进 `<报告目录>/artifacts/<scanId>/`（跳过 `session.sqlite` 与 >50MB 文件、单轮最多 20 个）；重名自动加 `-2/-3` 后缀；`resolveSqlmapArtifactPath` 做 `SAFE_ARTIFACT` + 前缀校验防路径穿越；快照淘汰时同步删除对应产物目录；`cleanupSqlmapOutDir` 只清 `os.tmpdir()` 下 `sqli-scanner-sqlmap-*` 临时目录。
+- **桥接与编码修复**（`server/src/engine/sqlmapBridge.js`）：请求拖库（`--dump` / `--dump-all` 或面板 `dump` 开关）且未显式给 `--dump-format` 时自动补 `--dump-format=SQLITE`（显式 `CSV`/`HTML` 不覆盖）；子进程 env 固定 `PYTHONIOENCODING=utf-8` + `PYTHONUTF8=1`（修复 Windows 管道中文输出乱码，真实靶场 `张三` 正确）；流式喂解析器，close 时无论完成/失败/停止都落 `r.result` 与 `r.artifacts`、清理临时输出目录；`_reportView` 返回 `result`/`artifacts`；`buildSqlmapEnv` 与 `_finalizeStructured` 拆出 `start()` 守住基线。
+- **REST / CLI / MCP / 导出**：`GET /api/sqlmap/:id/artifacts/:name` 按报告登记的 artifact 流式下载（`Content-Type: application/vnd.sqlite3` + `Content-Disposition: attachment`；缺失/非法路径/未登记 404 JSON）；`/report/export` JSON 带 `result`/`artifacts`，Markdown/HTML 追加「提取结果」段落；CLI `--out` 把产物复制到 `<out>.artifacts/` 并打印路径；MCP `sqlmap_scan` 返回 `result`/`artifacts` 与下载提示；OpenAPI 端点 44→45 同步（测试计数与 docs/api.md 一并更新）。
+- **前端**：`types.ts` 新增 `SqlmapStructuredResult` / `SqlmapArtifactEntry` 等类型，`wrapSqlmapReport` 透传 `result`/`artifacts`；新增 `SqlmapStructuredView` 在报告页「提取数据」Tab 展示目标信息、库/表/列、拖库数据表格（上限提示）与 SQLite 下载按钮；`sqlmapArtifacts.ts` 统一构造下载 URL / 鉴权 fetch / `content-disposition` 校验 / 字节格式化，`tauriBridge.saveBinaryFile` 支持 Web Blob 与 Tauri `fs.writeFile`；`src-tauri/capabilities/default.json` 新增 `fs:allow-write-file`（范围仍为 `$DOWNLOAD/**`）；中英文 i18n 新增 25 个键；ReportPage 增量逻辑拆出 helper 守住 239 行基线。
+- **测试**：新增 `server/tests/d426.sqlmapResultParser.test.js` 5 例、`d426.sqlmapArtifacts.test.js` 4 例（落盘/路径穿越/临时目录清理/快照淘汰/下载与三种导出）、`mcp.sqlmap.test.js` 1 例；扩 `openapi.d357.test.js` 端点计数 45、`tauriPluginWiring.guard.test.js` fs 权限映射；新增前端 `src/tests/sqlmapStructured.d426.test.tsx` 4 例（渲染/下载触发/截断提示/wrap 与 URL）。
+- **实测**：专属靶场（SQLite，`http://127.0.0.1:8140/product?id=1`）CLI `--engine sqlmap --sqlmap-args "--dump -T users --columns -T users --tables" --out <json>`：桥接自动补 `--dump-format=SQLITE`；结构化 `counts={databases:0,tables:5,columns:5,dumpTables:1,dumpRows:4}`，表含 `users/products`，列 `username/password/...`，拖库 4 行且最后一行为中文 `张三`；`artifacts=[SQLite_masterdb.sqlite3]`（8192 B），CLI 已复制到 `<out>.artifacts/`；临时目录清理完成。便携包端到端见交付行。
+- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4801 用例**（4795 pass / 0 fail / 6 skip，徽章 5614，`_facts.sources.json` 683 个测试源指纹同步）；`gate:fast` **23/23**（187.1s）；`gate:close` **57/57**（含 server-coverage 924.7s）；版本号 1.4.6（10 处对齐）；不推远端、不 tag。
+- **边界**：报告内拖库数据每表最多 200 行 / 单元格 1000 字符，完整数据以下载的 SQLite 文件为准；旧报告/未枚举时 `result=null`、`artifacts=[]`；SQLite 本身不支持库枚举（`databases` 为 0 属正常）；`result.artifacts` 是日志线索、顶层 `report.artifacts` 是落盘元数据，前端展示以后者为准；MCP `get_report` 不覆盖 sqlmap 快照，本批未改；仅 Windows 本地 release + 便携包，不推远端/tag。
+
 ## [1.4.5] - 2026-12-21
 
 > 本节自 v1.4.4（12-21，D424）起累计 **D425 共 1 个批次**。主线：把内置 sqlmap 1.10.12 的

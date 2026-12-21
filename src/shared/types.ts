@@ -667,11 +667,69 @@ export interface SqlmapVulnEntry {
   titles?: string[];
 }
 
+/** [D426] sqlmap 枚举/拖库结果元信息（对应 sqlmapResultParser 的 info 块） */
+export interface SqlmapResultInfo {
+  dbms: string | null;
+  currentDb: string | null;
+  currentUser: string | null;
+  hostname: string | null;
+  isDba: boolean | null;
+}
+
+/** [D426] sqlmap --tables 解析出的表 */
+export interface SqlmapTableEntry {
+  database: string;
+  name: string;
+}
+
+/** [D426] sqlmap --columns 解析出的列 */
+export interface SqlmapColumnEntry {
+  database: string;
+  table: string;
+  name: string;
+  type: string | null;
+}
+
+/** [D426] sqlmap --dump 解析出的单表拖库结果（报告内最多保留前 200 行，完整数据看 SQLite 产物） */
+export interface SqlmapDumpEntry {
+  database: string;
+  table: string;
+  columns: string[];
+  rows: Array<Record<string, string>>;
+  rowCount: number;
+  truncated: boolean;
+}
+
+/** [D426] sqlmap 拖库 SQLite 产物元数据（文件落盘在服务端报告产物目录，可经 REST 下载） */
+export interface SqlmapArtifactEntry {
+  id: string;
+  name: string;
+  kind: 'sqlite' | string;
+  size: number;
+  database?: string | null;
+  tables?: string[];
+}
+
+/** [D426] sqlmap 枚举/拖库结构化结果（report.result；旧报告可能缺省） */
+export interface SqlmapStructuredResult {
+  info: SqlmapResultInfo;
+  databases: string[];
+  tables: SqlmapTableEntry[];
+  columns: SqlmapColumnEntry[];
+  dumps: SqlmapDumpEntry[];
+  artifacts?: Array<{ file: string; database: string; tables: string[] }>;
+  counts: { databases: number; tables: number; columns: number; dumpTables: number; dumpRows: number };
+}
+
 /** sqlmap 模式报告附加数据（桥 getReport 返回 {logs,vulns} 的包装） */
 export interface SqlmapReportData {
   status: string; // completed / stopped / error / killed / running
   logs: SqlmapLogEntry[];
   vulns: SqlmapVulnEntry[];
+  /** [D426] 枚举/拖库结构化结果（无枚举动作或旧报告为 null/缺省） */
+  result?: SqlmapStructuredResult | null;
+  /** [D426] 可下载的 SQLite 拖库产物清单 */
+  artifacts?: SqlmapArtifactEntry[];
 }
 
 /** [D381] 注入点内阶段名（与 server/src/engine/scan/detect.js 的 emitPointStage 调用一致） */

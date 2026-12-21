@@ -182,6 +182,7 @@ test('自证：取词与"变量形式"识别（判据瞎了就会一路恒绿）
  */
 const FS_PERMS = {
   writeTextFile: 'fs:allow-write-text-file',
+  writeFile: 'fs:allow-write-file', // [D426] SQLite 拖库产物二进制落盘
   readTextFile: 'fs:allow-read-text-file',
 };
 

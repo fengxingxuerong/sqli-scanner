@@ -354,7 +354,34 @@
       }
     },
     "overview": "报告概览",
-    "loadErrorHint": "如果桌面端刚启动，本地引擎可能需要几秒钟才就绪，稍等一下再点「重试」；仍失败可到「诊断」页查看引擎状态。"
+    "loadErrorHint": "如果桌面端刚启动，本地引擎可能需要几秒钟才就绪，稍等一下再点「重试」；仍失败可到「诊断」页查看引擎状态。",
+    "sqlmapStructured": {
+      "empty": "本次扫描没有枚举或拖库结果（可用 --sqlmap-args 传 --tables / --columns / --dump 等）",
+      "infoTitle": "目标与数据库信息",
+      "dbms": "数据库类型：{{value}}",
+      "currentDb": "当前库：{{value}}",
+      "currentUser": "当前用户：{{value}}",
+      "hostname": "主机名：{{value}}",
+      "isDba": "DBA 权限：{{value}}",
+      "yes": "是",
+      "no": "否",
+      "databases": "数据库（{{count}} 个）",
+      "tables": "数据表（{{count}} 张）",
+      "columns": "表结构（{{count}} 列）",
+      "dumps": "拖库数据",
+      "artifacts": "SQLite 导出文件",
+      "colDatabase": "数据库",
+      "colTable": "表",
+      "colName": "列",
+      "colType": "类型",
+      "dumpMeta": "共 {{total}} 行，报告展示前 {{shown}} 行",
+      "truncated": "行数超出报告展示上限，完整数据请下载 SQLite 文件",
+      "moreTables": "另有 {{count}} 张表未展开",
+      "moreColumns": "另有 {{count}} 列未展开",
+      "download": "下载 SQLite",
+      "downloading": "下载中…",
+      "downloadFailed": "下载失败：{{detail}}"
+    }
   },
   "history": {
     "title": "扫描历史",

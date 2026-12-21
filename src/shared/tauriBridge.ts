@@ -273,6 +273,26 @@ export const tauriBridge = {
     }
   },
 
+  // [D426] 保存二进制文件（sqlmap SQLite 拖库产物）。Web 版 blob 下载；Tauri 版 dialog + writeFile。
+  async saveBinaryFile(name: string, content: Uint8Array, mime: string): Promise<void> {
+    if (!tauriAvailable) {
+      const blob = new Blob([new Uint8Array(content)], { type: mime });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      return;
+    }
+    const dialog = await import('@tauri-apps/plugin-dialog');
+    const dir = await defaultFileDir();
+    const path = await dialog.save({ defaultPath: joinDir(dir, name) });
+    if (path) {
+      const fs = await import('@tauri-apps/plugin-fs');
+      await fs.writeFile(path, content);
+    }
+  },
+
   // [D416] 通知桌面壳当前是否有扫描在跑：托盘退出确认框据此决定是否拦截。
   // 旧版壳没有该命令，失败静默忽略即可（Web 版直接 no-op）。
   async setScanActive(active: boolean): Promise<void> {

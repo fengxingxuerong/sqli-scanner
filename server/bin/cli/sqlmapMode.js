@@ -11,8 +11,10 @@
 //   · 退出码沿用 CLI 语义：completed 且有命中 → 2；completed 无命中 → 0；
 //     失败/被停/超时/结论不可用 → 1（sqlmap 报告无分级，命中即按高危门禁处理）。
 // ============================================================================
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { SqlmapBridge, mapSqlmapTechniques, waitForSqlmapReport, renderSqlmapMarkdown, renderSqlmapHtml } from '../../src/engine/sqlmapBridge.js';
+import { resolveSqlmapArtifactPath } from '../../src/services/sqlmapReportStore.js';
 import { assertSafeHttpTarget } from '../../src/core/httpClient.js';
 import { parseScope, assertInScope } from '../../src/core/scopeGuard.js';
 
@@ -69,6 +71,29 @@ async function prepareSqlmapMode(args) {
   return { fmt, input };
 }
 
+/**
+ * [D426] 把本轮拖库的 SQLite 产物复制到 `--out` 旁边（`<out>.artifacts/`）。
+ * 没有产物（没拖库/只枚举）时静默不做；失败只 warn，不影响报告已输出。
+ * @param {string} scanId @param {any} report @param {string|undefined} out
+ */
+function exportSqlmapArtifacts(scanId, report, out) {
+  const artifacts = Array.isArray(report?.artifacts) ? report.artifacts : [];
+  if (!out || !artifacts.length) return;
+  const dir = `${resolve(out)}.artifacts`;
+  for (const a of artifacts) {
+    const src = resolveSqlmapArtifactPath(scanId, a.id);
+    if (!src) continue;
+    try {
+      mkdirSync(dir, { recursive: true });
+      const dest = join(dir, a.name);
+      copyFileSync(src, dest);
+      console.error(`SQLite 产物已导出：${dest}`);
+    } catch (e) {
+      console.error(`[cli] 导出 SQLite 产物失败（${a.name}）：${e?.message ?? e}`);
+    }
+  }
+}
+
 /** @param {{status:string, vulns?:Array}} report @param {string} fmt @param {string|undefined} out */
 function emitSqlmapReport(report, fmt, out) {
   const text = renderSqlmapReport(report, fmt);
@@ -110,6 +135,7 @@ export async function runSqlmapMode(args) {
       return 1;
     }
     emitSqlmapReport(report, fmt, args.out);
+    exportSqlmapArtifacts(scanId, report, args.out);
     if (report.status !== 'completed') return 1;
     return (report.vulns || []).length > 0 ? 2 : 0;
   } catch (e) {

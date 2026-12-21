@@ -63,11 +63,17 @@ npm run tools:prepare
 | REST | `POST /api/sqlmap/start` 的 `config.sqlmap.extraArgs` |
 | MCP | `sqlmap_scan` 的 `sqlmapArgs`（利用/代码执行类另需 `confirmDestructive=true`） |
 
-- 直接放行：检测/枚举/拖库/绕 WAF/性能/代理文件等（如 `--dbs` `--tables` `--columns` `--passwords` `--schema` `--dump-all` `--proxy-file` `--proxy-freq` `--base64` `--hpp`），结果随 sqlmap 日志进入报告（`--out` 或 `/api/sqlmap/:id/report/export`）。
+- 直接放行：检测/枚举/拖库/绕 WAF/性能/代理文件等（如 `--dbs` `--tables` `--columns` `--passwords` `--schema` `--dump-all` `--proxy-file` `--proxy-freq` `--base64` `--hpp`）。结果除原始日志外还会结构化为 `report.result`（库/表/列/拖库行），在报告「提取数据」Tab 展示；拖库 SQLite 产物可下载（见下节）。
 - 恒拒绝：替换目标/请求来源（`-u`/`-r`/`-m`/`-l`/`-d`/`-c`/`--openapi`）、辅助 URL（`--second-url`/`--safe-url`/`--csrf-url` 等）、爬虫扩展、交互/元模式（`--batch`/`--api`/`--gui` 等）、宿主写文件（`--output-dir`/`-t`/`--report-json` 等）、`--alert`（防绕过 SSRF/scope 或越权写盘/执行命令）与短助记符 `-z`（可展开成任意选项，绕过分级，请直接写完整旗标）。
 - `--tamper` 白名单：只允许内置 tamper 脚本名（如 `space2comment,space2plus`）；传入本地 `.py` 路径或未知脚本会直接拒绝（自定义 tamper 会加载任意 Python 代码，等同代码执行）。
 - 利用门控：OS/文件读写/任意 SQL/注册表/UDF/清理类需服务端 `EXPLOIT_ENABLED=1`；`--eval`/`--preprocess`/`--postprocess` 需 `SQLMAP_ALLOW_EVAL=1` 且启用 API 鉴权（`SCAN_API_TOKEN`）。
 - 注意 sqlmap 1.10.12 已移除旧版 `--replicate`，需要 SQLite 拖库格式请用 `--dump-format=SQLITE`。
+
+**枚举/拖库结构化与 SQLite 产物下载（D426）**：`--dbs` / `--tables` / `--columns` / `--dump` 的结果不再只躺在日志里——
+
+- 报告新增 `report.result`（`info` 数据库类型/当前库/用户/主机/DBA，`databases`、`tables`、`columns`、`dumps` 拖库行、`counts`）与 `report.artifacts`（产物文件名、大小、关联库表）；GUI 报告「提取数据」Tab 直接渲染这些内容，行/单元格有展示上限（200 行/表、1000 字符/格），完整数据以 SQLite 文件为准。
+- 请求拖库（`--dump` / `--dump-all` / 面板拖库开关）且未显式指定 `--dump-format` 时，桥接层自动补 `--dump-format=SQLITE`，把 `.sqlite3` 产物复制进报告产物目录并登记到 `report.artifacts`；GUI 产物列表提供「下载 SQLite」，REST 为 `GET /api/sqlmap/:id/artifacts/<name>`（需与其它 API 相同的鉴权方式），CLI `--out <file>` 会把产物复制到 `<file>.artifacts/` 并打印路径；MCP `sqlmap_scan` 返回 `result` 与 `artifacts` 清单。
+- JSON / Markdown / HTML 导出均包含结构化结果与产物清单；产物是否保留遵循 sqlmap 快照上限，旧快照淘汰时其产物目录一并清理。
 
 ---
 

@@ -129,3 +129,22 @@ test('[D425] sqlmap_scan：sqlmapArgs 含恒拒/未知旗标 → isError，不�
     assert.equal(b.starts.length, 0);
   }
 });
+
+test('[D426] sqlmap_scan：返回结构化 result 与 SQLite artifacts 清单', async () => {
+  const result = {
+    info: { dbms: 'SQLite', currentDb: null, currentUser: null, hostname: null, isDba: null },
+    databases: [], tables: [{ database: '<current>', name: 'users' }], columns: [], dumps: [],
+    counts: { databases: 0, tables: 1, columns: 0, dumpTables: 0, dumpRows: 0 },
+  };
+  const artifacts = [{ id: 'SQLite_masterdb.sqlite3', name: 'SQLite_masterdb.sqlite3', kind: 'sqlite', size: 8192, database: 'SQLite_masterdb', tables: ['users'] }];
+  const b = bridge({
+    getReport() {
+      return { engine: 'sqlmap', status: 'completed', vulns: [], logs: [{ text: 'ok' }], result, artifacts };
+    },
+  });
+  const { dispatch } = dispatchWith(b);
+  const out = parse(await dispatch.callTool('sqlmap_scan', { url: URL, sqlmapArgs: '--dump -T users' }));
+  assert.equal(out.result.tables[0].name, 'users');
+  assert.equal(out.artifacts[0].id, 'SQLite_masterdb.sqlite3');
+  assert.match(out.next, /\/api\/sqlmap\/:id\/artifacts\//);
+});

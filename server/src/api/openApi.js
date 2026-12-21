@@ -43,6 +43,7 @@ const SUMMARY = new Map([
   ['get /sqlmap/{id}/events', 'sqlmap SSE 事件流'],
   ['get /sqlmap/{id}/report', 'sqlmap 报告'],
   ['get /sqlmap/{id}/report/export', '导出 sqlmap 报告'],
+    ['get /sqlmap/{id}/artifacts/{name}', '下载 sqlmap SQLite 拖库产物'],
   ['get /sqlmap/{id}/diff', '对比 sqlmap 扫描'],
   ['get /settings/llm', '读取 LLM API 设置（Key 只回掩码）'],
   ['put /settings/llm', '保存 LLM API 设置并热重载'],
