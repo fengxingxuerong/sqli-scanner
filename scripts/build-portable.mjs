@@ -58,6 +58,37 @@ function assertInputs(layout) {
   return { shellExe, sidecarExe };
 }
 
+/** [D424] 内置 sqlmap 运行时目录（Windows 另带嵌入版 Python）；缺失时报出准备命令 */
+function toolDirs() {
+  const list = [{ src: ['server', 'tools', 'sqlmap'], dst: ['tools', 'sqlmap'], probe: 'sqlmap.py' }];
+  if (process.platform === 'win32') {
+    list.push({ src: ['server', 'tools', 'python'], dst: ['tools', 'python'], probe: 'python.exe' });
+  }
+  return list.map((t) => ({ src: path.join(ROOT, ...t.src), dst: t.dst.join('/'), probe: t.probe }));
+}
+
+function assertToolInputs() {
+  for (const t of toolDirs()) {
+    if (!fs.existsSync(path.join(t.src, t.probe))) {
+      fail(
+        `找不到内置 sqlmap 运行时：${path.relative(ROOT, path.join(t.src, t.probe))}\n` +
+          '  先跑：npm run tools:prepare（下载固定版本 sqlmap 1.10.12 + 嵌入版 Python，幂等）'
+      );
+    }
+  }
+}
+
+/** 递归复制目录（不用 fs.cpSync：D407 实测本机用户目录含非 ASCII 时 Windows 会崩） */
+function copyDirTree(src, dest) {
+  fs.mkdirSync(dest, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, ent.name);
+    const d = path.join(dest, ent.name);
+    if (ent.isDirectory()) copyDirTree(s, d);
+    else if (ent.isFile()) fs.copyFileSync(s, d);
+  }
+}
+
 // ── 主流程 ───────────────────────────────────────────────────────────────────
 function main() {
   const argv = process.argv.slice(2);
@@ -69,12 +100,15 @@ function main() {
   );
 
   const { shellExe, sidecarExe } = assertInputs(layout);
+  assertToolInputs();
 
   // 组装（sidecar 改名是硬要求，见 portableLayout 注释）
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   fs.copyFileSync(shellExe, path.join(outDir, layout.shell));
   fs.copyFileSync(sidecarExe, path.join(outDir, layout.sidecarDst));
+  // [D424] 内置 sqlmap 运行时：exe 旁 tools/sqlmap + tools/python（sidecar 解析器优先取这份）
+  for (const t of toolDirs()) copyDirTree(t.src, path.join(outDir, ...t.dst.split('/')));
   for (const extra of ['README.md', 'LICENSE']) {
     const src = path.join(ROOT, extra);
     if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, extra));
@@ -85,7 +119,12 @@ function main() {
 
   const mb = (n) => `${(n / 1024 / 1024).toFixed(1)} MB`;
   console.log(`${TAG} ✓ 组装完成：${path.relative(ROOT, outDir)}`);
-  for (const f of manifest.files) console.log(`  · ${f.name.padEnd(18)} ${mb(f.size).padStart(9)}  sha256=${f.sha256.slice(0, 12)}…`);
+  for (const f of manifest.files.filter((x) => !x.name.includes('/'))) {
+    console.log(`  · ${f.name.padEnd(18)} ${mb(f.size).padStart(9)}  sha256=${f.sha256.slice(0, 12)}…`);
+  }
+  const bundled = manifest.files.filter((x) => x.name.includes('/'));
+  const bundledBytes = bundled.reduce((s, f) => s + f.size, 0);
+  console.log(`  · tools/ 内置运行时   ${bundled.length} 个文件 ${mb(bundledBytes)}（sqlmap 源码 + 嵌入版 Python）`);
   console.log(`  合计 ${mb(manifest.files.reduce((s, f) => s + f.size, 0))}`);
 
   if (argv.includes('--no-zip')) {

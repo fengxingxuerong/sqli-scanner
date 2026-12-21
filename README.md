@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5579%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5580%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -15,7 +15,7 @@
 | 形态 | 获取 | 说明 |
 |---|---|---|
 | **Windows 安装包** | [Releases](https://github.com/fengxingxuerong/sqli-scanner/releases/latest) → `*_x64-setup.exe` | NSIS 安装，内置检测引擎，双击即用，无需 Node / Docker |
-| **Windows 免安装** | [Releases](https://github.com/fengxingxuerong/sqli-scanner/releases/latest) → `sqli-v*-portable-win32-x64.zip` | 解压即跑；附 `manifest.json`（逐文件 sha256） |
+| **Windows 免安装** | [Releases](https://github.com/fengxingxuerong/sqli-scanner/releases/latest) → `sqli-v*-portable-win32-x64.zip` | 解压即跑；**内置 sqlmap 1.10.12 + Python 3.9.13 运行时**（`tools/`，无需另装）；附 `manifest.json`（逐文件 sha256） |
 | **Docker** | `SCAN_API_TOKEN=$(openssl rand -hex 32) docker compose up -d` → <http://localhost:4567> | 前后端同端口；必须提供 API Token（compose 用 `${SCAN_API_TOKEN:?...}` 强制） |
 | **CLI（源码）** | `npm install && (cd server && npm install) && npm run scan -- -u <url>` | 引擎依赖在独立 `server` 包中，两次安装缺一不可；见下方「快速开始」 |
 
@@ -115,7 +115,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
     --repro-check [dir]                      # 复现检查：PoC 重放 2 次判「已复现/单次命中」，产出 repro-*.sh + expect.json
     --scope <域名/CIDR,...>                  # 授权范围（留空不启用额外 scope 白名单；SSRF 防护仍生效）
     --level 1-5 --risk 1-3 --technique union,error,... --tamper <链>
-    --engine builtin|sqlmap                # 引擎选择（默认 builtin）；sqlmap 走本机桥，单目标，报告 json|markdown|md|html
+    --engine builtin|sqlmap                # 引擎选择（默认 builtin）；sqlmap 用内置运行时（便携包自带 sqlmap 1.10.12 + Python 3.9.13，无需另装），单目标，报告 json|markdown|md|html
     --timeout <ms> --quiet --no-ledger
 ```
 
@@ -123,7 +123,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
 
 > CLI 默认可扫本机/内网靶场：`node scripts/one-click-scan.mjs -u http://127.0.0.1:8130/...`；设 `SSRF_STRICT=1` 改为默认拒绝。MCP 默认严格，授权内网目标需显式 `SSRF_ALLOW_PRIVATE=1` 或 CIDR 放行。
 >
-> 专属靶场（零外部依赖，8 注入面 + 3 参数化对照）：`npm run lab:dedicated` 起一个正常的「优选商城」站点 `http://127.0.0.1:8140`（靶场控制台低调放在 `/__lab`），`npm run lab:dedicated:verify` 自动验收；装好 sqlmap 后 `npm run lab:dedicated:compare` 做同靶场同题对比；详见 [`e2e/dedicated-lab/README.md`](e2e/dedicated-lab/README.md)。
+> 专属靶场（零外部依赖，8 注入面 + 3 参数化对照）：`npm run lab:dedicated` 起一个正常的「优选商城」站点 `http://127.0.0.1:8140`（靶场控制台低调放在 `/__lab`），`npm run lab:dedicated:verify` 自动验收；源码运行先 `npm run tools:prepare`（便携包已内置 sqlmap 运行时，无需此步），再 `npm run lab:dedicated:compare` 做同靶场同题对比；详见 [`e2e/dedicated-lab/README.md`](e2e/dedicated-lab/README.md)。
 
 > 桌面 / 网页扫描页只填一个根 URL（无 query / Body / Cookie / Header 参数）时，自带引擎默认自动发现首页链接与表单（深度 1），避免 0 注入点直接结束；显式参数、快速扫描预设或手动配置爬虫时不覆盖。CLI / API 默认不变，仍用 `--crawl` / `--forms` 显式开启。
 
@@ -407,7 +407,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（810 个用例）
 npm test
 
-# 服务端测试（4775 个用例）
+# 服务端测试（4776 个用例）
 cd server && npm test
 
 # 全部测试
@@ -420,7 +420,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 810/810 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4775 用例（4769 pass / 0 fail / 6 skip，并发口径 2026-12-20 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 服务端测试: 4776 用例（4770 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

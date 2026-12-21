@@ -295,3 +295,7 @@ ai-report/
 
 # [D405 2026-12-19] 本机安装的 sqlmap（FAQ 方式二：git clone 到 server/tools/sqlmap），体积大、版本自管，不入库
 server/tools/sqlmap/
+# [D424 2026-12-21] 内置 sqlmap 运行时：嵌入版 Python（npm run tools:prepare 准备）与下载缓存，同样不入库
+server/tools/python/
+server/tools/.tmp-*/
+.cache-tools/

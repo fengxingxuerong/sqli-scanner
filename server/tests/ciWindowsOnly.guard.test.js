@@ -176,6 +176,13 @@ const KNOWN_SAFE = new Map([
     '只枚举下载产物里的 .exe 文件并改名，不执行它；fs 操作跨平台，ubuntu 的 release job 同样可运行'],
   ['scripts/normalize-release-assets.mjs:exe:const target = join(assets, `sqli-scanner-${version}-x64-set',
     '目标名是纯 ASCII 字符串拼接，用于 renameSync；不 spawn、不依赖 Windows API，跨平台安全'],
+  // [D424] 内置 sqlmap 运行时（Windows 嵌入版 Python）：以下三处都在 win32 专属路径上
+  ['scripts/build-portable.mjs:exe:list.push({ src: [\'server\', \'tools\', \'python\'], dst: [\'tools',
+    '紧邻上一行 `if (process.platform === \'win32\')` 守卫：只有 Windows 才把嵌入版 Python 列进打包目录；ubuntu 上 build-portable 只被 CI 以 --selftest 调用（纯字符串判据）'],
+  ['scripts/portable-smoke.mjs:exe:const py = path.join(workDir, \'tools\', \'python\', \'python.exe',
+    '`probeBuiltinSqlmap()` 只在 main() 的 `if (process.platform !== "win32") skip(...)` 之后调用；该字面量是便携包里 Windows 嵌入版 Python 的相对路径'],
+  ['scripts/portable-smoke.mjs:drive:const sysRoot = process.env.SystemRoot || \'C:\\\\Windows\';',
+    '同上：`SystemRoot` 的默认回退值，仅在 Windows 冒烟的 probeBuiltinSqlmap 里构造最小 env；ubuntu 在 skip 处已退出'],
 ]);
 
 /**

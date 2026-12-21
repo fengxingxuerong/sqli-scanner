@@ -7,15 +7,28 @@
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
 <!-- changelog-index:start -->
-**本段覆盖 1 个批次（D423–D423，2026-12-21 → 2026-12-21）**。正文按时间倒序排列；
-下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
-（被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
-`node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
-
-| 批次 | 日期 | 主题 |
-|---|---|---|
-| D423 | 12-21 | 对比 sqlmap 后的性能修复（`--rate 0`）与 P3 长尾三项（`--tor-type` / `--csrf-retries` / `-v`） |
+当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
+
+## [1.4.4] - 2026-12-21
+
+> 本节自 v1.4.3（12-21，D422）起累计 **D423–D424 共 2 个批次**。主线：同题对比 sqlmap
+> 暴露的 `--rate 0` 性能解析缺陷修复 + P3 长尾三项（D423）；便携包内置 sqlmap 1.10.12
+> 与嵌入版 Python 3.9.13 运行时、桥接层优先解析内置运行时（D424）——sqlmap 引擎换台
+> Windows 电脑解压即用，无需另装 Python / sqlmap。本地测试与门禁数字见各批次收口行。
+
+### 2026-12-21 批次 D424 · 内置 sqlmap 运行时（便携包自带 sqlmap 1.10.12 + Python 3.9.13，无需另装）
+
+- **背景**：sqlmap 引擎（D405–D412）一直依赖本机装好的 Python + `server/tools/sqlmap`，便携包只带壳与 sidecar —— 换台 Windows 电脑「深度检测」就变 unavailable。本批把 sqlmap 当内置工具打进便携包：解压即带完整 sqlmap 1.10.12 源码 + 嵌入版 Python 3.9.13，运行时不依赖宿主机任何安装。
+- **可复现准备脚本**（`scripts/prepare-sqlmap-runtime.mjs`，`npm run tools:prepare`）：固定 sqlmap 1.10.12 tar.gz 与 Python 3.9.13 embeddable zip 的 URL + SHA256；缓存到 `.cache-tools/`；同盘临时目录解压（codeload 顶层 `sqlmap-1.10.12/` 自动下沉一层摊平，避开 bsdtar/GNU tar 选项差异与 C→D 盘跨盘 rename EXDEV）；把 `../sqlmap` 写进 `python39._pth`（嵌入版无 site，不写这行 import 不到 `lib.*`）；收尾用内置 Python 跑一次 `sqlmap.py --version` 必须报 1.10.12 否则硬失败；`package:portable` 串上此步。两个目录体积大，`.gitignore` 忽略 `server/tools/python/`、`.cache-tools/`、`server/tools/.tmp-*/`。
+- **桥接层优先内置运行时**（`server/src/engine/sqlmapBridge.js`）：`resolveInterpreter(env, platform, dirname, cwd)` 顺序改为 `PYTHON_PATH`/`SQLMAP_PYTHON` → 内置（源码树 `server/tools/python/python.exe`、cwd 下 `server/tools/python/python.exe`、exe 旁 `tools/python/python.exe`；非 win 为 `bin/python3`）→ PATH 上的 `python`/`python3`；`status()` 对绝对路径解释器也做存在校验（内置 Python 被删不会假报 `available:true`）；错误文案指向内置包 / `SQLMAP_PATH` / `tools:prepare`。
+- **便携包组装与清单**（`scripts/build-portable.mjs` / `scripts/lib/portable.mjs`）：打包前校验 `server/tools/sqlmap/sqlmap.py` 与 `server/tools/python/python.exe`，缺失硬失败并提示 `npm run tools:prepare`；递归复制到 `tools/sqlmap` 与 `tools/python`（不用 `fs.cpSync`，避开 D407 的非 ASCII 路径崩溃）；`buildManifest` 改为递归登记子目录文件（相对路径 `/` + 逐文件 sha256），清单 note 写明 tools/ 是内置 sqlmap 运行时；汇总输出不再逐条刷 900+ 文件。
+- **干净解压冒烟**（`scripts/portable-smoke.mjs`）：新增 `probeBuiltinSqlmap`：在解压目录 + 最小 PATH（仅 System32、无 `PYTHON_PATH`/`SQLMAP_PATH`/`PYTHONHOME`）下 ① 校验 `tools/sqlmap/sqlmap.py` 与 `tools/python/python.exe` 在包内；② 用包内 `python.exe` 跑包内 `sqlmap.py --version` 得 1.10.x；③ 直启解压目录的 sidecar 拿 `ENGINE_TOKEN` 后 `GET /api/sqlmap/status` 必须 `available:true`（证明 SEA 形态下解析命中包内 tools/）；`--dir` 相对路径改 `path.resolve`；拆出 `minimalWindowsEnv` / `checkBundledSqlmapVersion` / `readEngineToken` / `probeSidecarSqlmapStatus` 守住复杂度。
+- **测试**：`server/tests/sqlmapBridge.resolve.test.js` 扩到 6 例（空沙盒回退 `python`/`python3`；便携 exe 旁 `tools/python` 命中且压过 PATH；显式 `PYTHON_PATH` 仍最高；源码形态 `server/tools/python` 命中）；`build-portable --selftest` 15 条、`portable-smoke --selftest` 7 条；`ciWindowsOnly.guard.test.js` 登记 3 条 win 专属锚点（build-portable 的 win 分支 python 探针、smoke 的包内路径与 `SystemRoot` 默认值）。
+- **实测**：嵌入版 Python + sqlmap 1.10.12 在专属靶场（SQLite）无系统依赖 1.7s 命中；便携目录 931 个运行时文件 / 30.4 MB，完整包待收口。
+- **文档**：README（免安装形态说明、`--engine sqlmap` 旗标说明、专属靶场对比前置）、`docs/faq.md` 第二节重写为「已内置运行时」+ `npm run tools:prepare`；CHANGELOG/TODO。
+- **收口**：`npm run facts:refresh:fast` → 前端 **810/810**，服务端 **4776 用例**（4770 pass / 0 fail / 6 skip，徽章 5580），`docs/_facts.json` / `docs/质量台账.md` / README 同步；`npm run gate:fast` **23/23 通过**（51.9s）；`npm run gate:close` **57/57 通过**（含 server-coverage 863.8s）；版本号 1.4.4（10 处对齐）。
+- **边界**：嵌入版 Python 只随 Windows 便携包分发（Linux/macOS 仍用系统 `python3`）；本批只解决“装得上、找得到、跑得起来”，不扩大 sqlmap 参数透传（`--replicate`/`--passwords` 等仍为欠账）；不推远端 / 不 tag / 不发 npm。
 
 ### 2026-12-21 批次 D423 · 对比 sqlmap 后的性能修复（`--rate 0`）与 P3 长尾三项（`--tor-type` / `--csrf-retries` / `-v`）
 

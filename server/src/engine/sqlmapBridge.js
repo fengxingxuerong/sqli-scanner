@@ -47,10 +47,22 @@ const clampLen = (s, max) => (s.length > max ? s.slice(0, max) : s);
 // 头值拒绝 CR/LF（P2-13：防止经 sqlmap --headers 向目标注入额外请求头）
 const hasCrlf = (s) => /[\r\n]/.test(s);
 
-// [D405] 解释器 / 脚本路径解析（参数化 env/platform/dirname/cwd 便于单测）
-export function resolveInterpreter(env = process.env, platform = process.platform) {
+// [D405/D424] 解释器 / 脚本路径解析（参数化 env/platform/dirname/cwd 便于单测）
+// 顺序：显式 PYTHON_PATH / SQLMAP_PYTHON → 内置运行时（exe 旁 tools/python、源码树
+// server/tools/python、cwd 下 server/tools/python）→ 平台默认 PATH 上的 python / python3。
+// 内置版是官方 embeddable zip（无 site），._pth 已写入 ../sqlmap 供 sqlmap import lib.*。
+export function resolveInterpreter(env = process.env, platform = process.platform, dirname = __dirname, cwd = process.cwd()) {
   const explicit = env.PYTHON_PATH || env.SQLMAP_PYTHON;
   if (explicit) return explicit;
+  const rel = platform === 'win32' ? 'tools/python/python.exe' : 'tools/python/bin/python3';
+  const candidates = [
+    path.resolve(dirname, '../..', rel),
+    path.resolve(cwd, 'server', rel),
+    path.resolve(dirname, rel),
+    path.resolve(cwd, rel),
+  ];
+  const bundled = candidates.find((p) => fs.existsSync(p));
+  if (bundled) return bundled;
   // Windows 官方 Python 只有 python.exe（没有 python3.exe），桌面启动器的最小 PATH 也只带进
   // pythonw 同目录的 python.exe；默认写死 python3 会让默认环境 spawn 直接 ENOENT。
   return platform === 'win32' ? 'python' : 'python3';
@@ -629,25 +641,25 @@ export class SqlmapBridge {
   }
 
   // 引擎可用性探测（P2-6：不返回脚本/解释器绝对路径，防信息泄露）
+  // [D424] 内置解释器是绝对路径时一并核验（文件缺失就不能报 available:true）；
+  // PATH 上的命令名（python/python3）仍按既有口径信任。
   status() {
     const script = resolveSqlmapScript();
-    let ok = false;
+    const py = resolveInterpreter();
     try {
       fs.accessSync(script, fs.constants.R_OK);
-      ok = true;
+      if (path.isAbsolute(py)) fs.accessSync(py, fs.constants.R_OK);
+      return { available: true, maxConcurrent: this.maxConcurrent };
     } catch {
-      ok = false;
+      return { available: false, maxConcurrent: this.maxConcurrent };
     }
-    return { available: ok, maxConcurrent: this.maxConcurrent };
   }
 
   start(input) {
     const script = resolveSqlmapScript();
     if (!fs.existsSync(script)) {
       // [防泄露] 不返回脚本绝对路径（状态接口已不暴露路径，启动错误同一策略）
-      throw new Error(
-        '未找到 sqlmap 脚本。请设置环境变量 SQLMAP_PATH（指向 sqlmap.py）或将 sqlmap 克隆到 server/tools/sqlmap。'
-      );
+      throw new Error('未找到 sqlmap 脚本。请用带内置运行时的安装包，或设 SQLMAP_PATH，或在仓库根运行 npm run tools:prepare。');
     }
     if (this._running >= this.maxConcurrent) {
       throw new Error(`sqlmap 并发已达上限（${this.maxConcurrent}），请先停止其它扫描或稍后再试。`);

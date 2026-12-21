@@ -23,6 +23,8 @@
 // ============================================================================
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -105,7 +107,7 @@ function extractZip(zip, dest) {
 /** 解析输入：--dir 直用；否则找 zip 解压到临时目录 */
 function resolveWorkDir(argv) {
   const givenDir = readOpt(argv, '--dir');
-  if (givenDir) return { workDir: givenDir, tempRoot: null };
+  if (givenDir) return { workDir: path.resolve(givenDir), tempRoot: null };
 
   const givenZip = readOpt(argv, '--zip');
   const zip = givenZip
@@ -155,6 +157,119 @@ async function launchAndWait(workDir, layout) {
   return { appPid, enginePid, port };
 }
 
+/** 取空闲端口（内置 sqlmap 直启探测用，避免固定端口冲突） */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.once('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const p = s.address().port;
+      s.close(() => resolve(p));
+    });
+  });
+}
+
+/** 极简 JSON GET（带自定义头） */
+function httpJson(port, urlPath, headers) {
+  return new Promise((resolve) => {
+    const q = http.get({ host: '127.0.0.1', port, path: urlPath, headers, timeout: 3000 }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => {
+        try { resolve(JSON.parse(body)); } catch { resolve(null); }
+      });
+    });
+    q.on('error', () => resolve(null));
+    q.on('timeout', () => { q.destroy(); resolve(null); });
+  });
+}
+
+/** [D424] 最小 Windows 环境（PATH 只留 System32，不带 PYTHON_PATH/SQLMAP_PATH/PYTHONHOME） */
+function minimalWindowsEnv() {
+  const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+  const keys = ['windir', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'];
+  const env = { SystemRoot: sysRoot, PATH: path.join(sysRoot, 'System32') };
+  for (const k of keys) env[k] = process.env[k] || '';
+  env.windir = env.windir || sysRoot;
+  return env;
+}
+
+/** 用包内 python.exe 直接跑包内 sqlmap.py --version；通过返回 null */
+function checkBundledSqlmapVersion(workDir, py, script) {
+  const ver = spawnSync(py, [script, '--version'], {
+    cwd: workDir,
+    input: '',
+    encoding: 'utf8',
+    timeout: 25000,
+    env: minimalWindowsEnv(),
+  });
+  const out = `${ver.stdout || ''}${ver.stderr || ''}`;
+  if (ver.status !== 0 || !/1\.10\.\d+/.test(out)) {
+    return `内置 sqlmap --version 失败（exit=${ver.status}）：${String(ver.stderr || ver.stdout || ver.error || '').trim().slice(0, 200)}`;
+  }
+  return null;
+}
+
+/** 等 sidecar stdout 吐出 ENGINE_TOKEN（最多 20s） */
+async function readEngineToken(child) {
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  const deadline = Date.now() + 20000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 300));
+    const token = out.match(/ENGINE_TOKEN=([a-f0-9]{64})/)?.[1] ?? null;
+    if (token) return { token, out };
+  }
+  return { token: null, out };
+}
+
+/** 直启解压目录里的 sidecar（最小 PATH）→ /api/sqlmap/status 必须 available:true */
+async function probeSidecarSqlmapStatus(workDir, layout) {
+  const port = await freePort();
+  const child = spawn(path.join(workDir, layout.sidecarDst), [], {
+    cwd: workDir,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+    env: { ...minimalWindowsEnv(), HOST: '127.0.0.1', PORT: String(port), SCAN_API_TOKEN_EMIT: '1' },
+  });
+  try {
+    const { token, out } = await readEngineToken(child);
+    if (!token) return `直启 sidecar 未拿到 ENGINE_TOKEN：${out.trim().slice(0, 200)}`;
+    const res = await httpJson(port, '/api/sqlmap/status', { 'x-api-token': token });
+    if (res?.data?.available !== true) {
+      return `/api/sqlmap/status 未回报 available:true（收到 ${JSON.stringify(res?.data ?? null)}）—— sidecar 没解析到包内 tools/`;
+    }
+    return null;
+  } finally {
+    try { process.kill(child.pid); } catch { /* 已退出 */ }
+  }
+}
+
+/**
+ * [D424] 验内置 sqlmap 运行时（干净解压 + 最小 PATH + 无 PYTHON_PATH/SQLMAP_PATH）：
+ *   ① tools/sqlmap/sqlmap.py 与 tools/python/python.exe 在包内；
+ *   ② 直接用包内 python.exe 跑包内 sqlmap.py --version → 版本号 1.10.x；
+ *   ③ 直启解压目录里的 sidecar → GET /api/sqlmap/status 必须 available:true
+ *      （证明 SEA 形态下 resolveSqlmapScript/resolveInterpreter 命中包内 tools/）。
+ * @param {string} workDir 解压目录
+ * @param {{ sidecarDst: string }} layout 便携包布局
+ * @returns {Promise<string[]>} 问题列表（空 = 通过）
+ */
+async function probeBuiltinSqlmap(workDir, layout) {
+  const py = path.join(workDir, 'tools', 'python', 'python.exe');
+  const script = path.join(workDir, 'tools', 'sqlmap', 'sqlmap.py');
+  const missing = [py, script]
+    .filter((f) => !fs.existsSync(f))
+    .map((f) => `便携包缺少内置运行时文件：${path.relative(workDir, f)}`);
+  if (missing.length) return missing;
+  const verProblem = checkBundledSqlmapVersion(workDir, py, script);
+  if (verProblem) return [verProblem];
+  const statusProblem = await probeSidecarSqlmapStatus(workDir, layout);
+  return statusProblem ? [statusProblem] : [];
+}
+
 /** 清理：杀进程 + 删临时目录（幂等；清理失败不影响判定结论） */
 function cleanup(ids, tempRoot) {
   for (const pid of ids) {
@@ -184,7 +299,10 @@ async function main() {
   const health = await fetchHealth(port);
   const version = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const problems = judgeHealth(health, version);
-  cleanup([enginePid, appPid], tempRoot);
+  cleanup([enginePid, appPid], null);
+  const bundledProblems = await probeBuiltinSqlmap(workDir, layout);
+  problems.push(...bundledProblems);
+  if (tempRoot) fs.rmSync(tempRoot, { recursive: true, force: true });
 
   if (problems.length) {
     console.error(`${TAG} ✗ 冒烟失败：`);
@@ -192,7 +310,7 @@ async function main() {
     process.exit(1);
   }
   console.log(
-    `${TAG} ✓ 冒烟通过：壳拉起 sidecar · /api/health version=${health.version}（source=${health.versionSource}）· authEnabled=true · 已清理`
+    `${TAG} ✓ 冒烟通过：壳拉起 sidecar · /api/health version=${health.version}（source=${health.versionSource}）· authEnabled=true · 内置 sqlmap available:true · 已清理`
   );
 }
 

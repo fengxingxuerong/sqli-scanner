@@ -30,31 +30,29 @@
 
 ---
 
-## 二、sqlmap 模式提示「未找到 sqlmap 脚本」怎么办
+## 二、sqlmap 模式——已内置运行时，换台电脑也不用另装
 
-后端按以下顺序定位 sqlmap（见 `server/src/engine/sqlmapBridge.js`）：
+自 v1.4.4（D424）起，Windows 便携包自带完整 **sqlmap 1.10.12 源码（`tools/sqlmap/`）+ 嵌入版 Python 3.9.13（`tools/python/`）**：sidecar 优先解析 exe 同目录这份运行时，解压即用，不依赖本机的 Python / sqlmap 安装。
 
-1. 环境变量 `SQLMAP_PATH`（指向 `sqlmap.py` 的完整路径）；
-2. 都没有则回退 `server/tools/sqlmap/sqlmap.py`（源码形态按模块相对路径找；桌面端 sidecar 是单文件 exe，还会按「启动器 cwd=仓库根 → `<cwd>/server/tools/sqlmap/sqlmap.py`」和「exe 同目录 `tools/sqlmap/sqlmap.py`」找）。
+后端定位顺序（见 `server/src/engine/sqlmapBridge.js`）：
 
-处理方式（二选一）：
+1. 环境变量 `SQLMAP_PATH`（指向 `sqlmap.py` 的完整路径，显式覆盖一切）；
+2. 源码树 `server/tools/sqlmap/sqlmap.py` / 启动器 cwd 下 `server/tools/sqlmap/sqlmap.py`；
+3. 桌面端 sidecar exe 同目录 `tools/sqlmap/sqlmap.py`（便携包形态）。
+
+解释器顺序：`PYTHON_PATH` / `SQLMAP_PYTHON` → 内置运行时（exe 旁 `tools/python/python.exe`、源码树 `server/tools/python/python.exe`）→ PATH 上的 `python`（Windows）/ `python3`（其它平台）。
+
+源码开发或自行构建便携包时，在仓库根跑一次即可（固定版本 + 固定 SHA256、幂等，已有则跳过并自检）：
 
 ```bash
-# 方式一：设置环境变量（推荐）
-# Windows (Git Bash / PowerShell)
-export SQLMAP_PATH=/c/tools/sqlmap/sqlmap.py     # Bash
-$env:SQLMAP_PATH="C:\tools\sqlmap\sqlmap.py"     # PowerShell
-# Linux / macOS
-export SQLMAP_PATH=/opt/sqlmap/sqlmap.py
-
-# 方式二：克隆到约定目录
-git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git server/tools/sqlmap
+npm run tools:prepare
 ```
 
-注意：
+如果仍提示「未找到 sqlmap 脚本」或 `GET /api/sqlmap/status` 返回 `available:false`：
 
-- 解释器默认用 `python3`（Windows 上是 `python`，官方安装不带 `python3.exe`）；都不合适时设 `PYTHON_PATH` 或 `SQLMAP_PYTHON` 指向可用解释器。
-- 可用 `GET /api/sqlmap/status` 预检可用性（`available/script/python` 字段）。
+- 确认 `server/tools/sqlmap/sqlmap.py` 与 `server/tools/python/python.exe` 存在（缺失就跑 `npm run tools:prepare`）；
+- 或手动设 `SQLMAP_PATH` / `PYTHON_PATH` 指向可用文件；
+- `GET /api/sqlmap/status` 只返回 `{available, maxConcurrent}`（不回传脚本/解释器路径）；内置解释器路径文件缺失时也会如实报 `available:false`。
 
 ---
 

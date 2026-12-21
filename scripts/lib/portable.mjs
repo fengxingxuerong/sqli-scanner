@@ -49,19 +49,25 @@ export function portableLayout(platform, arch) {
 
 /**
  * 生成 manifest（逐文件 sha256 + 体积），交付时可逐个核对。
+ * [D424] 递归登记子目录（tools/sqlmap、tools/python 等内置运行时文件），路径统一用 `/`。
  * @param {string} dir 待登记目录
  * @param {{ name: string, version: string, platform: string }} meta 元信息
  * @returns {{ name: string, version: string, kind: string, platform: string, builtAt: string, files: {name: string, size: number, sha256: string}[], note: string }} manifest
  */
 export function buildManifest(dir, meta) {
-  const files = fs
-    .readdirSync(dir)
-    .filter((n) => n !== 'manifest.json')
-    .sort()
-    .map((name) => {
-      const p = path.join(dir, name);
-      return { name, size: fs.statSync(p).size, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') };
-    });
+  const files = [];
+  const walk = (abs, rel) => {
+    const entries = fs.readdirSync(abs, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    for (const ent of entries) {
+      const r = rel ? `${rel}/${ent.name}` : ent.name;
+      const p = path.join(abs, ent.name);
+      if (ent.isDirectory()) walk(p, r);
+      else if (r !== 'manifest.json') {
+        files.push({ name: r, size: fs.statSync(p).size, sha256: createHash('sha256').update(fs.readFileSync(p)).digest('hex') });
+      }
+    }
+  };
+  walk(dir, '');
   return {
     name: meta.name,
     version: meta.version,
@@ -70,7 +76,7 @@ export function buildManifest(dir, meta) {
     builtAt: new Date().toISOString(),
     files,
     // 交付语义写在 manifest 里，避免接收方以为这是安装包
-    note: '免安装绿色包（不是官方安装包）：解压后直接运行 sqli-scanner[.exe]；sidecar 必须与它同目录且名为 sqli-engine[.exe]。',
+    note: '免安装绿色包（不是官方安装包）：解压后直接运行 sqli-scanner[.exe]；sidecar 必须与它同目录且名为 sqli-engine[.exe]；tools/ 为内置 sqlmap 运行时（sqlmap 源码 + 嵌入版 Python），无需本机另装。',
   };
 }
 
@@ -207,9 +213,12 @@ export function buildChecks() {
   const linux = portableLayout('linux', 'x64');
   const tmp = fs.mkdtempSync(path.join(nodeOs.tmpdir(), 'portable-selftest-'));
   fs.writeFileSync(path.join(tmp, 'a.txt'), 'abc', 'utf8');
+  fs.mkdirSync(path.join(tmp, 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(tmp, 'sub', 'b.txt'), 'def', 'utf8');
   const m = buildManifest(tmp, { name: 'x', version: '1.2.3', platform: 'test' });
   fs.rmSync(tmp, { recursive: true, force: true });
   const expect = createHash('sha256').update('abc').digest('hex');
+  const expectB = createHash('sha256').update('def').digest('hex');
   return [
     ['Windows 壳名应为 sqli-scanner.exe', win.shell === 'sqli-scanner.exe'],
     ['Windows sidecar 产物名带三元组', win.sidecar === 'sqli-engine-x86_64-pc-windows-msvc.exe'],
@@ -222,8 +231,9 @@ export function buildChecks() {
     ['readOpt 缺值返回 null', readOpt(['--zip'], '--zip') === null],
     ['hasFlag 认两种写法', hasFlag(['--up=dvwa'], '--up') === true && hasFlag(['--up', 'dvwa'], '--up') === true],
     ['hasFlag 不误判前缀（--u 不等于 --up）', hasFlag(['--u'], '--up') === false],
-    ['manifest 只登记一个文件', m.files.length === 1],
-    ['manifest 的 sha256 与内容一致（判据有牙）', m.files[0]?.sha256 === expect],
+    ['manifest 递归登记顶层+子目录文件', m.files.length === 2 && m.files.some((f) => f.name === 'sub/b.txt')],
+    ['manifest 的 sha256 与内容一致（判据有牙）', m.files.find((f) => f.name === 'a.txt')?.sha256 === expect],
+    ['manifest 子目录文件的 sha256 与相对路径一致', m.files.find((f) => f.name === 'sub/b.txt')?.sha256 === expectB],
     ['manifest 元信息字段正确', m.version === '1.2.3' && m.kind === 'portable'],
   ];
 }
