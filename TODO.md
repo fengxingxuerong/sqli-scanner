@@ -12,6 +12,7 @@
 - **CLI**：`args.js` 三旗标；新增 `cli/openapiInput.js`（本地/URL 规范经统一 `httpClient` 拉取、origin 取 URL）；`cli.js` 入口互斥与 base 绝对地址校验、`-m` 非规范配 base/tags 拒启；help/README 同步。
 - **测试**：parser 30→36、batchTargets +1、新 `d428.openapiCli.test.js` 6、`batchLab.wiring` 接线守卫更新；服务端净增 13 例；E2E 相对 servers + tags 过滤通过。
 - **底账**：OpenAPI 三旗标 `gap:P3 → ok`，缺口 29→26（分母 242），生成文件已刷新。
+- **npm 包**：`one-click-scan.mjs` 批量/OpenAPI 旗标转交 `server/bin/cli.js` 并补 help；重建 `sqli-scanner-1.4.6.tgz`（551 文件 / 1,510,442 B），安装后真靶场 E2E exit 2、3 漏洞、`param=id`。
 - **收口**：facts 前端 819/819、服务端 4816（4810 pass / 0 fail / 6 skip，徽章 5629）；`gate:fast` 22/22（39.1s）；`gate:close` 57/57（含 server-coverage 867.3s）；版本维持 1.4.6，不 push/tag/publish。
 - **边界**：不支持外部 `$ref`、OpenAPI 认证流与参数依赖推导；缺省参数仍为占位 `1`。
 

@@ -14,6 +14,7 @@
 - **测试**：`requestCollectionParser.test.js` 30→36 例（base 优先级、operation/path servers + variables、tags 过滤、`$ref` 内外部、参数去重、Swagger 2.0）；`cli.batchTargets.test.js` +1 例（base/tags 穿透）；新增 `d428.openapiCli.test.js` 6 例（旗标解析、本地规范展开、URL 规范 origin、误用普通 URL 列表拒启、`-m` 非规范配 base 拒启、入口互斥）；`batchLab.wiring.test.js` ⑤ 号接线守卫随 `openapiInput.js` 包装层更新，继续锁住 `cli.js → loadBatchInput → expandBatchTargets` 与 `scanArgsFromRequest` 逐目标派生。
 - **端到端实测**：专属靶场 + 相对 `servers: [{url: "/"}]` 规范，`--openapi spec --openapi-base http://127.0.0.1:<port> --openapi-tags scan --format json` → exit 2，stderr 输出「批量目标来源：请求集合（openapi） ⇒ 展开 1 个目标」，POST（tag=skip）被过滤，报告 3 条漏洞命中 `product?id=1` 的 `id` 参数。
 - **对标底账**：`--openapi` / `--openapi-base` / `--openapi-tags` 从 `gap:P3` 改为 `ok`，底账分母 242、缺口 **29→26**；`npm run sqlmap:parity:write` 重新生成 `docs/_sqlmap-parity.json` 与 `docs/sqlmap-对标底账.md`。
+- **npm 一键入口**：`scripts/one-click-scan.mjs` 检测到 `--openapi` / `--openapi-base` / `--openapi-tags` / `-m` / `--batch` 时显式转交 `server/bin/cli.js`（不再报“缺少目标”或只扫第一个），并在 `--help` 补 OpenAPI 用法；重建 `dist-npm/sqli-scanner-1.4.6.tgz`（551 文件 / 1,510,442 B / SHA256 `8546E528…61CFB17E`），独立 prefix 安装后真靶场 E2E 通过（exit 2、3 漏洞、`param=id`）。
 - **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4816 用例**（4810 pass / 0 fail / 6 skip，徽章 **5629**）；`gate:fast` **22/22 通过**（39.1s）；`gate:close` **57/57 通过**（含 `server-coverage` 867.3s）；版本维持 1.4.6。
 - **边界**：不做递归外部 `$ref` / 远程引用解析；不做 OpenAPI 认证流（OAuth2/API key 自动注入）与参数依赖推导，缺省值仍用占位 `1`，实扫前需核对参数；未发版、不 push/tag/publish。
 

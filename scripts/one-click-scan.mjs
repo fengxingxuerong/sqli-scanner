@@ -28,6 +28,7 @@
 // ============================================================================
 
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, resolve, dirname, isAbsolute, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,6 +66,28 @@ const ROOT = resolve(HERE, '..');
 // 行为与仓库根一致。抽成独立函数而非内联三元：main 已有复杂度基线，不许再涨。
 function outputBase(env = process.env) {
   return env.SQLI_SCANNER_CWD ? resolve(env.SQLI_SCANNER_CWD) : ROOT;
+}
+
+// [D428] 批量/OpenAPI 目标源（--openapi / -m）由核心 CLI 展开多目标并逐目标扫描；
+// 一键扫描只编排单目标，这里显式转交而不是报「缺少目标」或静默只扫第一个。
+const BATCH_DELEGATE_FLAGS = new Set(['--openapi', '--openapi-base', '--openapi-tags', '-m', '--batch']);
+function isBatchDelegatedArgv(argv) {
+  return argv.some((a) => BATCH_DELEGATE_FLAGS.has(a)
+    || /^--(openapi|openapi-base|openapi-tags|batch)=/.test(a));
+}
+
+function delegateBatchArgv(argv) {
+  const cli = resolve(ROOT, 'server', 'bin', 'cli.js');
+  const r = spawnSync(process.execPath, [cli, ...argv], {
+    stdio: 'inherit',
+    windowsHide: true,
+    cwd: process.env.SQLI_SCANNER_CWD || process.cwd(),
+  });
+  if (r.error) {
+    console.error(`[sqli-scanner] ${r.error.message}`);
+    process.exit(1);
+  }
+  process.exit(r.status ?? 1);
 }
 
 // 支持的输出格式 → 渲染函数（未知格式在入口处被拒，不做静默回退：交付物格式必须确定）
@@ -142,6 +165,9 @@ function printHelp() {
   node scripts/one-click-scan.mjs -u <url> [选项]
   node scripts/one-click-scan.mjs -r <请求文件> [选项]      # 从 Burp/curl 请求导入（对标 sqlmap -r）
   node scripts/one-click-scan.mjs -d <连接串> --sql-template '<SQL 含 {INJECT}>'
+  sqli-scanner --openapi <规范文件|URL> [--openapi-base <url>] [--openapi-tags <tags>]
+                                                         # OpenAPI 批量（对标 sqlmap --openapi；
+                                                         # 与 -m 一样转交核心 CLI 逐目标扫描/出报告）
 
 本脚本专属选项:
   -F, --formats <list>   输出格式，逗号分隔（默认 html,json,markdown；可选 sarif,csv）
@@ -585,8 +611,12 @@ async function main() {
   exitBySeverityGate({ report, failSeverities: opts.failSeverities, allowInconclusive: args.allowInconclusive });
 }
 
-main().catch((e) => {
-  console.error(`一键扫描失败：${e?.message || e}`);
-  if (process.env.DEBUG) console.error(e?.stack || '');
-  process.exit(1);
-});
+if (isBatchDelegatedArgv(process.argv.slice(2))) {
+  delegateBatchArgv(process.argv.slice(2));
+} else {
+  main().catch((e) => {
+    console.error(`一键扫描失败：${e?.message || e}`);
+    if (process.env.DEBUG) console.error(e?.stack || '');
+    process.exit(1);
+  });
+}
