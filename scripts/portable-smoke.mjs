@@ -225,6 +225,24 @@ async function readEngineToken(child) {
   return { token: null, out };
 }
 
+/** 结束子进程并等它真正退出（Windows 上进程退出前 exe 句柄仍占用，立刻删临时目录会 EPERM） */
+async function killChildAndWait(child) {
+  if (!child || child.exitCode !== null) return;
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 3000);
+    child.once('exit', () => { clearTimeout(timer); resolve(); });
+    try { child.kill(); } catch { clearTimeout(timer); resolve(); }
+  });
+}
+
+/** 删临时目录（带重试：杀进程后句柄释放可能有几十到几百毫秒延迟） */
+async function removeTempRoot(dir) {
+  for (let i = 0; i < 8; i++) {
+    try { fs.rmSync(dir, { recursive: true, force: true }); return; } catch { await new Promise((r) => setTimeout(r, 400)); }
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 /** 直启解压目录里的 sidecar（最小 PATH）→ /api/sqlmap/status 必须 available:true */
 async function probeSidecarSqlmapStatus(workDir, layout) {
   const port = await freePort();
@@ -243,7 +261,7 @@ async function probeSidecarSqlmapStatus(workDir, layout) {
     }
     return null;
   } finally {
-    try { process.kill(child.pid); } catch { /* 已退出 */ }
+    await killChildAndWait(child);
   }
 }
 
@@ -302,7 +320,7 @@ async function main() {
   cleanup([enginePid, appPid], null);
   const bundledProblems = await probeBuiltinSqlmap(workDir, layout);
   problems.push(...bundledProblems);
-  if (tempRoot) fs.rmSync(tempRoot, { recursive: true, force: true });
+  if (tempRoot) await removeTempRoot(tempRoot);
 
   if (problems.length) {
     console.error(`${TAG} ✗ 冒烟失败：`);

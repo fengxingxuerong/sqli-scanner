@@ -9,7 +9,8 @@
 
 - 版本号 10 处对齐 1.4.4（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.4] - 2026-12-21`（D423–D424 汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成；`facts:refresh:fast` → 前端 810/810、服务端 4776（4770 pass / 0 fail / 6 skip，徽章 5580）。
 - 门禁：`gate:fast` 23/23（51.9s）；`gate:close` 57/57（含 server-coverage 863.8s）。
-- 桌面端重打包（待执行回填）：`npm run package:portable` → 新壳/新 sidecar + `tools/sqlmap` + `tools/python`；冒烟断言内置 python 跑 sqlmap `--version` 与 `/api/sqlmap/status` available:true；新 zip 放 `D:\Desktop`，删旧 v1.4.3 包。
+- 桌面端重打包（已执行）：`npm run package:portable` 通过（`RUSTUP_HOME/CARGO_HOME` + Rust 工具链 PATH 前置 + `vcvars64.bat` 注入 MSVC；新壳 / 新 sidecar 均为 1.4.4）→ `sqli-v1.4.4-portable-win32-x64.zip` 57.5 MB；干净解压冒烟通过（version=1.4.4、authEnabled、内置 sqlmap available:true、包内 python 跑 sqlmap 1.10.12 `--version`）；最小 PATH 下源码 CLI `--engine sqlmap` 11.8s 命中专属靶场。新 zip 放 `D:\Desktop`，旧 `sqli-v1.4.3-portable-win32-x64.zip` 与 `dist-portable\sqli-v1.4.3-*` 删除。
+- 冒烟清理修复：`portable-smoke.mjs` 直启 sidecar 探针后 `killChildAndWait` 等进程退出 + 临时目录删除重试（Windows 句柄未释放时立刻删 `sqli-engine.exe` 报 EPERM）。
 - **边界**：只 Windows 本地 release + 便携包，不跑 `package:win` NSIS、不推远端/tag、不发 npm/GHCR。
 
 ---
