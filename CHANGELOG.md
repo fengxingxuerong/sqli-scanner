@@ -10,6 +10,30 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+## [1.4.5] - 2026-12-21
+
+> 本节自 v1.4.4（12-21，D424）起累计 **D425 共 1 个批次**。主线：把内置 sqlmap 1.10.12 的
+> 全量选项（274 组 / 283 旗标）通过统一透传通道接到 GUI / CLI / REST / MCP，按安全级别分级
+> 门控；并补堵 `-z` 助记符展开与 `--tamper` 任意路径加载两个绕过面。本地测试与门禁数字见
+> 各批次收口行。
+
+### 2026-12-21 批次 D425 · sqlmap 全量选项透传（274 组/283 旗标目录 + 分级门控 + CLI/REST/MCP/GUI 同源）
+
+- **背景**：D424 把 sqlmap 1.10.12 + 嵌入式 Python 打进了便携包，但桥接层只映射了约 50 个结构化字段 —— `--dbs`/`--tables`/`--passwords`/`--dump-format=SQLITE`/`--proxy-file`/`--base64` 等其余参数在 GUI/CLI/REST/MCP 都不可达，等于「工具进来了，能力没全用上」。本批把 sqlmap 1.10.12 全量选项收编进统一透传通道并按安全级别分级。
+- **全量目录**：新增静态目录 `server/src/engine/sqlmapOptionCatalog.json`（从内置 `server/tools/sqlmap/lib/parse/cmdline.py` 的 `add_argument` 全量提取：**274 组选项 / 283 个旗标**，含 136 个值型/138 个布尔型与说明；注：1.10.12 已移除 `--replicate`，改用 `--dump-format=SQLITE`）。
+- **校验与分级**（新增 `server/src/engine/sqlmapArgsPassthrough.js`）：`validateSqlmapExtraArgs` 支持字符串分词（单/双引号、保留 Windows 路径反斜杠、`--flag=value`、短参 `-v3`/`-Dtest`、数组输入；长度/token 数/换行 NUL 上限）；按目录校验未知旗标、缺值、布尔带值、位置参数；分级：
+  - **恒拒**：目标/请求来源替换（`-u`/`-r`/`-m`/`-l`/`-d`/`-c`/`--openapi*`）、辅助 URL（`--second-url`/`--second-req`/`--safe-url`/`--safe-post`/`--safe-req`/`--csrf-url`，防绕过 SSRF/scope）、目标扩展（`--crawl`/`--forms`/`--mine-params`）、元/交互模式与自检（`--batch`/`--api`/`--gui`/`--shell`/`--update`/`--purge`/`--list-tampers`/`--crack` 等）、宿主写文件（`--output-dir`/`-t`/`--har`/`--dump-file`/`--report-json`/`--save`/`--results-file`/`-s`/`--tmp-dir`）、`--alert` 宿主动作，以及短助记符 `-z`（sqlmap 的 `expandMnemonics` 可把它展开成任意选项，含被拒/受控参数，属于分级绕过面）；
+  - **tamper 白名单**：`--tamper` 只允许内置 tamper 脚本名（支持逗号分隔与可省略 `.py` 后缀），按内置 `tools/sqlmap/tamper` 目录存在性校验；含路径分隔符、`..` 或未知脚本名一律拒绝（sqlmap 的 `--tamper` 可接收本地 `.py` 路径并加载，等同任意 Python 代码执行，必须与 `--eval` 同级设防）；
+  - **利用门控（`EXPLOIT_ENABLED=1`）**：`--os-shell`/`--os-cmd`/`--os-pwn`/`--os-smbrelay`/`--os-bof`/`--priv-esc`/`--file-read`/`--file-write`/`--file-dest`/`--sql-shell`/`--sql-file`/`--sql-query`/`--udf-inject`/`--shared-lib`/`--msf-path`/`--tmp-path`/`--reg-*`/`--cleanup`；附加参数里的 `--file-write`/`--file-dest` 成对且本地源文件存在才放行；
+  - **代码执行双闸（`SQLMAP_ALLOW_EVAL=1` + API 鉴权）**：`--eval`/`--preprocess`/`--postprocess`；
+  - 其余检测/枚举/拖库/绕 WAF/性能/代理参数直接放行；受控参数只把旗标名写日志，不落取值。
+- **桥接与入口同源**：`sqlmapBridge.buildArgs` 在结构化参数之后追加透传参数（`appendSqlmapExtraArgs`；目标参数块抽成 `appendSqlmapTargetArgs` 守住行数/复杂度基线）；`wantsExplicitProxyConfig` 识别附加参数里的 `--proxy`/`--proxy-file`/`--tor`，避免 `NO_PROXY='*'` 旁路吞掉显式代理；CLI 新增 `--sqlmap-args "<args>"`（原样消费下一个 token，不把 `--dbs` 当未知开关，缺值/空值硬拒；`--config` 档案登记 `sqlmapArgs`）；REST 走 `config.sqlmap.extraArgs`；MCP `sqlmap_scan` 新增 `sqlmapArgs`，受控参数先要求 `confirmDestructive=true`；GUI `SqlmapOptions` 新增「附加 sqlmap 参数（全量透传）」文本框 + 破坏性参数红色告警（`scanDestructive` 同步识别 `extraArgs`）。
+- **测试**：新增 `server/tests/d425.sqlmapArgsPassthrough.test.js` 10 例（目录计数/完整性、合法透传顺序与 argv 追加、引号/数组/短参解析、恒拒清单、`--tamper` 白名单拒绝路径/未知脚本、未知/缺值/布尔带值/控制字符、利用门控开关、file-write 成对与本地存在、eval 双闸、显式代理识别）；扩 `sqlmapMode.test.js` 2 例、`mcp.sqlmap.test.js` 4 例；新增前端 `src/tests/scanDestructive.d425.test.ts` 3 例并扩 `sqlmapOptions.test.tsx` 2 例；修 `sqlmapConfig.contract.test.ts` 的 `stripComments` 字符串字面量陷阱（错误文案里 `/api/exploit/*` 曾会吞掉 `buildArgs` 尾部导致 `extraArgs` 误报未消费，已加自证）。
+- **实测**：专属靶场（SQLite，`http://127.0.0.1:8140/product?id=1`）内置 Python + sqlmap 1.10.12 走 CLI `--engine sqlmap --sqlmap-args "--tables"` → exit 2、命中 1 注入点、报告日志出现 `| products |` / `| users |` / `| sqlite_sequence |`；`--sqlmap-args "--dbs"` → sqlmap 正常收到该参数并输出 SQLite 不能枚举数据库的提示（证明透传生效，6-10s 级）。
+- **文档**：README（CLI 速查加 `--sqlmap-args`、功能表加「sqlmap 全量选项透传」）、`docs/faq.md` 第二节补全量透传入口/分级/示例、`server/bin/cli/help.js`、i18n 中英文案、CHANGELOG/TODO。
+- **收口**：`npm run facts:refresh:fast` → 前端 **815/815**，服务端 **4791 用例**（4785 pass / 0 fail / 6 skip，徽章 5600，`_facts.sources.json` 680 个测试源指纹同步）；`npm run gate:fast` **23/23 通过**（119.2s）；`npm run gate:close` **57/57 通过**（含 server-coverage 592.0s）；版本号 1.4.5（10 处对齐）；不推远端、不 tag。
+- **边界**：透传只是把参数交给 sqlmap，sqlmap 自身输出仍以原始日志形式进入报告（不把 `--dbs`/`--dump` 结果二次结构化成内置 findings）；`--eval`/`--preprocess`/`--postprocess` 需运维显式开双闸；禁止项不提供绕过通道；本批不改内置引擎选项覆盖底账（分母 242 不变）。
+
 ## [1.4.4] - 2026-12-21
 
 > 本节自 v1.4.3（12-21，D422）起累计 **D423–D424 共 2 个批次**。主线：同题对比 sqlmap

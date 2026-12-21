@@ -828,6 +828,9 @@
     "fileReadPlaceholder": "e.g. /etc/passwd",
     "destructiveWarning": "Destructive parameters enabled - write/read/command operations will be executed against the target. Authorized environments only!",
     "advancedParams": "sqlmap Advanced Parameters",
+    "extraArgsLabel": "Extra sqlmap Args (full passthrough)",
+    "extraArgsPlaceholder": "--dbs --tables or --proxy-file proxies.txt",
+    "extraArgsHelper": "Validated against the full sqlmap 1.10.12 catalog; target/request overrides, meta modes and host file writes are blocked; exploit/eval flags are server-gated.",
     "tech": {
       "B": "Boolean-based",
       "E": "Error-based",

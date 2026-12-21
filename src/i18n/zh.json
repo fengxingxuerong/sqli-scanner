@@ -828,6 +828,9 @@
     "fileReadPlaceholder": "如 /etc/passwd",
     "destructiveWarning": "已启用破坏性参数，将对目标执行写/读/命令操作，仅限授权环境！",
     "advancedParams": "sqlmap 高级参数",
+    "extraArgsLabel": "附加 sqlmap 参数（全量透传）",
+    "extraArgsPlaceholder": "--dbs --tables 或 --proxy-file proxies.txt",
+    "extraArgsHelper": "按 sqlmap 1.10.12 全量目录校验；目标替换/元模式/宿主写文件恒拒绝，利用与代码执行类受服务端门控。",
     "tech": {
       "B": "布尔盲注",
       "E": "报错注入",

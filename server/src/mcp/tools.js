@@ -18,6 +18,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { SqlmapBridge, mapSqlmapTechniques, waitForSqlmapReport } from '../engine/sqlmapBridge.js';
+import { listSqlmapGatedFlags } from '../engine/sqlmapArgsPassthrough.js';
 import { assertSafeHttpTarget } from '../core/httpClient.js';
 import { parseScope, assertInScope } from '../core/scopeGuard.js';
 import { sanitizeStart } from '../api/scanRoutes.js';
@@ -432,7 +433,10 @@ function createSqlmapScanTool(ctx) {
     name: 'sqlmap_scan',
     description:
       '用 sqlmap 引擎扫描并同步等到终态（返回确认注入点 + 日志尾部）。与 run_scan 同一套 SSRF/scope 护栏；' +
-      '默认拒绝回环/私网，需宿主显式放行。**不开放拖库/文件读写/OS Shell**（破坏性操作走 GUI/REST 并显式确认）。' +
+      '默认拒绝回环/私网，需宿主显式放行。默认只暴露检测型字段；需要枚举/拖库/绕 WAF 等其余能力时用 sqlmapArgs ' +
+      '附加原始参数（按 sqlmap 1.10.12 全量目录校验）。利用/代码执行类参数必须显式 confirmDestructive=true ' +
+      '且服务端开启 EXPLOIT_ENABLED=1（代码执行类另需 SQLMAP_ALLOW_EVAL=1 + API 鉴权）；' +
+      '替换目标/辅助 URL/爬虫/元模式/宿主写文件/--alert 恒拒绝。' +
       'risk=3 必须显式 confirmDestructive=true；命中即按高危口径回报。' + AUTH_NOTE,
     inputSchema: {
       type: 'object',
@@ -447,12 +451,41 @@ function createSqlmapScanTool(ctx) {
         risk: { type: 'integer', minimum: 1, maximum: 3 },
         technique: { type: 'string', description: '技术子集：union,error,boolean,time,stacked,inline 或 BEUSTQ 字母' },
         timeoutMs: { type: 'integer', minimum: 1000, maximum: 300000, description: '本次等待上限（默认 120000）' },
-        confirmDestructive: { type: 'boolean', description: 'risk=3 高危 payload 池的显式确认（代理不得代答）' },
+        sqlmapArgs: {
+          type: 'string',
+          description:
+            '附加 sqlmap 原始参数（空格分隔、可带引号；全量目录校验，例 "--dbs --proxy-file proxies.txt"）。' +
+            '利用/代码执行类参数需显式 confirmDestructive=true（服务端仍受 EXPLOIT_ENABLED / SQLMAP_ALLOW_EVAL 门控）。',
+        },
+        confirmDestructive: { type: 'boolean', description: 'risk=3 高危 payload 池 / sqlmapArgs 利用或代码执行类参数的显式确认（代理不得代答）' },
         scope: { type: 'string', description: '授权范围（逗号分隔域名/CIDR/URL 前缀）' },
       },
     },
     run: (args) => runSqlmapScanTool(ctx, args),
   };
+}
+
+/** [D425] 组装 MCP sqlmap_scan 的 target 对象（从 prepareSqlmapToolInput 抽出守复杂度）。 */
+function buildSqlmapToolTarget(args, url) {
+  const target = { url };
+  if (args.method) target.method = String(args.method).toUpperCase();
+  if (args.data) target.data = String(args.data);
+  if (args.cookie) target.cookie = String(args.cookie);
+  if (args.headers) target.headers = String(args.headers);
+  return target;
+}
+
+/** [D425] 透传 sqlmapArgs：受控参数（利用/代码执行）先要求显式 confirmDestructive=true。 */
+function applySqlmapToolExtraArgs(args, cfg) {
+  if (args.sqlmapArgs == null || args.sqlmapArgs === '') return null;
+  const raw = String(args.sqlmapArgs);
+  const gated = listSqlmapGatedFlags(raw);
+  if ((gated.exploitFlags.length || gated.evalFlags.length) && args.confirmDestructive !== true) {
+    const names = [...gated.exploitFlags, ...gated.evalFlags].join('/');
+    return { error: { message: `sqlmapArgs 含受控参数 ${names}，需显式 confirmDestructive=true（代理不得代用户解锁）` } };
+  }
+  cfg.extraArgs = raw;
+  return null;
 }
 
 /**
@@ -476,12 +509,9 @@ async function prepareSqlmapToolInput(args) {
     if (args.risk != null) cfg.risk = risk;
     const techniques = mapSqlmapTechniques(args.technique);
     if (techniques) cfg.techniques = techniques;
-    const target = { url };
-    if (args.method) target.method = String(args.method).toUpperCase();
-    if (args.data) target.data = String(args.data);
-    if (args.cookie) target.cookie = String(args.cookie);
-    if (args.headers) target.headers = String(args.headers);
-    return { input: { target, config: { sqlmap: cfg } } };
+    const gatedError = applySqlmapToolExtraArgs(args, cfg);
+    if (gatedError) return gatedError;
+    return { input: { target: buildSqlmapToolTarget(args, url), config: { sqlmap: cfg } } };
   } catch (e) {
     return {
       error: mcpError(e),

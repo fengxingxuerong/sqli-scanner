@@ -402,4 +402,6 @@ export const DEFAULT_SQLMAP_CONFIG: SqlmapConfig = {
   noCast: false,
   hex: false,
   noEscape: false,
+  // [D425] 附加原始 sqlmap 参数（默认留空）
+  extraArgs: null,
 };

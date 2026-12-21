@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import type { SqlmapConfig, TamperInfo } from '../shared/types';
 import { apiClient } from '../shared/apiClient';
 import { SQLMAP_TECHNIQUES, SQLMAP_DBMS_OPTIONS, SQLMAP_TAMPER_PRESETS } from '../shared/constants';
+import { hasDestructiveSqlmapExtraArgs } from '../shared/scanDestructive';
 
 export default function SqlmapOptions({
   config,
@@ -37,8 +38,6 @@ export default function SqlmapOptions({
     const next = checked ? [...config.tamper, name] : config.tamper.filter((x) => x !== name);
     onChange({ tamper: next });
   };
-
-  const anyDestructive = config.dump || config.osShell || !!config.fileRead;
 
   return (
     <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }} className="space-y-3">
@@ -132,28 +131,7 @@ export default function SqlmapOptions({
         </FormGroup>
       </Box>
 
-      <Divider />
-
-      {/* 破坏性操作 */}
-      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.destructiveTitle')}</Typography>
-      <Stack spacing={1.5}>
-        <Stack direction="row" spacing={2}>
-          <FormControlLabel control={<Switch checked={config.dump}
-            onChange={(e) => onChange({ dump: e.target.checked })} />} label={t('sqlmap.dumpLabel')} />
-          <FormControlLabel control={<Switch checked={config.osShell}
-            onChange={(e) => onChange({ osShell: e.target.checked })} />} label={t('sqlmap.osShellLabel')} />
-        </Stack>
-        <TextField size="small" label={t('sqlmap.fileReadLabel')} placeholder={t('sqlmap.fileReadPlaceholder')}
-          value={config.fileRead ?? ''}
-          onChange={(e) => onChange({ fileRead: e.target.value.trim() || null })} />
-      </Stack>
-      {anyDestructive && (
-        <Alert severity="error" variant="outlined" sx={{ '& .MuiAlert-message': { fontSize: 13 } }}>
-          {t('sqlmap.destructiveWarning')}
-        </Alert>
-      )}
-
-      <Divider />
+      <SqlmapDestructiveSection config={config} onChange={onChange} />
 
       {/* 对标 sqlmap 高级参数 */}
       <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.advancedParams')}</Typography>
@@ -201,6 +179,71 @@ export default function SqlmapOptions({
             onChange={(e) => onChange({ noEscape: e.target.checked })} />} label="--no-escape" />
         </Stack>
       </Stack>
+
+      <SqlmapExtraArgsField config={config} onChange={onChange} />
     </Paper>
+  );
+}
+
+/** [D425] 破坏性操作区（从主组件抽出，守住函数体行数基线） */
+function SqlmapDestructiveSection({
+  config,
+  onChange,
+}: {
+  config: SqlmapConfig;
+  onChange: (patch: Partial<SqlmapConfig>) => void;
+}) {
+  const { t } = useTranslation();
+  const anyDestructive = config.dump || config.osShell || !!config.fileRead
+    || hasDestructiveSqlmapExtraArgs(config.extraArgs);
+  return (
+    <>
+      <Divider />
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.destructiveTitle')}</Typography>
+      <Stack spacing={1.5}>
+        <Stack direction="row" spacing={2}>
+          <FormControlLabel control={<Switch checked={config.dump}
+            onChange={(e) => onChange({ dump: e.target.checked })} />} label={t('sqlmap.dumpLabel')} />
+          <FormControlLabel control={<Switch checked={config.osShell}
+            onChange={(e) => onChange({ osShell: e.target.checked })} />} label={t('sqlmap.osShellLabel')} />
+        </Stack>
+        <TextField size="small" label={t('sqlmap.fileReadLabel')} placeholder={t('sqlmap.fileReadPlaceholder')}
+          value={config.fileRead ?? ''}
+          onChange={(e) => onChange({ fileRead: e.target.value.trim() || null })} />
+      </Stack>
+      {anyDestructive && (
+        <Alert severity="error" variant="outlined" sx={{ '& .MuiAlert-message': { fontSize: 13 } }}>
+          {t('sqlmap.destructiveWarning')}
+        </Alert>
+      )}
+    </>
+  );
+}
+
+/** [D425] 附加原始 sqlmap 参数（全量目录透传入口） */
+function SqlmapExtraArgsField({
+  config,
+  onChange,
+}: {
+  config: SqlmapConfig;
+  onChange: (patch: Partial<SqlmapConfig>) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <Divider />
+      <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>{t('sqlmap.extraArgsLabel')}</Typography>
+      <TextField
+        fullWidth
+        size="small"
+        multiline
+        minRows={2}
+        label={t('sqlmap.extraArgsLabel')}
+        placeholder={t('sqlmap.extraArgsPlaceholder')}
+        helperText={t('sqlmap.extraArgsHelper')}
+        value={config.extraArgs ?? ''}
+        onChange={(e) => onChange({ extraArgs: e.target.value || null })}
+      />
+    </>
   );
 }

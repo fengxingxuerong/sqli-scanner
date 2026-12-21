@@ -54,6 +54,21 @@ npm run tools:prepare
 - 或手动设 `SQLMAP_PATH` / `PYTHON_PATH` 指向可用文件；
 - `GET /api/sqlmap/status` 只返回 `{available, maxConcurrent}`（不回传脚本/解释器路径）；内置解释器路径文件缺失时也会如实报 `available:false`。
 
+**附加原始 sqlmap 参数（全量透传，D425）**：除面板上的结构化开关外，其余 sqlmap 1.10.12 参数都可通过「附加参数」透传（目录共 **274 组 / 283 个旗标**）：
+
+| 入口 | 写法 |
+|---|---|
+| GUI 扫描页（sqlmap 引擎） | 「附加 sqlmap 参数（全量透传）」文本框 |
+| CLI | `--engine sqlmap -u <url> --sqlmap-args "--dbs --tables"` |
+| REST | `POST /api/sqlmap/start` 的 `config.sqlmap.extraArgs` |
+| MCP | `sqlmap_scan` 的 `sqlmapArgs`（利用/代码执行类另需 `confirmDestructive=true`） |
+
+- 直接放行：检测/枚举/拖库/绕 WAF/性能/代理文件等（如 `--dbs` `--tables` `--columns` `--passwords` `--schema` `--dump-all` `--proxy-file` `--proxy-freq` `--base64` `--hpp`），结果随 sqlmap 日志进入报告（`--out` 或 `/api/sqlmap/:id/report/export`）。
+- 恒拒绝：替换目标/请求来源（`-u`/`-r`/`-m`/`-l`/`-d`/`-c`/`--openapi`）、辅助 URL（`--second-url`/`--safe-url`/`--csrf-url` 等）、爬虫扩展、交互/元模式（`--batch`/`--api`/`--gui` 等）、宿主写文件（`--output-dir`/`-t`/`--report-json` 等）、`--alert`（防绕过 SSRF/scope 或越权写盘/执行命令）与短助记符 `-z`（可展开成任意选项，绕过分级，请直接写完整旗标）。
+- `--tamper` 白名单：只允许内置 tamper 脚本名（如 `space2comment,space2plus`）；传入本地 `.py` 路径或未知脚本会直接拒绝（自定义 tamper 会加载任意 Python 代码，等同代码执行）。
+- 利用门控：OS/文件读写/任意 SQL/注册表/UDF/清理类需服务端 `EXPLOIT_ENABLED=1`；`--eval`/`--preprocess`/`--postprocess` 需 `SQLMAP_ALLOW_EVAL=1` 且启用 API 鉴权（`SCAN_API_TOKEN`）。
+- 注意 sqlmap 1.10.12 已移除旧版 `--replicate`，需要 SQLite 拖库格式请用 `--dump-format=SQLITE`。
+
 ---
 
 ## 三、扫描很慢 / 想更礼貌地扫描

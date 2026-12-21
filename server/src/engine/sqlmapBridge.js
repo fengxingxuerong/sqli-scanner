@@ -19,14 +19,10 @@ import { logger } from '../core/logger.js';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { isAuthEnabled } from '../core/apiAuthState.js';
 import { isExploitEnabled } from '../core/exploitFlag.js';
+// [D425] sqlmap 全量选项目录校验 + 附加原始参数透传（分级门控在独立模块，避免 buildArgs 继续膨胀）
+import { appendSqlmapExtraArgs, isEvalAllowed, wantsExplicitProxyConfig } from './sqlmapArgsPassthrough.js';
 // [D412] 终态报告快照落盘：内存记录 60s 回收后报告/导出/AI 仍可回读（见 sqlmapReportStore.js）
 import { saveSqlmapReportSnapshot, readSqlmapReportSnapshot } from '../services/sqlmapReportStore.js';
-
-// SQLMAP_ALLOW_EVAL：是否允许把 --eval 透传给 sqlmap（默认关）。运行时读取，便于测试与运维动态开关。
-function isEvalAllowed() {
-  const v = String(process.env.SQLMAP_ALLOW_EVAL || '').trim().toLowerCase();
-  return v === '1' || v === 'true';
-}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -366,16 +362,8 @@ export async function waitForSqlmapReport(bridge, scanId, timeoutMs, intervalMs 
   return { report, timedOut: Boolean(report && report.status === 'running'), waitedMs: Date.now() - t0 };
 }
 
-export function buildArgs(input) {
-  const t = input.target || {};
-  const c = (input.config && input.config.sqlmap) || {};
-
-  if (typeof t.url !== 'string' || !/^https?:\/\//i.test(t.url)) {
-    throw new Error('目标 URL 必须是 http/https');
-  }
-
-  const args = ['-u', clampLen(t.url, ARG_MAX.url)];
-
+/** 目标请求形态参数（从 buildArgs 抽出以守住函数体行数基线）。 */
+function appendSqlmapTargetArgs(args, t) {
   if (t.method) args.push('--method', String(t.method).toUpperCase());
   if (t.data) args.push('--data', clampLen(String(t.data), ARG_MAX.data));
   if (t.cookie) args.push('--cookie', clampLen(String(t.cookie), ARG_MAX.cookie));
@@ -387,6 +375,18 @@ export function buildArgs(input) {
   if (Array.isArray(t.params) && t.params.length) {
     args.push('-p', clampLen(t.params.map(String).join(','), ARG_MAX.params));
   }
+}
+
+export function buildArgs(input) {
+  const t = input.target || {};
+  const c = (input.config && input.config.sqlmap) || {};
+
+  if (typeof t.url !== 'string' || !/^https?:\/\//i.test(t.url)) {
+    throw new Error('目标 URL 必须是 http/https');
+  }
+
+  const args = ['-u', clampLen(t.url, ARG_MAX.url)];
+  appendSqlmapTargetArgs(args, t);
 
   const level = Number(c.level);
   if (Number.isFinite(level) && level >= 1 && level <= 5) args.push('--level', String(level));
@@ -605,6 +605,8 @@ export function buildArgs(input) {
     logger.warn(`sqlmap 启用破坏性参数：${destructive.join(' ')} —— 仅在已授权目标上使用`);
     args.push(...destructive);
   }
+  // [D425] 附加原始参数（全量目录校验 + 分级门控在 sqlmapArgsPassthrough）追加在结构化参数之后
+  appendSqlmapExtraArgs(args, c.extraArgs);
 
   args.push('--batch');
   return args;
@@ -690,7 +692,7 @@ export class SqlmapBridge {
     // 与引擎侧 proxyBypassLocal 的既有防线对齐：调用方未显式给 --proxy 时，用
     // NO_PROXY='*'（python urllib 对 '*' 全绕过，env 层优先于注册表）让 sqlmap 直连目标；
     // 显式给了 proxy 则尊重调用方（sqlmap 自己的 --proxy 处理器接管），不注入旁路。
-    const wantsExplicitProxy = Boolean(input && input.config && input.config.sqlmap && input.config.sqlmap.proxy);
+    const wantsExplicitProxy = wantsExplicitProxyConfig(input);
     const child = spawn(py, [script, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
       // 安全：仅传 sqlmap 需要的环境变量，不泄露宿主机全部 env

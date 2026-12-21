@@ -28,6 +28,12 @@ export function buildSqlmapInput(args) {
   const techniques = mapSqlmapTechniques(args.technique);
   if (techniques) cfg.techniques = techniques;
   if (args.httpTimeoutMs) cfg.timeoutMs = Number(args.httpTimeoutMs);
+  if (args.sqlmapArgs !== undefined) {
+    if (typeof args.sqlmapArgs !== 'string' || !args.sqlmapArgs.trim()) {
+      throw new Error('--sqlmap-args 缺少参数值（例如 --sqlmap-args "--dbs --tables"）');
+    }
+    cfg.extraArgs = args.sqlmapArgs;
+  }
   const target = { url: String(args.url || '').trim() };
   if (args.method) target.method = String(args.method).toUpperCase();
   if (args.body) target.data = String(args.body);

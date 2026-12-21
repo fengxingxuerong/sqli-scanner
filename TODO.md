@@ -5,6 +5,28 @@
 
 ---
 
+## 2026-12-21 批次 D425 · sqlmap 全量选项透传（274 组/283 旗标 + 分级门控）
+
+- **背景**：D424 内置运行时只是「跑得起来」；桥接层此前仅映射约 50 个结构化字段，其余 sqlmap 1.10.12 参数在 GUI/CLI/REST/MCP 不可达。
+- **目录**：`server/src/engine/sqlmapOptionCatalog.json`（从内置 `lib/parse/cmdline.py` 提取，274 组 / 283 旗标；1.10.12 已无 `--replicate`，用 `--dump-format=SQLITE`）。
+- **透传**：`server/src/engine/sqlmapArgsPassthrough.js`（分词/目录校验/分级门控/`--file-write` 成对校验/显式代理识别）；`buildArgs` 追加 `c.extraArgs`；CLI `--sqlmap-args`、REST `config.sqlmap.extraArgs`、MCP `sqlmapArgs`（受控参数需 `confirmDestructive=true`）、GUI 文本框 + 破坏性告警。
+- **分级**：目标替换/辅助 URL/爬虫/元模式/宿主写文件/`--alert`/`-z` 助记符恒拒；`--tamper` 仅允许内置脚本名（拒绝本地 `.py` 路径，防任意代码加载）；利用与任意 SQL 需 `EXPLOIT_ENABLED=1`；`--eval`/`--preprocess`/`--postprocess` 需 `SQLMAP_ALLOW_EVAL=1` + API 鉴权。
+- **测试**：`d425.sqlmapArgsPassthrough.test.js` 10 例；CLI/MCP/前端补充 11 例；契约测试修字符串字面量 `/*` 陷阱。
+- **实测**：专属靶场 CLI `--sqlmap-args "--tables"` 拿到 `products/users/sqlite_sequence`（exit 2），`--dbs` 证明参数被 sqlmap 消费。
+- **收口**：`facts:refresh:fast` 前端 815/815、服务端 4791（4785 pass / 0 fail / 6 skip，徽章 5600）；`gate:fast` 23/23（119.2s）；`gate:close` 57/57（含 server-coverage 592.0s）；版本 1.4.5。
+- **边界**：原始日志进报告，不二次结构化 sqlmap 枚举/拖库数据；对标底账分母 242 不变。
+
+---
+
+## 2026-12-21 发版 v1.4.5（D425：sqlmap 全量选项透传）
+
+- 版本号 10 处对齐 1.4.5（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.5] - 2026-12-21`（D425 汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成。
+- 门禁：`facts:refresh:fast` → 前端 815/815、服务端 4791（4785 pass / 0 fail / 6 skip，徽章 5600）；`gate:fast` 23/23（119.2s）；`gate:close` 57/57（含 server-coverage 592.0s）。
+- 透传安全加固：`-z` 助记符恒拒（可展开任意选项绕过分级）；`--tamper` 仅允许内置 tamper 脚本名，拒绝本地 `.py` 路径与未知脚本（防任意代码加载）；测试 10 例覆盖。
+- **边界**：只 Windows 本地 release + 便携包，不跑 `package:win` NSIS、不推远端/tag、不发 npm/GHCR。
+
+---
+
 ## 2026-12-21 发版 v1.4.4（D423–D424：sqlmap 内置运行时 + 对比性能修复）
 
 - 版本号 10 处对齐 1.4.4（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.4] - 2026-12-21`（D423–D424 汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成；`facts:refresh:fast` → 前端 810/810、服务端 4776（4770 pass / 0 fail / 6 skip，徽章 5580）。

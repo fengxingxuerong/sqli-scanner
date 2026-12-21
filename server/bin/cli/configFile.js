@@ -52,6 +52,8 @@ export function buildKnownArgKeys(parseArgsFn) {
     'postprocess',
     // —— [D53] 时间提取基线漂移重采样间隔 ——
     'timeBaselineEvery',
+    // [D425] --engine sqlmap 附加原始参数串；桥接层按全量选项目录校验并分级门控。
+    'sqlmapArgs',
     // —— 入口控制 ——
     'advise', 'yes', 'verbose',
     // —— [D41] 注入点筛选三件套 / 配置档案 ——

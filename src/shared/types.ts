@@ -52,6 +52,8 @@ export interface SqlmapConfig {
   noCast?: boolean; // 禁止 CAST 包裹（--no-cast，防 CAST 触发 WAF）
   hex?: boolean; // 十六进制编码提取（--hex，盲注用 hex 替代字符二分）
   noEscape?: boolean; // 禁止字符串转义（--no-escape，payload 原样注入）
+  // [D425] 附加原始 sqlmap 参数（空格分隔，全量目录校验 + 分级门控在服务端桥接层）
+  extraArgs?: string | null;
 }
 
 /** tamper 变换配置（对齐后端 wafEvasion.tamper） */

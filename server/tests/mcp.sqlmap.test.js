@@ -93,3 +93,39 @@ test('[D411] 超时如实报 timedOut 并 stop，不把未完成当无漏洞', a
   assert.equal(out.status, 'running');
   assert.deepEqual(b.stopped, ['sq-1']);
 });
+
+test('[D425] sqlmap_scan：安全的 sqlmapArgs 透传到桥（extraArgs）', async () => {
+  const b = bridge();
+  const { dispatch } = dispatchWith(b);
+  const out = parse(await dispatch.callTool('sqlmap_scan', { url: URL, sqlmapArgs: '--dbs --tables' }));
+  assert.equal(out.status, 'completed');
+  assert.equal(b.starts[0].config.sqlmap.extraArgs, '--dbs --tables');
+});
+
+test('[D425] sqlmap_scan：sqlmapArgs 含利用/代码执行类参数须 confirmDestructive=true，否则 isError 且不启动桥', async () => {
+  for (const raw of ['--os-shell', '--sql-query "SELECT 1"', '--eval "x=1"']) {
+    const b = bridge();
+    const { dispatch } = dispatchWith(b);
+    const res = await dispatch.callTool('sqlmap_scan', { url: URL, sqlmapArgs: raw });
+    assert.equal(res.isError, true, `未确认应拒绝：${raw}`);
+    assert.match(parse(res).error.message, /confirmDestructive/);
+    assert.equal(b.starts.length, 0);
+  }
+  const b2 = bridge();
+  const { dispatch } = dispatchWith(b2);
+  const out = parse(await dispatch.callTool('sqlmap_scan', {
+    url: URL, sqlmapArgs: '--os-shell', confirmDestructive: true,
+  }));
+  assert.equal(out.status, 'completed');
+  assert.equal(b2.starts[0].config.sqlmap.extraArgs, '--os-shell');
+});
+
+test('[D425] sqlmap_scan：sqlmapArgs 含恒拒/未知旗标 → isError，不启动桥', async () => {
+  for (const raw of ['--url http://evil.local/', '--batch', '--definitely-unknown', '--help']) {
+    const b = bridge();
+    const { dispatch } = dispatchWith(b);
+    const res = await dispatch.callTool('sqlmap_scan', { url: URL, sqlmapArgs: raw, confirmDestructive: true });
+    assert.equal(res.isError, true, `应拒绝：${raw}`);
+    assert.equal(b.starts.length, 0);
+  }
+});

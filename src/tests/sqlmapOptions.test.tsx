@@ -169,6 +169,24 @@ describe('SqlmapOptions 交互分支补充', () => {
       expect(screen.getByText('versionedkeywords')).toBeInTheDocument();
     });
   });
+
+  it('[D425] 附加 sqlmap 参数文本框：输入写回 extraArgs，清空回写 null', () => {
+    const { unmount } = render(<SqlmapOptions config={DEFAULT_SQLMAP_CONFIG} onChange={mockOnChange} />);
+    const el = screen.getByLabelText('附加 sqlmap 参数（全量透传）') as HTMLInputElement;
+    fireEvent.change(el, { target: { value: '--dbs --tables' } });
+    expect(mockOnChange).toHaveBeenLastCalledWith({ extraArgs: '--dbs --tables' });
+    unmount();
+
+    render(<SqlmapOptions config={{ ...DEFAULT_SQLMAP_CONFIG, extraArgs: '--dbs --tables' }} onChange={mockOnChange} />);
+    const el2 = screen.getByLabelText('附加 sqlmap 参数（全量透传）') as HTMLInputElement;
+    fireEvent.change(el2, { target: { value: '' } });
+    expect(mockOnChange).toHaveBeenLastCalledWith({ extraArgs: null });
+  });
+
+  it('[D425] extraArgs 含 --os-shell 等破坏性参数时显示红色警告', () => {
+    render(<SqlmapOptions config={{ ...DEFAULT_SQLMAP_CONFIG, extraArgs: '--os-shell' }} onChange={mockOnChange} />);
+    expect(screen.getByText(/已启用破坏性参数/)).toBeInTheDocument();
+  });
 });
 
 // ============================================================================

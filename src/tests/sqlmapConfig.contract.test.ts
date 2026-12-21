@@ -38,7 +38,11 @@ const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.met
 // 于是断言 ① 误报「这两个键没被读取」。先剥行注释能把整条 `// ... /exploit/* ...` 抹掉，
 // 不留游离的 `/*`，块注释正则才安全。
 const stripComments = (s: string) =>
-  s.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  s.replace(/\/\/[^\n]*/g, '')
+    // [D425] 先抹掉字符串字面量再剥块注释：错误文案里的 `/api/exploit/*` 这类文本含 `/*`，
+    // 否则会与后面的 JSDoc 闭合配对、把 buildArgs 尾部（c.extraArgs 等）整段吞掉。
+    .replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g, "''")
+    .replace(/\/\*[\s\S]*?\*\//g, '');
 
 /** `SqlmapConfig` 接口声明的键 = 前端可写域 */
 function sqlmapConfigKeys(src: string): string[] {
@@ -91,6 +95,9 @@ describe('sqlmap 桥接链契约：面板 ⇄ SqlmapConfig ⇄ buildArgs', () =>
     const trap = '// see /exploit/* here\nconst c = { osShell: 1, fileRead: 2 };';
     expect(stripComments(trap)).toContain('osShell');
     expect(stripComments(trap)).toContain('fileRead');
+    // [D425] 字符串字面量里的 `/*` 同样不得吞掉后续代码
+    const strTrap = "const msg = 'see /api/exploit/*';\nconst x = c.extraArgs;";
+    expect(stripComments(strTrap)).toContain('c.extraArgs');
   });
 
   it('① 每个 SqlmapConfig 键都必须被 buildArgs 读取（否则面板有控件 = 静默 no-op）', () => {

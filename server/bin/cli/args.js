@@ -152,7 +152,20 @@ const OPTIONAL_VALUE_FLAGS = new Map([
   ['--os', 'os'],
   ['--encoding', 'encoding'],
   ['--charset', 'charset'],
+  // [D425] --engine sqlmap 附加原始参数串（全量 sqlmap 选项目录校验在桥接层）；
+  // 走本表是因为 parseArgs 已贴行数/复杂度基线，单个参数面统一收编。
+  ['--sqlmap-args', 'sqlmapArgs'],
 ]);
+
+/**
+ * 可选值旗标取值：--sqlmap-args 必须原样消费下一个 token（值本身通常以 -- 开头，
+ * 如 "--dbs --tables"），不能走「下一个以 -- 开头就当布尔」的 peekValue 语义；
+ * 其余旗标保持原语义。缺值落 true，由 buildSqlmapInput / buildConfig 硬拒。
+ */
+function readOptionalValue(flag, next, peekValue) {
+  if (flag === '--sqlmap-args') return next() ?? true;
+  return peekValue() ?? true;
+}
 
 /**
  * [D240] 旗标族统一入口：通道总开关（D87）+ 原始流量落盘（D240）。
@@ -716,7 +729,7 @@ export function parseArgs(argv, preset) {
     // --sql-shell / --os-shell / --fix-prompt：带值=单次执行；不带值=交互式 REPL / 布尔语义
     //（对标 sqlmap 同名参数）。三者共用一张表，避免给 if 链再添分支（复杂度门禁盯 parseArgs）。
     const optionalKey = OPTIONAL_VALUE_FLAGS.get(a);
-    if (optionalKey) args[optionalKey] = peekValue() ?? true;
+    if (optionalKey) args[optionalKey] = readOptionalValue(a, next, peekValue);
     // [D281 族拆分] 以下 13 族按既有族模式收编主链（依据与 A/B 见 applyAttackAndTargetArgs
     // 头注）；token 全链唯一 ⇒ 族间求值顺序无关；unknown 尾巴仍必须最后。
     else if (applyAttackAndTargetArgs(a, args, next)) { /* 攻击/利用/DBMS/二阶 */ }

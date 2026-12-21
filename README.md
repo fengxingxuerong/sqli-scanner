@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5580%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5600%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -116,6 +116,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
     --scope <域名/CIDR,...>                  # 授权范围（留空不启用额外 scope 白名单；SSRF 防护仍生效）
     --level 1-5 --risk 1-3 --technique union,error,... --tamper <链>
     --engine builtin|sqlmap                # 引擎选择（默认 builtin）；sqlmap 用内置运行时（便携包自带 sqlmap 1.10.12 + Python 3.9.13，无需另装），单目标，报告 json|markdown|md|html
+    --sqlmap-args "<args>"                 # [--engine sqlmap] 附加原始 sqlmap 参数（全量 274 组/283 旗标目录校验 + 分级门控；如 --dbs --tables / --proxy-file proxies.txt）
     --timeout <ms> --quiet --no-ledger
 ```
 
@@ -200,6 +201,7 @@ OWASP 分类统一为 `A03:2021-Injection`。**未收录的通道不会被静默
 | **234 个 tamper 插件** | 名字覆盖 sqlmap 官方 tamper 全集（84/84，分母取自 tag 1.10.10 上游清单）；**不等于行为等价**：115 条上游示例字面比对 100 条一致、15 条差异逐条登记，真机边界见 [MAINTAINERS.md](MAINTAINERS.md) |
 | **62 家 WAF 厂商指纹** | 156 条 matcher，自动识别并推荐 tamper；构造样本对拍不等于商业云 WAF 真机命中率（真机样本仅 ModSecurity 1/62） |
 | **原生 MCP** | `node server/bin/cli.js mcp`，12 个工具（含 `sqlmap_scan` 与 `save_report` 报告落盘）；默认严格 SSRF，授权内网目标需显式放行；**接入智能体 / API 后扫描终态直接产出漏洞报告**（Markdown / HTML / JSON / SARIF） |
+| **sqlmap 全量选项透传** | 桥接层收录 sqlmap 1.10.12 全部 274 组/283 个旗标：GUI「附加 sqlmap 参数」/ CLI `--sqlmap-args` / REST `config.sqlmap.extraArgs` / MCP `sqlmapArgs` 按目录校验后透传（枚举/拖库/绕 WAF/代理文件等）；目标替换、辅助 URL、爬虫、元模式、宿主写文件、`--alert` 与 `-z` 助记符恒拒绝，`--tamper` 仅允许内置脚本名；利用类需 `EXPLOIT_ENABLED=1`、代码执行类需 `SQLMAP_ALLOW_EVAL=1` + API 鉴权（MCP 另需 `confirmDestructive=true`） |
 | **AI 报告与利用面** | AI 三角色报告；SQL Shell / 文件读写 / OS 命令需服务端开关与显式授权 |
 
 > **接入即出漏洞报告（硬性口径）**：无论经 MCP 还是 REST API 接入，扫描进入终态后调用方
@@ -404,10 +406,10 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 ## 测试
 
 ```bash
-# 前端测试（810 个用例）
+# 前端测试（815 个用例）
 npm test
 
-# 服务端测试（4776 个用例）
+# 服务端测试（4791 个用例）
 cd server && npm test
 
 # 全部测试
@@ -419,8 +421,8 @@ npm run test:all
 ## 项目状态
 
 - TypeScript: 零错误
-- 前端测试: 810/810 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
-- 服务端测试: 4776 用例（4770 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
+- 前端测试: 815/815 通过（覆盖率门禁 stmts 89.84 / branch 81.34 / func 86.81，阈值 88/77/67）
+- 服务端测试: 4791 用例（4785 pass / 0 fail / 6 skip，并发口径 2026-12-21 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.55 / branch 81.76 / func 90.49，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

@@ -38,7 +38,14 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
                              sqlmap 模式仅支持单目标（-u 或 -r），复用 --level/--risk/--technique/
                              --method/--body/--cookie/--header/--http-timeout/--out/--format；
                              报告支持 json|markdown|md|html；命中退出码 2、无命中 0、失败/超时 1。
-                             例：node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1"
+                            例：node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1"
+  --sqlmap-args <args>      [D425][--engine sqlmap] 附加原始 sqlmap 参数（空格分隔、可带引号）：
+                            已收录 sqlmap 1.10.12 全量 274 组/283 个旗标，如 --dbs / --tables / --passwords /
+                            --dump-format / --proxy-file / --level / --base64；会按目录校验并分级门控 ——
+                            目标替换/辅助 URL/爬虫/元模式/宿主写文件/--alert 直接拒绝；
+                            OS/文件读写/SQL 任意执行/注册表/UDF/清理需 EXPLOIT_ENABLED=1；
+                            --eval/--preprocess/--postprocess 需 SQLMAP_ALLOW_EVAL=1 + API 鉴权。
+                            例：--sqlmap-args "--dbs --dump-format SQLITE"
   -m, --batch <file>         批量扫描文件。两种来源，自动识别（会打印识别结果，不静默）：
                              · URL 列表：每行一个 http(s) 地址
                              · 请求集合：Burp XML 导出 · HAR · Postman 集合(v2.x) ·

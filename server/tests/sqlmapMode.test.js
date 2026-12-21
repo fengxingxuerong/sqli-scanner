@@ -60,3 +60,22 @@ test('[D411] 非法目标在启动桥之前被 SSRF 闸拒绝（返回 1）', as
   const code = await runSqlmapMode({ engine: 'sqlmap', url: 'not-a-url' });
   assert.equal(code, 1);
 });
+
+test('[D425] --sqlmap-args：原样消费含 -- 开头的参数串，不记未知开关，进入桥接 extraArgs', () => {
+  const args = parseArgs([
+    '--engine', 'sqlmap', '-u', 'http://127.0.0.1:8140/product?id=1',
+    '--sqlmap-args', '--dbs --tables --proxy-file proxies.txt', '--format', 'json',
+  ]);
+  assert.equal(args.sqlmapArgs, '--dbs --tables --proxy-file proxies.txt');
+  assert.equal(args.format, 'json');
+  assert.equal(args.unknownFlags.length, 0, `不应记未知开关：${args.unknownFlags.join(' ')}`);
+  const input = buildSqlmapInput(args);
+  assert.equal(input.config.sqlmap.extraArgs, '--dbs --tables --proxy-file proxies.txt');
+});
+
+test('[D425] --sqlmap-args 缺值/空值硬拒；未传时不产生 extraArgs 键', () => {
+  assert.throws(() => buildSqlmapInput({ url: 'http://x', sqlmapArgs: true }), /缺少参数值/);
+  assert.throws(() => buildSqlmapInput({ url: 'http://x', sqlmapArgs: '   ' }), /缺少参数值/);
+  const input = buildSqlmapInput({ url: 'http://x' });
+  assert.ok(!('extraArgs' in input.config.sqlmap));
+});
