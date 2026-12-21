@@ -1,6 +1,6 @@
 {
   "name": "sqli-scanner",
-  "version": "1.4.6",
+  "version": "1.4.7",
   "description": "授权范围内的 SQL 注入检测：11 工具 MCP + REST API，接入智能体 / API 后扫描终态直接产出交付型漏洞报告（Markdown/HTML/JSON/SARIF），结论带口径（verdict / unverifiedSurfaces），扫完即出可进 CI 的退出码与清单。只扫用户明确给出的目标。",
   "author": {
     "name": "fengxingxuerong"

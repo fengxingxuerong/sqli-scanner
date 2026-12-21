@@ -5,6 +5,16 @@
 
 ---
 
+## 2026-12-21 批次 D429 · OpenAPI 边界加固 + 批量规模回归（v1.4.7）
+
+- **解析器**：`resolveSchemaNode` 支持 `allOf` 合并（properties/required/type/example）与 `oneOf`/`anyOf` 取首分支；拆 `mergeAllOfSchema` / `pickSchemaVariant` / `resolveSchemaChildren` 守复杂度；循环 `$ref` 深度封顶并告警。
+- **测试**：新增 `server/tests/d429.openapiEdge.test.js` 6 例（循环 `$ref`、`allOf`/`oneOf`/`anyOf`、JSON Pointer 转义、500 operation 规模、远程规范直连/302 云元数据 SSRF 拦截、batchPool 300 项并发/故障隔离/全失败）；服务端 4816→4822（4816 pass / 0 fail / 6 skip，徽章 5635），前端 819/819。
+- **版本与交付**：版本 1.4.7（10 处同步）；npm CLI 包 `sqli-scanner-1.4.7.tgz` 与 Windows 便携包 v1.4.7 重打；内置 sqlmap 1.10.12 + Python 3.9.13 保留。
+- **收口**：`gate:fast` 21/21（43.8s）；`gate:close` 57/57（含 server-coverage 944.5s）；旧 v1.4.6 便携包清理；不 push/tag/publish。
+- **边界**：真实 DBMS / 商业 WAF 真机证据留待后续；本轮聚焦 OpenAPI 边界、批量池规模与发版。
+
+---
+
 ## 2026-12-21 批次 D428 · OpenAPI 目标生成（`--openapi` / `--openapi-base` / `--openapi-tags`）
 
 - **背景**：对标 sqlmap 1.10.12 同名三旗标；原有 `-m/-r` 顺带展开 OpenAPI，但缺专用 `--openapi`（文件/URL）、`--openapi-base`、`--openapi-tags`，解析器也不支持 `$ref`、`servers` 优先级/变量与 Swagger 2.0 参数面。

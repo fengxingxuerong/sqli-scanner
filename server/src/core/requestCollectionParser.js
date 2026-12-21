@@ -368,13 +368,37 @@ function derefOpenApiNode(root, node, state, depth = 0) {
   return derefOpenApiNode(root, target, state, depth + 1);
 }
 
-/** 递归解析 schema 里的 `$ref`（components.schemas / definitions），供 sample 与 schemaExample 使用。 */
-function resolveSchemaNode(root, schema, state, depth = 0) {
-  if (!schema || typeof schema !== 'object' || depth > 6) return schema;
-  if (schema.$ref) {
-    const target = derefOpenApiNode(root, schema, state);
-    return target ? resolveSchemaNode(root, target, state, depth + 1) : {};
+/** allOf 合成一个 schema：子项 properties/required/type/example 合并（子项先解析 $ref）。 */
+function mergeAllOfSchema(root, schema, state, depth) {
+  const merged = { ...schema };
+  delete merged.allOf;
+  const props = { ...(merged.properties || {}) };
+  const required = new Set(Array.isArray(merged.required) ? merged.required : []);
+  for (const sub of schema.allOf) {
+    const r = resolveSchemaNode(root, sub, state, depth + 1);
+    if (!r || typeof r !== 'object') continue;
+    if (r.properties && typeof r.properties === 'object') Object.assign(props, r.properties);
+    if (Array.isArray(r.required)) r.required.forEach((x) => required.add(x));
+    if (!merged.type && r.type) merged.type = r.type;
+    if (merged.example === undefined && r.example !== undefined) merged.example = r.example;
   }
+  if (Object.keys(props).length) merged.properties = props;
+  if (required.size) merged.required = [...required];
+  return merged;
+}
+
+/** oneOf / anyOf 取第一分支造样例（组合器取全量会造出互相矛盾的 body）。 */
+function pickSchemaVariant(schema) {
+  const variants = Array.isArray(schema.oneOf) ? schema.oneOf : (Array.isArray(schema.anyOf) ? schema.anyOf : null);
+  if (!variants || !variants.length) return null;
+  const rest = { ...schema };
+  delete rest.oneOf;
+  delete rest.anyOf;
+  return { rest, branch: variants[0] };
+}
+
+/** 解析 properties / items 的子节点（单列以守住 resolveSchemaNode 的圈复杂度）。 */
+function resolveSchemaChildren(root, schema, state, depth) {
   if (schema.properties && typeof schema.properties === 'object') {
     const properties = {};
     for (const [k, v] of Object.entries(schema.properties)) {
@@ -384,6 +408,26 @@ function resolveSchemaNode(root, schema, state, depth = 0) {
   }
   if (schema.items) return { ...schema, items: resolveSchemaNode(root, schema.items, state, depth + 1) };
   return schema;
+}
+
+/** 递归解析 schema 里的 `$ref`（components.schemas / definitions），供 sample 与 schemaExample 使用。 */
+function resolveSchemaNode(root, schema, state, depth = 0) {
+  if (!schema || typeof schema !== 'object' || depth > 6) return schema;
+  if (schema.$ref) {
+    const target = derefOpenApiNode(root, schema, state);
+    return target ? resolveSchemaNode(root, target, state, depth + 1) : {};
+  }
+  if (Array.isArray(schema.allOf) && schema.allOf.length) {
+    return resolveSchemaNode(root, mergeAllOfSchema(root, schema, state, depth), state, depth + 1);
+  }
+  const variant = pickSchemaVariant(schema);
+  if (variant) {
+    const picked = resolveSchemaNode(root, variant.branch, state, depth + 1);
+    const merged = { ...picked, ...variant.rest };
+    if (picked?.properties) merged.properties = { ...picked.properties, ...(variant.rest.properties || {}) };
+    return resolveSchemaNode(root, merged, state, depth + 1);
+  }
+  return resolveSchemaChildren(root, schema, state, depth);
 }
 
 function normalizeOpenApiTags(tags) {
