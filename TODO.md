@@ -14,6 +14,7 @@
 - **文档**：README（功能表 + CLI `--out` + API 行）、`docs/api.md`（新端点 + 报告字段）、`docs/faq.md`、OpenAPI 45 端点、CHANGELOG/TODO。
 - **实测**：专属靶场 CLI `--dump -T users --columns -T users --tables` → 自动 SQLite 格式、`users` 4 行含中文 `张三`、`SQLite_masterdb.sqlite3` 8192 B 并复制到 `.artifacts/`，临时目录清理。
 - **收口**：`facts:refresh:fast` 前端 819/819、服务端 4801（4795 pass / 0 fail / 6 skip，徽章 5614）；`gate:fast` 23/23（187.1s）；`gate:close` 57/57（含 server-coverage 924.7s）；版本 1.4.6。
+- **交付**：`sqli-v1.4.6-portable-win32-x64.zip` 57,541,516 B（SHA256 `216F8028…B113D58503`）已放 `D:\Desktop`；便携包最小 PATH 实扫 `--dump -T users --columns -T users --tables` 通过（`dumpRows=4`、`张三`、SQLite 产物 8192 B 下载可查询、MD/HTML 含提取结果）；旧 v1.4.5 包与解压目录已删除。
 - **边界**：报告内拖库数据截断（200 行/1000 字符），完整数据看 SQLite；旧报告无 `result/artifacts`；不推远端/tag。
 
 ---
