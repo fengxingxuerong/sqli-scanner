@@ -6,6 +6,17 @@
 
 > 下一批次起的条目写在这里。发版时把本节整体升为 `## [x.y.z] - YYYY-MM-DD` 并补汇总段。
 
+### 2026-12-21 批次 D428 · OpenAPI 目标生成（`--openapi` / `--openapi-base` / `--openapi-tags`，对标 sqlmap 同名旗标）
+
+- **背景**：sqlmap 1.10.12 有 `--openapi` / `--openapi-base` / `--openapi-tags` 三旗标；本项目此前只有 `-m` / `-r` 顺带展开 OpenAPI，缺同名旗标、缺 `--openapi-base` 相对/无 host 基址补全、缺 tags 过滤，解析器也不解析文档内 `$ref`、root/path/operation `servers` 优先级与 Swagger 2.0 参数面。
+- **解析器增强**（`server/src/core/requestCollectionParser.js`）：新增 JSON Pointer 文档内 `$ref` 解析（参数 / requestBody / schema 递归；外部或断链 `$ref` 计数并在 warning 点名跳过）；root → path → operation `servers` 优先级与 `variables` 默认值/enum 回退；`--openapi-base` 补全 host-less 与相对 `/` servers（不覆盖规范里的绝对 servers）；`tags` 过滤（数组或逗号/空格字符串，无命中给出明确 warning）；path/operation 参数按 `in:name` 去重且 operation 覆盖 path；cookie 参数聚合为 `Cookie` 头；支持 Swagger 2.0 `formData` / `in:body` 与 `requestBody` JSON/字符串 body；path 内残留 `{var}` 替换为占位 `1`；保留“OpenAPI 是接口定义而非抓包”的 caveat warning。
+- **CLI 接入**：`server/bin/cli/args.js` 新增三旗标解析；新增 `server/bin/cli/openapiInput.js` 统一加载本地规范文件与 http(s) 规范 URL（URL 经 `httpClient` 继承 SSRF / 代理 / TLS / 超时，origin 取自规范 URL），并拒绝“`-m` 普通 URL 列表配 `--openapi-base/--openapi-tags`”等静默降级；`server/bin/cli.js` 要求 `--openapi` 与 `-m/-u/-r/-l/-d` 互斥、base/tags 必须配合 `--openapi/-m`、base 必须是 http(s) 绝对地址；`help.js` 与 README 同步。
+- **测试**：`requestCollectionParser.test.js` 30→36 例（base 优先级、operation/path servers + variables、tags 过滤、`$ref` 内外部、参数去重、Swagger 2.0）；`cli.batchTargets.test.js` +1 例（base/tags 穿透）；新增 `d428.openapiCli.test.js` 6 例（旗标解析、本地规范展开、URL 规范 origin、误用普通 URL 列表拒启、`-m` 非规范配 base 拒启、入口互斥）；`batchLab.wiring.test.js` ⑤ 号接线守卫随 `openapiInput.js` 包装层更新，继续锁住 `cli.js → loadBatchInput → expandBatchTargets` 与 `scanArgsFromRequest` 逐目标派生。
+- **端到端实测**：专属靶场 + 相对 `servers: [{url: "/"}]` 规范，`--openapi spec --openapi-base http://127.0.0.1:<port> --openapi-tags scan --format json` → exit 2，stderr 输出「批量目标来源：请求集合（openapi） ⇒ 展开 1 个目标」，POST（tag=skip）被过滤，报告 3 条漏洞命中 `product?id=1` 的 `id` 参数。
+- **对标底账**：`--openapi` / `--openapi-base` / `--openapi-tags` 从 `gap:P3` 改为 `ok`，底账分母 242、缺口 **29→26**；`npm run sqlmap:parity:write` 重新生成 `docs/_sqlmap-parity.json` 与 `docs/sqlmap-对标底账.md`。
+- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4816 用例**（4810 pass / 0 fail / 6 skip，徽章 **5629**）；`gate:fast` **22/22 通过**（39.1s）；`gate:close` **57/57 通过**（含 `server-coverage` 867.3s）；版本维持 1.4.6。
+- **边界**：不做递归外部 `$ref` / 远程引用解析；不做 OpenAPI 认证流（OAuth2/API key 自动注入）与参数依赖推导，缺省值仍用占位 `1`，实扫前需核对参数；未发版、不 push/tag/publish。
+
 ### 2026-12-21 批次 D427 · npm CLI 交付包修复与安装实测
 
 - **背景**：D370 建了 `npm:build` / `npm:pack`，但从未实际打包过；D427 首跑暴露 `npm:pack` 在仓库根执行裸 `npm pack`，把 2303 文件的 monorepo（含前端、测试、靶场）装进 tarball，而不是 `dist-npm` 的最小交付面。
@@ -17,13 +28,14 @@
 - **边界**：仅本地打包与安装验证，不 publish、不推远端/tag；npm 包跨平台依赖 Node >=22 与自研引擎，`--engine sqlmap` 需本机自备 Python + sqlmap（Windows 便携包才内置 sqlmap 1.10.12 + Python 3.9.13）。
 
 <!-- changelog-index:start -->
-**本段覆盖 1 个批次（D427–D427，2026-12-21 → 2026-12-21）**。正文按时间倒序排列；
+**本段覆盖 2 个批次（D427–D428，2026-12-21 → 2026-12-21）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D428 | 12-21 | OpenAPI 目标生成（`--openapi` / `--openapi-base` / `--openapi-tags`，对标 sqlmap 同名旗标） |
 | D427 | 12-21 | npm CLI 交付包修复与安装实测 |
 <!-- changelog-index:end -->
 

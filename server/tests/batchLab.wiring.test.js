@@ -26,6 +26,7 @@ const acc = read('e2e/acceptance.mjs');
 const runAll = read('e2e/run-all.mjs');
 const lab = read('e2e/batch-lab/run.mjs');
 const cli = read('server/bin/cli.js');
+const openapiInput = read('server/bin/cli/openapiInput.js');
 const scanOutcome = read('server/bin/cli/scanOutcome.js');
 
 /** acceptance.mjs 的 SUITES id 清单（文本解析，不 import） */
@@ -82,8 +83,10 @@ test('④ 接线守卫：CLI 的批量两条路径真的走 batchPool（不是�
 });
 
 test('⑤ 接线守卫：-m 真的接了集合展开（不是只在单测里用）', () => {
-  assert.match(cli, /cli\/batchTargets\.js/, 'cli.js 没有引用 batchTargets');
-  assert.match(cli, /expandBatchTargets\(/, 'cli.js 没调用 expandBatchTargets');
+  assert.match(cli, /cli\/openapiInput\.js/, 'cli.js 没有引用 openapiInput 加载模块');
+  assert.match(cli, /loadBatchInput\(args\)/, 'cli.js 没调用 loadBatchInput');
+  assert.match(openapiInput, /batchTargets\.js/, 'openapiInput.js 没有引用 batchTargets');
+  assert.match(openapiInput, /expandBatchTargets\(/, 'openapiInput.js 没调用 expandBatchTargets');
   // 集合条目必须按 method/headers/body 逐目标派生，否则 GET-only ⇒ POST 端点一个都测不到
   assert.match(cli, /scanArgsFromRequest\(args, item\)/, '集合条目没有走 scanArgsFromRequest 派生');
   // 「识别成什么格式、展开出几个目标」必须在 stderr 说出来（静默降级是本仓反复踩的坑）

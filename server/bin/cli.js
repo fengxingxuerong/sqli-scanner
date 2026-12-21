@@ -28,6 +28,7 @@ import { ReportGenerator } from '../src/services/ReportGenerator.js';
 // [D329] 结论不可信/未完成同样并入 1（目标不可达、被拦截、报告被截断）
 import { scanExecutionError, scanIncompleteReason } from '../src/services/scanExit.js';
 import { waitForScanReport, exitForSingleScan, exitBatchScan } from './cli/scanOutcome.js';
+import { validateOpenApiCliArgs } from './cli/openapiInput.js';
 // [D344] ledger prune 子命令（自本文件拆出：arch 1200 行硬上限 + main 复杂度棘轮）
 import { runLedgerPruneSubcommand } from './cli/ledgerPrune.js';
 import { renderScanSummaryPanel, batchHitLines, batchNextLine, batchWriteHint, printBatchHitsAndNext, printBatchSummary, urlOfLogRequest } from './cli/summaryPanel.js';
@@ -870,7 +871,7 @@ async function main() {
   // 对标 sqlmap -r：请求文件优先于 -u，先应用再校验目标参数
   if (args.requestFile && !applyRequestFile(args)) process.exit(1);
   // 对标 sqlmap -l / -m：日志文件与批量文件同样可替代 -u
-  if (args.help || (!args.url && !args.batch && !args.direct && !args.logFile)) {
+  if (args.help || !hasRunTarget(args)) {
     printHelp();
     process.exit(args.help ? 0 : 1);
   }
@@ -938,15 +939,13 @@ async function main() {
   const enumActive = isEnumMode(args);
 
   // ---- 批量模式 ----
-  if (args.batch) {
+  if (args.batch || args.openapi) {
     // [2026-10-02 竞品合并] `-m` 从「只认一行一个 URL」扩到「也认请求集合」
     // （Burp XML / HAR / Postman / OpenAPI JSON）—— 对标 sqlmap 2.0 的 OpenAPI 目标生成。
-    // 此前这三样各在一处：集合解析归 `-r`（且只取第 1 条、其余打一句"请拆分文件"），
-    // 多目标归 `-m`（只吃文本 URL），刚补的并发池归 batchPool —— 接口清单这条最省事的
-    // 批量入口因此一直是断的。现在合流：集合 → N 个目标 → 批量池。
-    const { readFileSync: readBatchFile } = await import('node:fs');
-    const { expandBatchTargets, scanArgsFromRequest } = await import('./cli/batchTargets.js');
-    const expanded = expandBatchTargets(readBatchFile(args.batch, 'utf-8'));
+    // [D428] 新增 sqlmap 1.10.12 同名 `--openapi <file|url>`，由 loadBatchInput 统一加载。
+    const { loadBatchInput } = await import('./cli/openapiInput.js');
+    const { scanArgsFromRequest } = await import('./cli/batchTargets.js');
+    const expanded = await loadBatchInput(args);
     const isCollection = expanded.kind === 'collection';
     const urls = expanded.items;
     // 「识别成什么格式、展开出几个目标」必须说出来：静默降级是本仓反复踩的坑
@@ -956,7 +955,7 @@ async function main() {
     );
     for (const w of expanded.warnings) console.error(`  [提示] ${w}`);
     if (!urls.length) {
-      console.error('批量目标为空：URL 列表模式下每行须为 http(s) 地址；集合模式下未解析出可用请求。');
+      console.error('批量目标为空：URL 列表模式下每行须为 http(s) 地址；集合/OpenAPI 模式下未解析出可用请求。');
       process.exit(1);
     }
     // 集合条目是对象（带 method/headers/body），URL 列表是字符串 —— 打印与落盘取名的统一入口
@@ -1133,6 +1132,10 @@ async function main() {
  * 从 main 抽出：main 是复杂度棘轮基线函数，新增 --engine 分支必须同增同减（只降不升）。
  * @param {any} args
  */
+function hasRunTarget(args) {
+  return Boolean(args.url || args.batch || args.openapi || args.direct || args.logFile);
+}
+
 function validateEarlyArgs(args) {
   const fmt = String(args.format || 'json').toLowerCase();
   if (!['json', 'csv', 'markdown', 'md', 'html', 'sarif', 'db-json'].includes(fmt)) {
@@ -1146,6 +1149,7 @@ function validateEarlyArgs(args) {
       process.exit(1);
     }
   }
+  validateOpenApiCliArgs(args);
 }
 
 // 仅在直接以脚本运行时启动 main（import 进测试时不触发）

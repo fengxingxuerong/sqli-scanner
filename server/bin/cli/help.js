@@ -14,6 +14,7 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   单目标  node bin/cli.js -u <url> [选项]
   请求文件 node bin/cli.js -r request.txt [选项]
   批量    node bin/cli.js -m <urls.txt> [选项]
+  OpenAPI node bin/cli.js --openapi <spec.json|http://.../openapi.json> [选项]
 
 子命令:
   mcp                        MCP server 模式（[D43] 对标 dalfox mcp / semgrep mcp）：stdio NDJSON，
@@ -55,6 +56,15 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
                                （对标 sqlmap 2.0 的 OpenAPI 目标生成）
                              ⚠ OpenAPI 是**接口定义**不是抓包：参数值取自 example/default，
                                缺失处是占位 '1'，扫之前请自行核对
+  --openapi <file|url>       [D428] 从 OpenAPI/Swagger 规范生成批量目标（对标 sqlmap --openapi）：
+                             本地文件或 http(s) URL 均可；支持 JSON/YAML、文档内 $ref、
+                             root/path/operation servers、tags 过滤、path/query/header/cookie/
+                             formData 参数与 JSON/urlencoded body；每个 operation 导出 1 个样例请求。
+                             与 -u/-r/-m/-l/-d 互斥；拉取 URL 规格走统一 SSRF/代理/TLS 出口
+  --openapi-base <url>       为无 host 或相对 servers 的规范提供基址（不覆盖绝对 servers/host；
+                             仅配 --openapi 或 -m 的 OpenAPI 文件使用）
+  --openapi-tags <tags...>   只取声明了任一 tag 的 operation（逗号或空格分隔；未命中不扫全量）
+                             ⚠ 与 OpenAPI 同源：缺 example/default 处用占位 '1'
   --method <GET|POST|...>    请求方法（默认 GET；支持 PUT/PATCH/DELETE）
   --body <json>              POST body（JSON 对象字符串）。通道判定：嵌套对象 → 按 JSON 扫描；
                              扁平对象默认按 urlencoded（保持表单目标的行为），但**声明了

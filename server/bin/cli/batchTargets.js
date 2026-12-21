@@ -30,6 +30,7 @@ export const BATCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
  * 把 `-m` 的文件内容展开成批量目标。
  *
  * @param {string} text 文件内容
+ * @param {{baseUrl?: string, origin?: string, tags?: string|string[]}} [opts] OpenAPI 基址 / 规范 origin / tags 过滤
  * @returns {{
  *   kind: 'urls'|'collection',
  *   format: string|null,
@@ -38,7 +39,7 @@ export const BATCH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
  *   skipped: number
  * }} skipped = 集合里被过滤掉的请求数（非 http(s) / 方法越界 / 解析失败）
  */
-export function expandBatchTargets(text) {
+export function expandBatchTargets(text, opts = {}) {
   if (!text || typeof text !== 'string') {
     return { kind: 'urls', format: null, items: [], warnings: ['文件为空'], skipped: 0 };
   }
@@ -70,7 +71,7 @@ export function expandBatchTargets(text) {
   }
 
   // —— 集合格式 ——
-  const coll = parseRequestCollection(text);
+  const coll = parseRequestCollection(text, opts);
   const items = [];
   let skipped = 0;
   let schemeRewritten = 0;

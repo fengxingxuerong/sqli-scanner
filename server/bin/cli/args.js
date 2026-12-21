@@ -267,8 +267,16 @@ function applyAttackAndTargetArgs(a, args, next) {
 
 /** 目标与载荷通道：URL/Direct/模板/驱动/批处理/方法体/XML 通道（子族见下） */
 function applyTransportArgs(a, args, next) {
+  if (applyOpenApiArgs(a, args, next)) return true;
   if (applyTransportBaseArgs(a, args, next)) return true;
   return applyChannelHeadersArgs(a, args, next);
+}
+function applyOpenApiArgs(a, args, next) {
+  // [D428 对标 sqlmap 1.10.12] OpenAPI 目标生成：文件/URL 均可，base 与 tags 穿透解析器
+  if (a === '--openapi') { args.openapi = next(); return true; }
+  if (a === '--openapi-base') { args.openapiBase = next(); return true; }
+  if (a === '--openapi-tags') { args.openapiTags = next(); return true; }
+  return false;
 }
 function applyTransportBaseArgs(a, args, next) {
   if (a === '-u' || a === '--url') { args.url = next(); return true; }
@@ -660,7 +668,7 @@ export function parseArgs(argv, preset) {
     // 与 -U/--user（用户过滤）、--exclude（库排除）
     banner: false, statements: false, procs: false, user: null, exclude: null,
     smart: false,
-    requestFile: null, // 对标 sqlmap -r：从请求文件导入
+    requestFile: null, openapi: null, openapiBase: null, openapiTags: null, // 对标 sqlmap -r / --openapi*：从请求文件或 OpenAPI 目标导入
     logFile: null,     // 对标 sqlmap -l：从代理/Burp 日志批量导入请求
     // —— 注入点扩展开关（本期新增，默认关闭，零回归）——
     // --test-headers：把显式传入的请求头（--header / -r 解析的 headerObj）作为注入点
@@ -1064,7 +1072,7 @@ export function applyRequestFile(args) {
   // 实战交付的起点常是 Burp 的 XML 导出或浏览器/Charles 的 HAR —— 原先一律抛
   // 「需为 Burp/curl 文本 HTTP 请求格式」，第一步就卡住。现在统一经
   // parseRequestCollection 归一化（内部仍走 parseRequestFile，契约不变）。
-  const coll = parseRequestCollection(readFileSync(args.requestFile, 'utf-8'));
+  const coll = parseRequestCollection(readFileSync(args.requestFile, 'utf-8'), { baseUrl: args.openapiBase, tags: args.openapiTags });
   if (!coll.requests.length) {
     console.error(`请求文件解析失败: ${args.requestFile}`);
     for (const w of coll.warnings) console.error(`  · ${w}`);

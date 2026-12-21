@@ -5,6 +5,18 @@
 
 ---
 
+## 2026-12-21 批次 D428 · OpenAPI 目标生成（`--openapi` / `--openapi-base` / `--openapi-tags`）
+
+- **背景**：对标 sqlmap 1.10.12 同名三旗标；原有 `-m/-r` 顺带展开 OpenAPI，但缺专用 `--openapi`（文件/URL）、`--openapi-base`、`--openapi-tags`，解析器也不支持 `$ref`、`servers` 优先级/变量与 Swagger 2.0 参数面。
+- **解析器**：`requestCollectionParser.js` 新增文档内 `$ref` 递归解析（未解析引用计数告警）、root→path→operation `servers` + variables、`baseUrl/origin` 补全、tags 过滤、`in:name` 参数去重、cookie 聚合、Swagger 2.0 `formData`/`in:body`、requestBody JSON/字符串、`{var}`→`1`。
+- **CLI**：`args.js` 三旗标；新增 `cli/openapiInput.js`（本地/URL 规范经统一 `httpClient` 拉取、origin 取 URL）；`cli.js` 入口互斥与 base 绝对地址校验、`-m` 非规范配 base/tags 拒启；help/README 同步。
+- **测试**：parser 30→36、batchTargets +1、新 `d428.openapiCli.test.js` 6、`batchLab.wiring` 接线守卫更新；服务端净增 13 例；E2E 相对 servers + tags 过滤通过。
+- **底账**：OpenAPI 三旗标 `gap:P3 → ok`，缺口 29→26（分母 242），生成文件已刷新。
+- **收口**：facts 前端 819/819、服务端 4816（4810 pass / 0 fail / 6 skip，徽章 5629）；`gate:fast` 22/22（39.1s）；`gate:close` 57/57（含 server-coverage 867.3s）；版本维持 1.4.6，不 push/tag/publish。
+- **边界**：不支持外部 `$ref`、OpenAPI 认证流与参数依赖推导；缺省参数仍为占位 `1`。
+
+---
+
 ## 2026-12-21 批次 D427 · npm CLI 交付包修复与安装实测
 
 - **背景**：D370 的 `npm:build` / `npm:pack` 从未实跑；D427 首跑发现 `npm:pack` 在仓库根裸跑 `npm pack`，把 2303 文件的 monorepo 打进 tarball，而不是 `dist-npm` 最小交付面。另有 459 个宿主 `.artifact.json` / 日志与 70 个开发/门禁/临时脚本混入。

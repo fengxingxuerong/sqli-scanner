@@ -98,11 +98,12 @@ export const INVENTORY = parseInventory(INVENTORY_TEXT);
 export const STATUS = {
   // ── Request ────────────────────────────────────────────────────────────────
   '--url': 'ok',
-  // [D379 2026-12-16 对标刷新 1.10.12] 上游新增 Target 面（dork 属目标发现红线外；OpenAPI 推导未实现）
+  // [D379 2026-12-16 对标刷新 1.10.12] 上游新增 Target 面（dork 属目标发现红线外）
+  // [D428] OpenAPI 目标生成三件套已接：--openapi 本地/URL 规范 + --openapi-base + --openapi-tags
   '--dork': 'out:搜索引擎 dork 目标抓取属目标发现，越出「只扫用户明确给出的目标」红线',
-  '--openapi': 'gap:P3',
-  '--openapi-base': 'gap:P3',
-  '--openapi-tags': 'gap:P3',
+  '--openapi': 'ok',
+  '--openapi-base': 'ok',
+  '--openapi-tags': 'ok',
   '--user-agent': 'ok:--header',
   '--header': 'ok',
   '--method': 'ok',
@@ -412,9 +413,7 @@ export const STATUS = {
 export const NOTES = {
   '--cookie-del': '解析固定按 `;` 分隔；自定义 cookie 分隔符未暴露（低价值长尾）',
   // [D379 2026-12-16] sqlmap 1.10.12 新增项的缺口说明
-  '--openapi': '从 OpenAPI/Swagger 规格推导目标与参数未实现',
-  '--openapi-base': 'OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi）',
-  '--openapi-tags': '按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi）',
+  // [D428] --openapi / --openapi-base / --openapi-tags 已落地，说明移出本表
   '--esperanto': '与 DBMS 无关的通用枚举引擎未实现（本仓按方言模板枚举）',
   '--lengths': '仅按响应长度比较的判定模式未实现（现按文本/相似度比较）',
   '--multi-bit': '按渲染行一次读多比特的盲注加速未实现',
@@ -477,7 +476,7 @@ export const PLAN = [
     title: '长尾 P3（按需；不与上面抢优先级，但都在底账里点名，不许「关起门来」）',
     items: [
       '--ignore-timeouts', '--safe-req',
-      '--openapi', '--openapi-base', '--openapi-tags', '--esperanto', '--lengths', '--multi-bit',
+      '--esperanto', '--lengths', '--multi-bit',
       '--links', '--xslt', '--xxe', '--hql', '--sparql', '--odata', '--jwt', '--oob-token',
       '--union-values', '--abort-on-empty', '--table-prefix',
       '--unsafe-naming', '--web-root', '--no-logging', '--comments', '--pivot-column',

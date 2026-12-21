@@ -345,55 +345,223 @@ function schemaExample(schema, depth = 0) {
   return '1';
 }
 
+/** 查找文档内 `#/a/b` JSON Pointer；外部引用或断链返回 null。 */
+function lookupOpenApiPointer(root, ref) {
+  if (typeof ref !== 'string' || !ref.startsWith('#/')) return null;
+  let cur = root;
+  for (const raw of ref.slice(2).split('/')) {
+    let key;
+    try { key = decodeURIComponent(raw); } catch { key = raw; }
+    key = key.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (cur && typeof cur === 'object' && Object.prototype.hasOwnProperty.call(cur, key)) cur = cur[key];
+    else return null;
+  }
+  return cur;
+}
+
+/** 只解文档内 `$ref`；外部引用/断链记入 state.unsupportedRefs，绝不假装成功。 */
+function derefOpenApiNode(root, node, state, depth = 0) {
+  if (!node || typeof node !== 'object' || !node.$ref) return node;
+  if (depth >= 10) { state.unsupportedRefs++; return null; }
+  const target = lookupOpenApiPointer(root, node.$ref);
+  if (!target || typeof target !== 'object') { state.unsupportedRefs++; return null; }
+  return derefOpenApiNode(root, target, state, depth + 1);
+}
+
+/** 递归解析 schema 里的 `$ref`（components.schemas / definitions），供 sample 与 schemaExample 使用。 */
+function resolveSchemaNode(root, schema, state, depth = 0) {
+  if (!schema || typeof schema !== 'object' || depth > 6) return schema;
+  if (schema.$ref) {
+    const target = derefOpenApiNode(root, schema, state);
+    return target ? resolveSchemaNode(root, target, state, depth + 1) : {};
+  }
+  if (schema.properties && typeof schema.properties === 'object') {
+    const properties = {};
+    for (const [k, v] of Object.entries(schema.properties)) {
+      properties[k] = resolveSchemaNode(root, v, state, depth + 1);
+    }
+    return { ...schema, properties };
+  }
+  if (schema.items) return { ...schema, items: resolveSchemaNode(root, schema.items, state, depth + 1) };
+  return schema;
+}
+
+function normalizeOpenApiTags(tags) {
+  const arr = Array.isArray(tags) ? tags : String(tags || '').split(/[,\s]+/);
+  const out = arr.map((t) => String(t).trim()).filter(Boolean);
+  return out.length ? new Set(out) : null;
+}
+
+function matchesOpenApiTags(op, tagSet) {
+  if (!tagSet) return true;
+  const tags = Array.isArray(op.tags) ? op.tags.map((t) => String(t)) : [];
+  return tags.some((t) => tagSet.has(t));
+}
+
+/** 替换 servers[0].variables 的默认值（缺省按 sqlmap 口径回退 enum[0] / '1'）。 */
+function openApiServerUrl(server) {
+  let url = String(server?.url || '');
+  if (!url) return '';
+  const vars = server.variables && typeof server.variables === 'object' ? server.variables : {};
+  for (const [name, meta] of Object.entries(vars)) {
+    const value = meta?.default ?? meta?.enum?.[0] ?? '1';
+    url = url.split(`{${name}}`).join(String(value));
+  }
+  return url;
+}
+
+function openApiBasePath(root) {
+  if (typeof root.basePath !== 'string' || !root.basePath) return '';
+  return root.basePath.startsWith('/') ? root.basePath : `/${root.basePath}`;
+}
+
+function joinOpenApiOrigin(origin, url) {
+  if (!origin) return '';
+  return `${origin}/${String(url).replace(/^\/+/, '')}`.replace(/\/+$/, '');
+}
+
 /**
- * OpenAPI 3.x / Swagger 2.0（JSON 形式）→ 样例请求集合。
+ * 基址优先级（对齐 sqlmap `--openapi-base` 语义）：
+ * 绝对 servers[0].url > 相对 servers[0].url 拼接 origin > Swagger host/basePath > origin + basePath。
+ * `opts.baseUrl`（--openapi-base）与 `opts.origin`（抓取规格的 URL origin）只作相对/缺省路径的基址，
+ * **不覆盖**规范里写死的绝对 servers / host。
+ */
+function openApiBaseFor(root, servers, opts) {
+  const origin = String(opts?.baseUrl || opts?.origin || '').replace(/\/+$/, '');
+  const candidates = Array.isArray(servers) ? servers : root.servers;
+  const first = Array.isArray(candidates) ? candidates[0] : null;
+  if (first) {
+    const url = openApiServerUrl(first);
+    if (/^https?:\/\//i.test(url)) return url.replace(/\/+$/, '');
+    if (url) return joinOpenApiOrigin(origin, url);
+  }
+  const basePath = openApiBasePath(root);
+  if (root.host) {
+    const scheme = Array.isArray(root.schemes) && root.schemes[0] ? root.schemes[0] : 'http';
+    return `${scheme}://${root.host}${basePath}`.replace(/\/+$/, '');
+  }
+  return origin + basePath;
+}
+
+function collectOpenApiParams(root, item, op, state) {
+  const out = [];
+  const index = new Map();
+  const raw = [
+    ...(Array.isArray(item.parameters) ? item.parameters : []),
+    ...(Array.isArray(op.parameters) ? op.parameters : []),
+  ];
+  for (const entry of raw) {
+    const p = derefOpenApiNode(root, entry, state);
+    if (!p || !p.name) continue;
+    const key = `${p.in || ''}:${p.name}`;
+    if (index.has(key)) out[index.get(key)] = p; // operation 级覆盖 path 级同名参数
+    else { index.set(key, out.length); out.push(p); }
+  }
+  return out;
+}
+
+function openApiRequestBody(root, op, state) {
+  const rb = derefOpenApiNode(root, op.requestBody, state);
+  const content = rb?.content;
+  if (!content || typeof content !== 'object') return null;
+  return Object.entries(content)[0] || null;
+}
+
+function openApiMediaBody(media, root, state) {
+  const schema = resolveSchemaNode(root, media?.schema, state);
+  const ex = media?.example ?? schemaExample(schema);
+  return typeof ex === 'string' ? ex : JSON.stringify(ex ?? {});
+}
+
+/** 从 requestBody / Swagger body / formData 造 body 与 Content-Type。 */
+function buildOpenApiBody(root, op, params, form, state) {
+  const headers = {};
+  let body = '';
+  const entry = openApiRequestBody(root, op, state);
+  if (entry && entry[0]) {
+    headers['Content-Type'] = entry[0];
+    body = openApiMediaBody(entry[1], root, state);
+  }
+  const bodyParam = params.find((p) => p.in === 'body');
+  if (!body && bodyParam) {
+    const schema = resolveSchemaNode(root, bodyParam.schema, state);
+    body = JSON.stringify(schemaExample(schema) ?? {});
+    headers['Content-Type'] = 'application/json';
+  }
+  if (!body && form.length) {
+    body = form.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+  }
+  return { headers, body };
+}
+
+function buildOpenApiParts(root, params, rawPath, op, state) {
+  let path = String(rawPath);
+  const query = [];
+  const headers = {};
+  const cookies = [];
+  const form = [];
+  for (const prm of params) {
+    const val = sampleValue({ ...prm, schema: resolveSchemaNode(root, prm.schema, state) });
+    const name = String(prm.name);
+    if (prm.in === 'path') path = path.split(`{${name}}`).join(encodeURIComponent(val));
+    else if (prm.in === 'query') query.push(`${encodeURIComponent(name)}=${encodeURIComponent(val)}`);
+    else if (prm.in === 'header') headers[name] = val;
+    else if (prm.in === 'cookie') cookies.push(`${name}=${String(val).replace(/[;,\s]/g, '')}`);
+    else if (prm.in === 'formData') form.push([name, val]);
+  }
+  if (cookies.length) headers.Cookie = cookies.join('; ');
+  const bodyParts = buildOpenApiBody(root, op, params, form, state);
+  Object.assign(headers, bodyParts.headers);
+  return { path, query, headers, body: bodyParts.body };
+}
+
+function buildOpenApiRequest(root, ctx) {
+  const { rawPath, m, item, op, state, includeRaw, opts } = ctx;
+  const opServers = Array.isArray(op.servers) && op.servers.length
+    ? op.servers
+    : (Array.isArray(item.servers) && item.servers.length ? item.servers : null);
+  const base = openApiBaseFor(root, opServers || root.servers, opts);
+  if (!base) return null;
+  const params = collectOpenApiParams(root, item, op, state);
+  const parts = buildOpenApiParts(root, params, rawPath, op, state);
+  if (!parts) return null;
+  const path = parts.path.startsWith('/') ? parts.path : `/${parts.path}`;
+  let url = `${base.replace(/\/+$/, '')}${path}`.replace(/\{[^}]+\}/g, '1');
+  if (parts.query.length) url += `?${parts.query.join('&')}`;
+  const raw = buildRawRequest({ method: m.toUpperCase(), url, headers: parts.headers, body: parts.body });
+  const parsed = toRequest(raw, includeRaw);
+  if (!parsed) return null;
+  parsed.url = url;
+  return { ...parsed, label: `${m.toUpperCase()} ${url}` };
+}
+
+/**
+ * OpenAPI 3.x / Swagger 2.0（JSON / YAML）→ 样例请求集合。
  * ⚠️ 与 HAR/Burp 有**本质区别**：接口定义不是抓包，参数值来自 example/default，
  * 缺失处用占位值。因此输出**必然带一条警示 warning**，不做"看起来像真请求"的伪装。
  * @param {object} obj OpenAPI / Swagger 根对象
- * @param {boolean} [includeRaw] 是否附带原始报文
+ * @param {{includeRaw?: boolean, baseUrl?: string, origin?: string, tags?: string|string[]}} [opts]
  * @returns {{requests: Array<object>, warnings: string[]}}
  */
-function parseOpenApi(obj, includeRaw = false) {
+function parseOpenApi(obj, opts = {}) {
   const requests = [];
   const warnings = [];
-  const base = obj.servers?.[0]?.url
-    || (obj.host ? `${(obj.schemes && obj.schemes[0]) || 'http'}://${obj.host}${obj.basePath || ''}` : '');
-  if (!base) {
-    warnings.push('OpenAPI 未声明 servers[0].url（Swagger 2.0 需 host/basePath）→ 无法拼出目标地址');
-    return { requests, warnings };
-  }
+  const state = { unsupportedRefs: 0, unresolvedBase: 0 };
+  const tagSet = normalizeOpenApiTags(opts.tags);
+  const rootBase = openApiBaseFor(obj, obj.servers, opts);
   const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
-  for (const [rawPath, item] of Object.entries(obj.paths || {})) {
+  for (const [rawPath, rawItem] of Object.entries(obj.paths || {})) {
+    const item = derefOpenApiNode(obj, rawItem, state);
     if (!item || typeof item !== 'object') continue;
     for (const m of METHODS) {
       const op = item[m];
-      if (!op || typeof op !== 'object') continue;
-      let path = rawPath;
-      const query = [];
-      const headers = {};
-      for (const prm of [...(item.parameters || []), ...(op.parameters || [])]) {
-        if (!prm || !prm.name) continue;
-        const val = sampleValue(prm);
-        if (prm.in === 'path') path = path.replace(`{${prm.name}}`, encodeURIComponent(val));
-        else if (prm.in === 'query') query.push(`${prm.name}=${encodeURIComponent(val)}`);
-        else if (prm.in === 'header') headers[prm.name] = val;
-      }
-      let body = '';
-      const content = op.requestBody?.content;
-      if (content) {
-        const [ct, media] = Object.entries(content)[0] || [];
-        if (ct) {
-          headers['Content-Type'] = ct;
-          const ex = media?.example ?? schemaExample(media?.schema);
-          body = typeof ex === 'string' ? ex : JSON.stringify(ex ?? {});
-        }
-      }
-      const url = base.replace(/\/+$/, '') + (path.startsWith('/') ? path : '/' + path)
-        + (query.length ? '?' + query.join('&') : '');
-      const parsed = toRequest(buildRawRequest({ method: m.toUpperCase(), url, headers, body }), includeRaw);
-      if (!parsed) { warnings.push(`${m.toUpperCase()} ${rawPath} 报文解析失败`); continue; }
-      parsed.url = url;
-      requests.push({ ...parsed, label: `${m.toUpperCase()} ${url}` });
+      if (!op || typeof op !== 'object' || !matchesOpenApiTags(op, tagSet)) continue;
+      const req = buildOpenApiRequest(obj, {
+        rawPath, m, item, op, state, includeRaw: Boolean(opts.includeRaw), opts,
+      });
+      if (req) requests.push(req);
+      else state.unresolvedBase++;
     }
   }
   if (requests.length) {
@@ -401,16 +569,24 @@ function parseOpenApi(obj, includeRaw = false) {
       `OpenAPI 是**接口定义**而非抓包：参数值取自 example/default，缺失处用占位 '1' —— ` +
       `共推导 ${requests.length} 个样例请求，实际参数需自行核对后再扫`
     );
+  } else if (tagSet && rootBase) {
+    warnings.push(`按 tags 过滤后没有匹配的 OpenAPI operation（tags=${[...tagSet].join(',')}）`);
+  } else if (state.unresolvedBase) {
+    warnings.push('OpenAPI 未声明 servers[0].url（Swagger 2.0 需 host/basePath）→ 无法拼出目标地址（或补 --openapi-base）');
   } else {
     warnings.push('OpenAPI 未展开出任何请求（paths 为空？或方法不在 GET/POST/PUT/PATCH/DELETE 内）');
   }
+  if (requests.length && state.unresolvedBase) {
+    warnings.push(`有 ${state.unresolvedBase} 个 operation 无法拼出绝对目标地址（检查 servers/host 或补 --openapi-base），已跳过`);
+  }
+  if (state.unsupportedRefs) warnings.push(`跳过 ${state.unsupportedRefs} 处未解析的 $ref（只支持文档内 #/ 引用）`);
   return { requests, warnings };
 }
 
 /**
  * 统一入口：识别格式 → 归一化成原始报文 → parseRequestFile。
  * @param {string} text 集合文件全文（Burp XML / HAR / Postman / OpenAPI / 单个原始报文）
- * @param {{includeRaw?: boolean}} [opts] includeRaw=true 时每条结果附带 `raw`（原始报文文本），
+ * @param {{includeRaw?: boolean, baseUrl?: string, origin?: string, tags?: string|string[]}} [opts] includeRaw=true 时每条结果附带 `raw`（原始报文文本），
  *   供桌面端批量导入把报文交回前端解析器，保证与「单请求文件导入」同一套表单语义
  * @returns {{format: string|null, requests: Array<object>, warnings: string[]}}
  */
@@ -437,7 +613,7 @@ export function parseRequestCollection(text, opts = {}) {
     } catch (e) {
       return { format, requests: [], warnings: [`${format === 'postman' ? 'Postman' : 'OpenAPI'} JSON 解析失败：${e.message}`] };
     }
-    return { format, ...(format === 'postman' ? parsePostman(obj, opts.includeRaw) : parseOpenApi(obj, opts.includeRaw)) };
+    return { format, ...(format === 'postman' ? parsePostman(obj, opts.includeRaw) : parseOpenApi(obj, opts)) };
   }
 
   if (format === 'openapi-yaml') {
@@ -462,7 +638,7 @@ export function parseRequestCollection(text, opts = {}) {
     if (!obj || typeof obj !== 'object' || !(obj.openapi || obj.swagger)) {
       return { format, requests: [], warnings: ['YAML 解析成功，但顶层不是 OpenAPI/Swagger 文档（缺 openapi/swagger 键）'] };
     }
-    const parsed = parseOpenApi(obj, opts.includeRaw);
+    const parsed = parseOpenApi(obj, opts);
     return {
       format,
       requests: parsed.requests,

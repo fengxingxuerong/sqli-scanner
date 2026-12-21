@@ -4,15 +4,15 @@
   "sqlmapVersion": "1.10.12",
   "stats": {
     "total": 242,
-    "ok": 135,
+    "ok": 138,
     "alias": 32,
     "part": 12,
     "auto": 3,
-    "gap": 29,
+    "gap": 26,
     "out": 31,
     "gapP1": 0,
     "gapP2": 0,
-    "gapP3": 29
+    "gapP3": 26
   },
   "groups": [
     {
@@ -36,27 +36,27 @@
         },
         {
           "opt": "--openapi",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "从 OpenAPI/Swagger 规格推导目标与参数未实现"
+          "note": null
         },
         {
           "opt": "--openapi-base",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "OpenAPI 规格缺 host 时的基址覆盖未实现（随 --openapi）"
+          "note": null
         },
         {
           "opt": "--openapi-tags",
-          "kind": "gap",
+          "kind": "ok",
           "ours": null,
-          "priority": "P3",
+          "priority": null,
           "reason": null,
-          "note": "按 operation tag 过滤 OpenAPI 目标未实现（随 --openapi）"
+          "note": null
         }
       ]
     },
@@ -2044,9 +2044,6 @@
       "items": [
         "--ignore-timeouts",
         "--safe-req",
-        "--openapi",
-        "--openapi-base",
-        "--openapi-tags",
         "--esperanto",
         "--lengths",
         "--multi-bit",

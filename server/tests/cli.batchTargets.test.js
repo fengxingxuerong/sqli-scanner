@@ -97,6 +97,22 @@ test('batchTargets: OpenAPI 展开为样例请求，且 caveat 必须往上传',
   );
 });
 
+// ④b [D428] --openapi-base / --openapi-tags 必须穿透到展开层，不能只停在 args
+test('batchTargets [D428]: OpenAPI 选项 baseUrl/tags 穿透展开', () => {
+  const spec = JSON.stringify({
+    openapi: '3.0.0',
+    servers: [{ url: '/api' }],
+    paths: {
+      '/keep': { get: { tags: ['scan'], parameters: [{ name: 'id', in: 'query', example: 1 }] } },
+      '/drop': { get: { tags: ['other'] } },
+    },
+  });
+  const r = expandBatchTargets(spec, { baseUrl: 'http://127.0.0.1:9', tags: 'scan' });
+  assert.equal(r.kind, 'collection');
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].url, 'http://127.0.0.1:9/api/keep?id=1');
+});
+
 // ⑤ Burp XML：与 -r 同一解析器展开
 test('batchTargets: Burp XML 展开为集合', () => {
   const r = expandBatchTargets(BURP);

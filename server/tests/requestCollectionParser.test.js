@@ -472,3 +472,136 @@ test('OpenAPI：YAML 吃不下时**整体拒绝**并给「原因 + 转 JSON」�
     `缺「原因 + 转 JSON 建议」：${JSON.stringify(warnings)}`,
   );
 });
+
+// ── [D428] OpenAPI 目标生成补齐：base/tags/$ref/servers/Swagger 2.0 ─────────
+
+test('OpenAPI [D428]：--openapi-base 补 host-less 与相对 servers，不覆盖绝对 servers/host', () => {
+  const hostless = { openapi: '3.0.0', paths: { '/a': { get: {} } } };
+  let r = parseRequestCollection(JSON.stringify(hostless), { baseUrl: 'http://base.test:8080/api' });
+  assert.equal(r.requests[0].url, 'http://base.test:8080/api/a', 'host-less 应用 base 且保留 base 路径');
+
+  const relative = { openapi: '3.0.0', servers: [{ url: '/v2' }], paths: { '/a': { get: {} } } };
+  r = parseRequestCollection(JSON.stringify(relative), { baseUrl: 'http://base.test' });
+  assert.equal(r.requests[0].url, 'http://base.test/v2/a', '相对 servers 应拼在 origin 上');
+
+  const absolute = { openapi: '3.0.0', servers: [{ url: 'http://abs.test' }], paths: { '/a': { get: {} } } };
+  r = parseRequestCollection(JSON.stringify(absolute), { baseUrl: 'http://other.test' });
+  assert.equal(r.requests[0].url, 'http://abs.test/a', '绝对 servers 不得被 --openapi-base 改写');
+});
+
+test('OpenAPI [D428]：operation/path servers 优先于 root servers，并替换 server variables', () => {
+  const spec = {
+    openapi: '3.0.0',
+    servers: [{ url: 'http://{host}/root', variables: { host: { default: 'root.test' } } }],
+    paths: {
+      '/a': { servers: [{ url: 'http://path.test' }], get: {} },
+      '/b': { get: { servers: [{ url: 'http://op.test/{ver}', variables: { ver: { default: 'v3' } } }] } },
+      '/c': { get: {} },
+    },
+  };
+  const urls = parseRequestCollection(JSON.stringify(spec)).requests.map((x) => x.url);
+  assert.ok(urls.includes('http://path.test/a'), `path servers 未生效：${JSON.stringify(urls)}`);
+  assert.ok(urls.includes('http://op.test/v3/b'), `operation servers/variables 未生效：${JSON.stringify(urls)}`);
+  assert.ok(urls.includes('http://root.test/root/c'), `root servers/variables 未生效：${JSON.stringify(urls)}`);
+});
+
+test('OpenAPI [D428]：--openapi-tags 过滤 operation，未命中不产出假请求并说明原因', () => {
+  const spec = {
+    openapi: '3.0.0',
+    servers: [{ url: 'http://t.test' }],
+    paths: {
+      '/num': { get: { tags: ['public'], parameters: [{ name: 'id', in: 'query', example: 1 }] } },
+      '/str': { get: { tags: ['admin'], parameters: [{ name: 'name', in: 'query', example: 'a' }] } },
+    },
+  };
+  const onlyPublic = parseRequestCollection(JSON.stringify(spec), { tags: 'public,other' });
+  assert.equal(onlyPublic.requests.length, 1);
+  assert.match(onlyPublic.requests[0].url, /\/num\?id=1$/);
+  const none = parseRequestCollection(JSON.stringify(spec), { tags: 'nope' });
+  assert.equal(none.requests.length, 0, 'tags 未命中不能退化成扫全部接口');
+  assert.ok(none.warnings.some((w) => /过滤/.test(w) && /nope/.test(w)), `应点名 tags 未命中：${JSON.stringify(none.warnings)}`);
+});
+
+test('OpenAPI [D428]：文档内 $ref（parameter/requestBody/schema）可解析，外部 $ref 如实告警', () => {
+  const spec = {
+    openapi: '3.0.0',
+    servers: [{ url: 'http://t.test' }],
+    components: {
+      schemas: {
+        Name: { type: 'string', example: 'alice' },
+        LoginBody: { type: 'object', properties: { user: { $ref: '#/components/schemas/Name' } } },
+      },
+      parameters: {
+        User: { name: 'user', in: 'query', schema: { $ref: '#/components/schemas/Name' } },
+      },
+      requestBodies: {
+        Login: { content: { 'application/json': { schema: { $ref: '#/components/schemas/LoginBody' } } } },
+      },
+    },
+    paths: {
+      '/item/{id}': {
+        get: {
+          parameters: [
+            { $ref: '#/components/parameters/User' },
+            { name: 'id', in: 'path', schema: { type: 'integer' } },
+          ],
+        },
+        post: { requestBody: { $ref: '#/components/requestBodies/Login' } },
+      },
+      '/external': { get: { parameters: [{ $ref: './other.json#/components/parameters/X' }] } },
+    },
+  };
+  const { requests, warnings } = parseRequestCollection(JSON.stringify(spec));
+  const get = requests.find((r) => r.method === 'GET' && /\/item\//.test(r.url));
+  const post = requests.find((r) => r.method === 'POST' && /\/item\//.test(r.url));
+  assert.equal(get.url, 'http://t.test/item/1?user=alice', '$ref 参数与 schema example 应生效');
+  assert.match(String(post.body), /alice/, '$ref requestBody 的嵌套 schema 应造出样例');
+  assert.ok(warnings.some((w) => /未解析的 \$ref/.test(w)), `外部 $ref 必须点名：${JSON.stringify(warnings)}`);
+});
+
+test('OpenAPI [D428]：path 级与 operation 级同名参数去重，operation 覆盖 path', () => {
+  const spec = {
+    openapi: '3.0.0',
+    servers: [{ url: 'http://t.test' }],
+    paths: {
+      '/p': {
+        parameters: [{ name: 'id', in: 'query', example: '1' }],
+        get: { parameters: [{ name: 'id', in: 'query', example: '9' }] },
+      },
+    },
+  };
+  const { requests } = parseRequestCollection(JSON.stringify(spec));
+  assert.equal(requests[0].url, 'http://t.test/p?id=9', '不得同时出现 id=1&id=9');
+});
+
+test('OpenAPI [D428]：Swagger 2.0 formData / cookie / body 参数生成对应请求', () => {
+  const swagger = {
+    swagger: '2.0',
+    host: 'api.test',
+    basePath: '/v1',
+    schemes: ['https'],
+    paths: {
+      '/login': {
+        post: {
+          parameters: [
+            { name: 'user', in: 'formData', type: 'string', example: 'alice' },
+            { name: 'sid', in: 'cookie', type: 'string', example: 'abc' },
+            { name: 'q', in: 'query', type: 'string', example: 'x' },
+          ],
+        },
+      },
+      '/profile': {
+        post: { parameters: [{ name: 'body', in: 'body', schema: { type: 'object', properties: { nick: { type: 'string', example: 'bob' } } } }] },
+      },
+    },
+  };
+  const { requests } = parseRequestCollection(JSON.stringify(swagger));
+  const login = requests.find((r) => /\/login/.test(r.url));
+  const profile = requests.find((r) => /\/profile/.test(r.url));
+  assert.equal(login.url, 'https://api.test/v1/login?q=x');
+  assert.match(String(login.body), /user=alice/);
+  assert.equal(login.headers.Cookie, 'sid=abc');
+  assert.match(String(login.headers['Content-Type'] || ''), /x-www-form-urlencoded/);
+  assert.match(String(profile.headers['Content-Type'] || ''), /application\/json/);
+  assert.match(String(profile.body), /bob/);
+});
