@@ -12,7 +12,8 @@
 - **真实环境矩阵**：新增 `scripts/reality-matrix.mjs`（`npm run verify:reality`），本机实测 4 PASS（SQLite 11/11、MariaDB 11/11、PostgreSQL OOB A/B、Oracle 检测+拖库）/ 1 SKIP（SQL Server 服务未启且无权限拉起）/ 0 FAIL；PostgreSQL 端口未开但存在 `D:/pg-smoke` 沙箱时自动经 `e2e/run-with-pg.py` 起停。
 - **公开基准**：`bench/run.mjs` 默认解析内置 sqlmap 1.10.12 + Python 运行时；DVWA 5 例 3 轮：双方 TP3/FN0/FP0/TN2，我方中位总耗时 12.9s vs sqlmap 82.6s（约 1/6.4，本地小样本，见 `docs/benchmarks/2026-12-22-dvwa.md`）。
 - **测试**：新增 `server/tests/d430.engineeringBaseline.test.js` 7 例；扩 resetOutputDir/portable/npm-package/bench selftest 与测试；文档补 README、bench/README、docs/benchmarks 两份记录。
-- **收口**：`facts:refresh:fast` → 前端 819/819，服务端 4829（4823 pass / 0 fail / 6 skip，徽章 5642）；`gate:fast` 24/24（28.2s）；`gate:close` 57/57（含 server-coverage 818.4s）。
+- **收口**：`facts:refresh:fast` → 前端 819/819，服务端 4829（4823 pass / 0 fail / 6 skip，徽章 5642）；`gate:fast` 24/24（33.6s）；`gate:close` 57/57（含 server-coverage 818.4s）。
+- **版本与交付**：版本 1.4.8（10 处同步）；便携包 `sqli-v1.4.8-portable-win32-x64.zip` 57,543,745 B / SHA256 `B5D25B61…7D7BD753`，干净解压 + 最小 PATH 实测版本 1.4.8、内置 sqlmap 可用、OpenAPI `allOf` 解析与未解析 `$ref` 告警、内置真扫 3 漏洞；npm 包 `sqli-scanner-1.4.8.tgz` 551 文件 / 1,511,319 B / SHA256 `C8C51570…848086D9`，独立 prefix 安装后 OpenAPI 真靶场 exit 2、3 漏洞（`param=id`）；构建自动清理生效（旧 v1.4.7 便携目录/zip 与 `dist-npm.prev-*`），桌面旧 v1.4.7 zip 已删除。
 - **边界**：未新增商业 WAF 真机样本；SQL Server 真机项 SKIP；不 push/tag/publish。
 
 ---

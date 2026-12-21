@@ -20,7 +20,8 @@
 - **公开基准**：`bench/run.mjs` 未设置 `SQLMAP_BIN` 时优先解析内置 `server/tools/sqlmap/sqlmap.py` + `server/tools/python/python.exe`（Windows），不再要求手动把 sqlmap 放 `PATH`；DVWA 5 例 3 轮实测（v1.4.7 vs 内置 sqlmap 1.10.12）结论一致：双方 TP 3 / FN 0 / FP 0 / TN 2，我方 5 例中位耗时合计 12,927ms、sqlmap 82,636ms（约 1/6.4，仅本地小样本观测）；记录见 `docs/benchmarks/2026-12-22-dvwa.md`。
 - **测试**：新增 `server/tests/d430.engineeringBaseline.test.js` 7 例；扩 `e2e/lib/resetOutputDir.test.mjs` 1 例；扩 `scripts/build-portable.mjs --selftest` 1 条（16 条）；新增 `scripts/build-npm-package.mjs --selftest`（5 条）；`bench/run.mjs --selftest` 7→8 条。
 - **文档**：README「验证与边界」补性能四探针、真实环境矩阵、公开基准口径与链接；`docs/benchmarks/2026-12-22-reality-matrix.md`、`docs/benchmarks/2026-12-22-dvwa.md`、`bench/README.md`、TODO、CHANGELOG。
-- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4829 用例**（4823 pass / 0 fail / 6 skip，徽章 **5642**，测试源指纹 686 文件）；`gate:fast` **24/24 通过**（28.2s）；`gate:close` **57/57 通过**（含 `server-coverage` 818.4s）。
+- **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4829 用例**（4823 pass / 0 fail / 6 skip，徽章 **5642**，测试源指纹 686 文件）；`gate:fast` **24/24 通过**（33.6s）；`gate:close` **57/57 通过**（含 `server-coverage` 818.4s）。
+- **版本与交付**：版本号 **1.4.8**（10 处同步）；重打 Windows 便携包 `sqli-v1.4.8-portable-win32-x64.zip`（**57,543,745 B**，SHA256 `B5D25B61…7D7BD753`），构建时自动清理旧 v1.4.7 便携目录/zip；干净解压 + 最小 PATH 实测健康版本 1.4.8、内置 sqlmap 可用、`/api/collection/parse` 正确合并 OpenAPI `allOf` body 并对未解析 `$ref` 告警、内置引擎真扫靶场 3 漏洞（`param=id`）；npm CLI 包 `sqli-scanner-1.4.8.tgz`（551 文件 / **1,511,319 B**，SHA256 `C8C51570…848086D9`），构建时自动清理 `dist-npm.prev-*`；独立 prefix 安装 207 依赖后 OpenAPI 真靶场 exit 2、3 漏洞（`param=id`）；旧 v1.4.7 桌面 zip 与 npm 包已清理。
 - **边界**：本轮未新增商业 WAF 真机样本（仍仅 ModSecurity 1/62 历史证据）；SQL Server 真机矩阵项因本机服务权限 SKIP；性能墙钟为本地单机观测，不作为跨机器承诺；不 push/tag/publish。
 
 ## [1.4.7] - 2026-12-21
