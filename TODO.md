@@ -9,7 +9,7 @@
 
 - **解析器**：`resolveSchemaNode` 支持 `allOf` 合并（properties/required/type/example）与 `oneOf`/`anyOf` 取首分支；拆 `mergeAllOfSchema` / `pickSchemaVariant` / `resolveSchemaChildren` 守复杂度；循环 `$ref` 深度封顶并告警。
 - **测试**：新增 `server/tests/d429.openapiEdge.test.js` 6 例（循环 `$ref`、`allOf`/`oneOf`/`anyOf`、JSON Pointer 转义、500 operation 规模、远程规范直连/302 云元数据 SSRF 拦截、batchPool 300 项并发/故障隔离/全失败）；服务端 4816→4822（4816 pass / 0 fail / 6 skip，徽章 5635），前端 819/819。
-- **版本与交付**：版本 1.4.7（10 处同步）；npm CLI 包 `sqli-scanner-1.4.7.tgz` 与 Windows 便携包 v1.4.7 重打；内置 sqlmap 1.10.12 + Python 3.9.13 保留。
+- **版本与交付**：版本 1.4.7（10 处同步）；便携包 `sqli-v1.4.7-portable-win32-x64.zip` 57,543,470 B / SHA256 `475CC3C5…628B5F764`，干净解压 + 最小 PATH 实测版本 1.4.7、内置 sqlmap 可用、OpenAPI `allOf` 解析与未解析 `$ref` 告警、内置真扫 3 漏洞；npm 包 `sqli-scanner-1.4.7.tgz` 551 文件 / 1,511,071 B / SHA256 `E6088820…1327787`，安装后 OpenAPI 真靶场 exit 2、3 漏洞；旧 v1.4.6 包已清理。
 - **收口**：`gate:fast` 21/21（43.8s）；`gate:close` 57/57（含 server-coverage 944.5s）；旧 v1.4.6 便携包清理；不 push/tag/publish。
 - **边界**：真实 DBMS / 商业 WAF 真机证据留待后续；本轮聚焦 OpenAPI 边界、批量池规模与发版。
 

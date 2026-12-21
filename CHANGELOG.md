@@ -16,7 +16,7 @@
 
 - **解析器补强**（`server/src/core/requestCollectionParser.js`）：`resolveSchemaNode` 支持 `allOf` 合并（properties / required / type / example，子项递归解 `$ref`）与 `oneOf` / `anyOf` 取首分支造 body 样例；新增 `mergeAllOfSchema` / `pickSchemaVariant` / `resolveSchemaChildren` 守住复杂度门禁；循环 `$ref` 仍由深度封顶截断并点名告警。
 - **边界测试**（新增 `server/tests/d429.openapiEdge.test.js` 6 例）：循环 `$ref`（自引用 parameter + 自引用 schema）终止且不拖垮其它 operation；`allOf` 合并 / `oneOf` / `anyOf` 首分支；JSON Pointer 转义（`~1` / `~0` / `%20`）；500 operation + tags 过滤展开（250 个请求、毫秒级）；远程规范直连云元数据与 302 跳转云元数据均被 SSRF 拦截；`batchPool` 300 项并发 16 的故障隔离、并发上限与全失败判据。
-- **版本与交付**：版本号 **1.4.7**（10 处同步）；重建 npm CLI 包；重打 Windows 便携包并保留内置 sqlmap 1.10.12 + Python 3.9.13。
+- **版本与交付**：版本号 **1.4.7**（10 处同步）；重打 Windows 便携包 `sqli-v1.4.7-portable-win32-x64.zip`（**57,543,470 B**，SHA256 `475CC3C5…628B5F764`），干净解压 + 最小 PATH 实测健康版本 1.4.7、内置 sqlmap 可用、`/api/collection/parse` 正确合并 OpenAPI `allOf` body 并对未解析 `$ref` 告警、内置引擎真扫靶场 3 漏洞（`param=id`）；npm CLI 包 `sqli-scanner-1.4.7.tgz`（551 文件 / **1,511,071 B**，SHA256 `E6088820…1327787`），独立 prefix 安装 207 依赖后 OpenAPI 真靶场 exit 2、3 漏洞（`param=id`）；旧 v1.4.6 便携包与旧 npm 包已清理。
 - **收口**：`facts:refresh:fast` → 前端 **819/819**，服务端 **4822 用例**（4816 pass / 0 fail / 6 skip，徽章 **5635**）；`gate:fast` **21/21 通过**（43.8s）；`gate:close` **57/57 通过**（含 `server-coverage` 944.5s）。
 - **边界**：真实 DBMS / 商业 WAF 真机证据仍属后续批次；本轮只做 OpenAPI 解析边界、批量池规模与发版交付，不 push/tag/publish。
 
