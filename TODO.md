@@ -23,6 +23,7 @@
 - 版本号 10 处对齐 1.4.5（`npm run version:fix`）；CHANGELOG 把 Unreleased 封为 `## [1.4.5] - 2026-12-21`（D425 汇总段），Unreleased 回到空占位；`changelog-index --write` 重生成。
 - 门禁：`facts:refresh:fast` → 前端 815/815、服务端 4791（4785 pass / 0 fail / 6 skip，徽章 5600）；`gate:fast` 23/23（119.2s）；`gate:close` 57/57（含 server-coverage 592.0s）。
 - 透传安全加固：`-z` 助记符恒拒（可展开任意选项绕过分级）；`--tamper` 仅允许内置 tamper 脚本名，拒绝本地 `.py` 路径与未知脚本（防任意代码加载）；测试 10 例覆盖。
+- 桌面端重打包（已执行）：`npm run package:portable` 通过（Rust/MSVC 环境注入）→ `sqli-v1.4.5-portable-win32-x64.zip` 57,534,128 B（SHA256 `68642B80712240F6BDC1CC278F914B7AF9F56C59A332533682797D6B108E3084`）；干净解压冒烟通过（version=1.4.5、authEnabled=true、内置 sqlmap available:true）；最小 PATH 直启解压目录 sidecar 走 REST `extraArgs:"--tables"` 实扫专属靶场完成：1 注入点、报告日志含 5 张表（`access_log`/`comments`/`products`/`sqlite_sequence`/`users`）；同运行时下 `-z bat` 与自定义 `--tamper "C:\evil\x.py"` 均返回 code 1003 拒绝。新 zip 放 `D:\Desktop`，旧 `sqli-v1.4.4-portable-win32-x64.zip` 与 `dist-portable\sqli-v1.4.4-*` 已删除。
 - **边界**：只 Windows 本地 release + 便携包，不跑 `package:win` NSIS、不推远端/tag、不发 npm/GHCR。
 
 ---

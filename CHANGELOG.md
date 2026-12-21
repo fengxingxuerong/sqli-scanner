@@ -32,6 +32,7 @@
 - **实测**：专属靶场（SQLite，`http://127.0.0.1:8140/product?id=1`）内置 Python + sqlmap 1.10.12 走 CLI `--engine sqlmap --sqlmap-args "--tables"` → exit 2、命中 1 注入点、报告日志出现 `| products |` / `| users |` / `| sqlite_sequence |`；`--sqlmap-args "--dbs"` → sqlmap 正常收到该参数并输出 SQLite 不能枚举数据库的提示（证明透传生效，6-10s 级）。
 - **文档**：README（CLI 速查加 `--sqlmap-args`、功能表加「sqlmap 全量选项透传」）、`docs/faq.md` 第二节补全量透传入口/分级/示例、`server/bin/cli/help.js`、i18n 中英文案、CHANGELOG/TODO。
 - **收口**：`npm run facts:refresh:fast` → 前端 **815/815**，服务端 **4791 用例**（4785 pass / 0 fail / 6 skip，徽章 5600，`_facts.sources.json` 680 个测试源指纹同步）；`npm run gate:fast` **23/23 通过**（119.2s）；`npm run gate:close` **57/57 通过**（含 server-coverage 592.0s）；版本号 1.4.5（10 处对齐）；不推远端、不 tag。
+- **交付**：`npm run package:portable` 通过 → `sqli-v1.4.5-portable-win32-x64.zip` 57,534,128 B（SHA256 `68642B80712240F6BDC1CC278F914B7AF9F56C59A332533682797D6B108E3084`）；干净解压冒烟通过（壳拉 sidecar、health version=1.4.5、authEnabled=true、内置 sqlmap available:true）；最小 PATH（仅 System32）下直启解压目录 sidecar，`POST /api/sqlmap/start` 带 `config.sqlmap.extraArgs:"--tables"` 对专属靶场实扫完成（1 注入点，报告日志含 `access_log/comments/products/sqlite_sequence/users` 5 张表），且 `-z bat` 与 `--tamper "C:\evil\x.py"` 在打包运行时均返回 code 1003 拒绝；新 zip 放 `D:\Desktop`，旧 `sqli-v1.4.4-portable-win32-x64.zip` 与 `dist-portable\sqli-v1.4.4-*` 已删除。
 - **边界**：透传只是把参数交给 sqlmap，sqlmap 自身输出仍以原始日志形式进入报告（不把 `--dbs`/`--dump` 结果二次结构化成内置 findings）；`--eval`/`--preprocess`/`--postprocess` 需运维显式开双闸；禁止项不提供绕过通道；本批不改内置引擎选项覆盖底账（分母 242 不变）。
 
 ## [1.4.4] - 2026-12-21
