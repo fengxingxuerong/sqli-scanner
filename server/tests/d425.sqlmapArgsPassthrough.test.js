@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import catalog from '../src/engine/sqlmapOptionCatalog.json' with { type: 'json' };
 import {
   validateSqlmapExtraArgs,
@@ -88,10 +89,21 @@ test('[D425] 恒拒清单：目标替换、辅助 URL、爬虫扩展、元模式
   assert.throws(() => validateSqlmapExtraArgs('-h'), /不能附加透传/);
 });
 
-test('[D425] --tamper 仅允许内置 tamper 名称，拒绝任意本地 .py 路径/未知脚本', () => {
-  const r = validateSqlmapExtraArgs('--tamper space2comment,space2plus --dbs');
-  assert.deepEqual(r.tokens, ['--tamper', 'space2comment,space2plus', '--dbs']);
-  assert.deepEqual(validateSqlmapExtraArgs('--tamper=space2comment.py').tokens, ['--tamper', 'space2comment.py']);
+// [2026-12-24] sqlmap 本机安装不入库（D405），CI checkout 没有 tools/sqlmap/tamper：
+// 白名单正例依赖该目录，缺失时只跳正例，路径/未知脚本的拒绝断言仍照跑。
+const builtinTamperDir = process.env.SQLMAP_PATH
+  ? path.join(path.dirname(process.env.SQLMAP_PATH), 'tamper')
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../tools/sqlmap/tamper');
+const hasBuiltinTamper = fs.existsSync(builtinTamperDir);
+
+test('[D425] --tamper 仅允许内置 tamper 名称，拒绝任意本地 .py 路径/未知脚本', (t) => {
+  if (hasBuiltinTamper) {
+    const r = validateSqlmapExtraArgs('--tamper space2comment,space2plus --dbs');
+    assert.deepEqual(r.tokens, ['--tamper', 'space2comment,space2plus', '--dbs']);
+    assert.deepEqual(validateSqlmapExtraArgs('--tamper=space2comment.py').tokens, ['--tamper', 'space2comment.py']);
+  } else {
+    t.diagnostic(`本机未安装 sqlmap（${builtinTamperDir} 不存在），跳过内置 tamper 白名单正例`);
+  }
   const bad = [
     '--tamper /tmp/evil.py', '--tamper ../evil.py', '--tamper "C:\\evil\\x.py"', '--tamper evil.py',
     '--tamper space2comment,../evil.py', '--tamper space2comment,',

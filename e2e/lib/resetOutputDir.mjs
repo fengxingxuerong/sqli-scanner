@@ -9,9 +9,15 @@ import { basename, dirname, join } from 'node:path';
  * 「没跑断言就红」。改名归档不删除任何文件，既拿到空目录，又保留上一轮现场可排障。
  * 改名失败时保留旧目录（旧产物可能混入），也不触发批量删除守卫。
  */
+// [2026-12-24] 同毫秒内多次 reset 会撞名（Linux rename 到已存在目录会失败，旧目录留在原地，
+// 归档数少一份）：加进程内自增序号，顺带保证同毫秒归档的字典序 = 创建顺序。
+let archiveSeq = 0;
+
 export function resetOutputDir(dir) {
   if (existsSync(dir)) {
-    const archive = join(dirname(dir), `${basename(dir)}.prev-${process.pid}-${Date.now()}`);
+    archiveSeq += 1;
+    const suffix = `${process.pid}-${Date.now()}-${String(archiveSeq).padStart(4, '0')}`;
+    const archive = join(dirname(dir), `${basename(dir)}.prev-${suffix}`);
     try {
       renameSync(dir, archive);
     } catch {
