@@ -19,6 +19,18 @@ import { assertSafeHttpTarget } from '../../src/core/httpClient.js';
 import { parseScope, assertInScope } from '../../src/core/scopeGuard.js';
 
 /**
+ * [2026-12-23] --ignore-code 归一：多值取第一个合法状态码；非法/越界返回 undefined。
+ * 单独成函数是为了守住 buildSqlmapInput 的复杂度基线（新分支不再堆进主函数）。
+ * @param {any} raw CLI 原始值
+ * @returns {number|undefined}
+ */
+function resolveIgnoreCode(raw) {
+  const first = String(raw ?? '').split(',')[0];
+  const n = Number(first);
+  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : undefined;
+}
+
+/**
  * 由 CLI args 构造 SqlmapBridge.start 的输入（纯函数，便于单测）。
  * @param {any} args
  * @returns {{target: object, config: {sqlmap: object}}}
@@ -36,6 +48,11 @@ export function buildSqlmapInput(args) {
     }
     cfg.extraArgs = args.sqlmapArgs;
   }
+  // [2026-12-23] --ignore-code 必须进桥：401 基线的登录接口（如 Juice Shop /rest/user/login）
+  // 在 sqlmap 侧会直接 CRITICAL 退出，报告却是 completed/0 漏洞 —— 不传这个参数就是静默漏报。
+  // 桥目前只接受单个状态码，多值（401,403）取第一个合法值；更复杂的组合走 --sqlmap-args。
+  const ignoreCode = resolveIgnoreCode(args.ignoreCode);
+  if (ignoreCode !== undefined) cfg.ignoreCode = ignoreCode;
   const target = { url: String(args.url || '').trim() };
   if (args.method) target.method = String(args.method).toUpperCase();
   if (args.body) target.data = String(args.body);

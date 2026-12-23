@@ -49,6 +49,15 @@ test('[D411] buildSqlmapInput：CLI 的 method/body/cookie/header/level/risk 进
   assert.equal(input.config.sqlmap.timeoutMs, 5000);
 });
 
+test('[2026-12-23] buildSqlmapInput：--ignore-code 进入 sqlmap 配置（401 基线不再静默漏报）', () => {
+  const input = buildSqlmapInput({ url: 'http://127.0.0.1:8140/rest/user/login', ignoreCode: '401' });
+  assert.equal(input.config.sqlmap.ignoreCode, 401);
+  // 多值取第一个合法码；越界不写入（避免给 sqlmap 传垃圾参数）
+  assert.equal(buildSqlmapInput({ url: 'http://x', ignoreCode: '401,403' }).config.sqlmap.ignoreCode, 401);
+  assert.equal(buildSqlmapInput({ url: 'http://x', ignoreCode: '999' }).config.sqlmap.ignoreCode, undefined);
+  assert.equal(buildSqlmapInput({ url: 'http://x' }).config.sqlmap.ignoreCode, undefined);
+});
+
 test('[D411] 入口早拒：批量/直连与 csv/sarif 格式不得启动桥（返回 1）', async () => {
   assert.equal(await runSqlmapMode({ engine: 'sqlmap', batch: 'urls.txt', url: 'http://x' }), 1);
   assert.equal(await runSqlmapMode({ engine: 'sqlmap', direct: 'sqlite://x' }), 1);
