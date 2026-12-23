@@ -1478,6 +1478,9 @@ jobs:
         name: Install root deps
       - run: cd server && npm ci
         name: Install server deps
+      - run: npm run tools:prepare
+        name: 准备内置 sqlmap 运行时（固定 1.10.12 + 嵌入式 Python，幂等）
+        timeout-minutes: 10
       - run: npm run build
         name: 前端生产构建（Tauri 的 frontendDist 来源）
       - run: npm run build:sidecar
