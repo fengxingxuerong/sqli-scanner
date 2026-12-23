@@ -386,6 +386,9 @@ export const HELP_TEXT = `sqli-scanner CLI（对标 sqlmap 的 Node 引擎命令
   --timeout <ms>             单次扫描等待上限（默认 0 = 无限制）
   --unstable                 弱网档（[D380] 对标 sqlmap --unstable）：未显式指定时 retry 3→5、
                              timeoutMs 30s→60s、timeBlindSleepSec 2s→4s（显式旗标优先，不覆盖）
+  --fast                     提速档（[2026-12-24]）：只压布尔确认的重复采样（booleanSamples 3→2、
+                             baselineSamples 5→3、稳定差异采样 3→2），判据/阈值不变。实测请求 -10%、
+                             墙钟 -5%~-28%；抖动目标勿用，与 --unstable 互斥
   --retries <n>              单请求连接失败重试次数（[D41] 对标 sqlmap --retries，0-5，默认 3；
                              此前只有 REST 能配，CLI 无入口）
   --http-timeout <ms>        单请求超时（[D41] 1000-60000，默认 30000）。命名避开 --timeout

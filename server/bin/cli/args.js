@@ -408,6 +408,9 @@ function applyScopeAuthzArgs(a, args, next) {
   if (a === '--refresh-field') { args.refreshField = next(); return true; }
   // [D380 对标 sqlmap --unstable] 弱网档：默认重试/超时/sleep 翻倍（仅影响未显式指定的键）
   if (a === '--unstable') { args.unstable = true; return true; }
+  // [2026-12-24] 提速档：只压布尔确认的重复采样（booleanSamples 3→2、baselineSamples 5→3、
+  // boolStableDiffSamples 3→2），不动判据与阈值；与 --unstable 互斥（一个减采样、一个加）。
+  if (a === '--fast') { args.fast = true; return true; }
   const booleanFlag = AUTHZ_BOOLEAN_FLAGS[a];
   if (booleanFlag) { args[booleanFlag] = true; return true; }
   return false;

@@ -536,6 +536,24 @@ function applyUnstableProfile(config, args) {
   }
 }
 
+/**
+ * [2026-12-24] --fast：显式提速档。
+ *
+ * 只压「布尔确认的重复采样」，不动任何判据/阈值：
+ *   blindRobust.booleanSamples 3→2、blindRobust.baselineSamples 5→3、boolStableDiffSamples 3→2。
+ * 实测（Juice/VAmPI/DVWA 三目标、boolean 单技术）：请求 -9%~-12%，墙钟 -5%~-28%，检出不变；
+ * 抖动明显或弱网目标不要用（那类目标需要的是 --unstable，两者互斥）。
+ * @param {Record<string, any>} config @param {any} args
+ */
+function applyFastProfile(config, args) {
+  if (args.fast !== true) return;
+  if (args.unstable === true) {
+    throw new Error('--fast 与 --unstable 互斥：前者减少采样，后者为弱网增加采样与超时');
+  }
+  patchGroup(config, 'blindRobust', { booleanSamples: 2, baselineSamples: 3 });
+  config.boolStableDiffSamples = 2;
+}
+
 function applyD42CodesAndFormats(config, args) {
   if (args.ignoreCode != null && String(args.ignoreCode).trim()) {
     const codes = String(args.ignoreCode)
@@ -948,6 +966,7 @@ export function buildConfig(args) {
   applyD42CodesAndFormats(config, args);
   applyAbortCode(config, args);
   applyUnstableProfile(config, args);
+  applyFastProfile(config, args);
   applyVerifyAndParamSelection(config, args);
   applyInvalidValue(config, args);
   applyKnownPoint(config, args);
