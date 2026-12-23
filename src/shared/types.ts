@@ -99,6 +99,7 @@ export type EventType =
   | 'point_testing'
   | 'point_skipped' // resume 模式跳过已完成注入点（payload: { pointId, reason }）
   | 'detection_found'
+  | 'first_finding' // [2026-12-24] 首个命中即时事件（payload 见下；仅用于过程展示，不计入命中数）
   | 'extraction_progress'
   | 'scan_completed'
   | 'scan_stopped'
@@ -755,6 +756,13 @@ interface ScanEventPayloads {
   point_testing: { pointId: string; technique: string; tamperRetry?: boolean; param?: string; location?: string };
   point_skipped: { pointId: string; reason: string; note?: string };
   detection_found: DetectionResult & { riskLevel: RiskLevel };
+  first_finding: {
+    pointId: string | null;
+    param?: string | null;
+    location?: string | null;
+    technique?: string | null;
+    elapsedMs?: number | null;
+  };
   extraction_progress: { db: string; table: string | null; count: number };
   scan_completed: { scanId: string; engine: 'builtin' | 'sqlmap'; status: string; finishedAt: string; riskLevel: RiskLevel; vulnCount: number };
   scan_stopped: { scanId: string };

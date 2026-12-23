@@ -957,6 +957,8 @@
     "liveWaitingRequest": "等待首个请求…",
     "liveWaitingHit": "暂无命中",
     "liveHitLine": "{{technique}} · {{param}} · {{risk}}",
+      "liveFirstHitLine": "{{technique}} · {{param}} · 首个命中 {{seconds}}s",
+      "firstHit": "首个命中",
     "liveRequestLine": "{{method}} {{url}} → {{status}}{{ms}}",
     "liveDoneLine": "刚完成 {{param}}：命中 {{count}} 条"
   },

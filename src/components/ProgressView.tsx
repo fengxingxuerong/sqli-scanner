@@ -10,7 +10,7 @@ import { useScanStore } from '../store/scanStore';
 import { tauriBridge } from '../shared/tauriBridge';
 import { STATUS_COLOR } from './progress/progressUtils';
 import {
-  computeStageTimings, computeBadges, formatEvents, copyText,
+  computeStageTimings, computeBadges, formatEvents, copyText, formatFirstHitSeconds,
 } from './progress/progressUtils';
 import ScanLiveHeader from './progress/ScanLiveHeader';
 import StageTimingBar from './progress/StageTimingBar';
@@ -58,7 +58,8 @@ function useProgressStats(events: ScanEvent[], running: boolean, scanEngine: Eng
     () => resolveCurrentPhase(events, running, isSqlmap, pointsTested, t),
     [events, running, pointsTested, t, isSqlmap],
   );
-  return { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase };
+  const firstHit = useMemo(() => formatFirstHitSeconds(events), [events]);
+  return { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase, firstHit };
 }
 
 export default function ProgressView() {
@@ -105,7 +106,7 @@ export default function ProgressView() {
   }, [events, running, rateTick]); // eslint-disable-line react-hooks/exhaustive-deps -- rateTick 仅作定时刷新信号
 
   // 统计信息与阶段提示（拆到 useProgressStats，避免主组件超过复杂度基线）
-  const { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase } =
+  const { isSqlmap, vulnFound, wafDetected, pointsTested, currentPhase, firstHit } =
     useProgressStats(events, running, scanEngine, t);
   const elapsed = useMemo(() => {
     if (events.length < 2) return '';
@@ -176,7 +177,7 @@ export default function ProgressView() {
         pointsTested={pointsTested}
         vulnFound={vulnFound}
         wafDetected={wafDetected}
-        elapsed={elapsed}
+        elapsed={elapsed} firstHit={firstHit}
         running={running}
         hidePointStats={isSqlmap}
       />

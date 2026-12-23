@@ -23,7 +23,7 @@ type Activity =
   | { kind: 'testing'; param?: string; pointId?: string; technique?: string; location?: string; tamperRetry?: boolean };
 
 type LatestReq = { method?: string; url?: string; status?: number; ms?: number } | null;
-type LatestHit = { technique?: string; param?: string; pointId?: string; riskLevel?: string } | null;
+type LatestHit = { technique?: string; param?: string; pointId?: string; riskLevel?: string; elapsedMs?: number | null } | null;
 
 function pickLatest(events: ScanEvent[], type: string): unknown | null {
   for (let i = events.length - 1; i >= 0; i--) {
@@ -78,6 +78,15 @@ function buildRequestLine(req: LatestReq, t: TFunction): string {
 
 function buildHitLine(hit: LatestHit, t: TFunction): string {
   if (!hit) return t('progress.liveWaitingHit');
+  // [2026-12-24] first_finding 先到、detection_found 后到：前者没有风险等级，改显示「首个命中 + 耗时」；
+  // 一旦确认事件到达，pickLatest 优先 detection_found，行内容自动回到「技术 · 参数 · 风险」。
+  if (hit.elapsedMs != null) {
+    return t('progress.liveFirstHitLine', {
+      technique: hit.technique || '-',
+      param: hit.param || hit.pointId || '-',
+      seconds: (Number(hit.elapsedMs) / 1000).toFixed(1),
+    });
+  }
   return t('progress.liveHitLine', {
     technique: hit.technique || '-',
     param: hit.param || hit.pointId || '-',
@@ -97,7 +106,7 @@ interface LiveModel {
 function buildLiveModel(events: ScanEvent[], t: TFunction, running: boolean): LiveModel | null {
   const activity = pickActivity(events);
   const req = pickLatest(events, 'http_request') as LatestReq;
-  const hit = pickLatest(events, 'detection_found') as LatestHit;
+  const hit = (pickLatest(events, 'detection_found') || pickLatest(events, 'first_finding')) as LatestHit;
   if (!activity && !req && !hit) return null;
   let actionLine = t('progress.liveNoActivity');
   let techText = '';

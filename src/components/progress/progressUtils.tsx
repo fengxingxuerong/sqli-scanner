@@ -32,6 +32,7 @@ const EVENT_STYLE: Record<string, { icon: ReactNode; color: string }> = {
   point_stage: { icon: <HourglassBottomIcon fontSize="small" />, color: 'var(--cy-cyan)' },
   point_testing: { icon: <SecurityIcon fontSize="small" />, color: 'var(--cy-amber)' },
   detection_found: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' },
+  first_finding: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' }, // [2026-12-24] 首个命中即时提示（计数仍只认 detection_found）
   extraction_progress: { icon: <BugReportIcon fontSize="small" />, color: 'var(--cy-violet)' },
   point_skipped: { icon: <WarningIcon fontSize="small" />, color: 'var(--cy-amber)' },
   scan_completed: { icon: <CheckCircleIcon fontSize="small" />, color: 'var(--cy-lime)' },
@@ -199,6 +200,17 @@ export function secondsBetween(a: string, b: string): number {
   const tb = new Date(b).getTime();
   if (Number.isNaN(ta) || Number.isNaN(tb)) return 0;
   return Math.max(0, (tb - ta) / 1000);
+}
+
+// [2026-12-24] 首个命中耗时（完成卡与阶段条共用；非法/缺失返回空串）
+export function formatFirstHitSeconds(events: ScanEvent[]): string {
+  const e = events.find((x) => x.type === 'first_finding');
+  const ms = Number((e?.payload as { elapsedMs?: number } | undefined)?.elapsedMs);
+  if (!Number.isFinite(ms) || ms < 0) return '';
+  if (ms < 1000) return '< 1s';
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const min = Math.floor(ms / 60000);
+  return `${min}m ${Math.round((ms % 60000) / 1000)}s`;
 }
 
 export function computeStageTimings(events: ScanEvent[]): StageTiming[] {

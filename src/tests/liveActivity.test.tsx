@@ -3,7 +3,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import LiveActivity from '../components/progress/LiveActivity';
 import ProgressView from '../components/ProgressView';
-import { getEventStyle } from '../components/progress/progressUtils';
+import { getEventStyle, computeBadges } from '../components/progress/progressUtils';
 import { renderPointActivityLine } from '../components/progress/pointActivityUtils';
 import { useScanStore } from '../store/scanStore';
 import i18n from '../i18n';
@@ -49,6 +49,35 @@ describe('LiveActivity（实时活动卡）', () => {
     render(<LiveActivity events={events} running />);
     expect(screen.getByText(/id · union 检测中（URL 查询参数）/)).toBeInTheDocument();
     expect(screen.getByText(/union · id · High/)).toBeInTheDocument();
+  });
+
+  it('★[2026-12-24] first_finding 先于 detection_found 显示「首个命中 + 耗时」', () => {
+    const events = [
+      ev('point_stage', 't1', { pointId: 'p1', param: 'q', location: 'url', stage: 'fast' }),
+      ev('first_finding', 't2', { pointId: 'p1', param: 'q', technique: 'boolean', elapsedMs: 2840 }),
+    ];
+    render(<LiveActivity events={events} running />);
+    expect(screen.getByText(/boolean · q · 首个命中 2.8s/)).toBeInTheDocument();
+  });
+
+  it('★[2026-12-24] detection_found 到达后覆盖 first_finding（回到风险口径）', () => {
+    const events = [
+      ev('first_finding', 't2', { pointId: 'p1', param: 'q', technique: 'boolean', elapsedMs: 2840 }),
+      ev('detection_found', 't3', { pointId: 'p1', param: 'q', technique: 'boolean', vulnerable: true, riskLevel: 'Medium', evidence: 'x' }),
+    ];
+    render(<LiveActivity events={events} running />);
+    expect(screen.getByText(/boolean · q · Medium/)).toBeInTheDocument();
+    expect(screen.queryByText(/首个命中/)).toBeNull();
+  });
+
+  it('★[2026-12-24] first_finding 有专属样式，但不计入命中徽章', () => {
+    expect(getEventStyle('first_finding').color).toBe('var(--cy-lime)');
+    const events = [
+      ev('detection_found', 't1', { pointId: 'p1', param: 'q', technique: 'boolean' }),
+      ev('first_finding', 't2', { pointId: 'p1', param: 'q', technique: 'boolean', elapsedMs: 1000 }),
+    ];
+    const hits = computeBadges(events).find((b) => b.label === 'progress.badgeHits');
+    expect(hits?.count).toBe(1);
   });
 
   it('★[D417] 非运行态 point_testing 不再显示「检测中」与「当前动作」', () => {
@@ -113,5 +142,16 @@ describe('ProgressView 集成', () => {
     const card = screen.getByTestId('live-activity');
     expect(card).toBeInTheDocument();
     expect(within(card).getByText(/id（URL 查询参数）· 探测闭合前缀/)).toBeInTheDocument();
+  });
+
+  it('★[2026-12-24] 完成后统计卡保留首个命中耗时（单点快扫不丢证据）', () => {
+    const st = useScanStore.getState();
+    st.addEvent({ type: 'scan_started', scanId: 's1', ts: 't0', payload: { scanId: 's1', target: { url: 'http://x', method: 'GET' } } });
+    st.addEvent({ type: 'point_discovered', scanId: 's1', ts: 't1', payload: { points: [{ id: 'p1', param: 'q', location: 'url' }] as never } });
+    st.addEvent({ type: 'first_finding', scanId: 's1', ts: 't2', payload: { pointId: 'p1', param: 'q', technique: 'boolean', elapsedMs: 2840 } });
+    st.addEvent({ type: 'scan_completed', scanId: 's1', ts: 't3', payload: { scanId: 's1', engine: 'builtin', status: 'completed', finishedAt: 't3', riskLevel: 'Medium', vulnCount: 1 } });
+    render(<ProgressView />);
+    expect(screen.getByText('首个命中')).toBeInTheDocument();
+    expect(screen.getByText('2.8s')).toBeInTheDocument();
   });
 });

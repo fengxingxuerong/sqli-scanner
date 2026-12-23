@@ -9,12 +9,14 @@ export interface StatCardGroupProps {
   vulnFound: number;
   wafDetected: number;
   elapsed: string;
+  /** [2026-12-24] 首个命中耗时（来自 first_finding.elapsedMs）；空串不渲染 */
+  firstHit?: string;
   running: boolean;
   /** sqlmap 不回传 point_* 事件：隐藏「检测点 / 已测试」两张空卡，避免整屏占位符 '-' */
   hidePointStats?: boolean;
 }
 
-export default function StatCardGroup({ total, pointsTested, vulnFound, wafDetected, elapsed, running, hidePointStats = false }: StatCardGroupProps) {
+export default function StatCardGroup({ total, pointsTested, vulnFound, wafDetected, elapsed, firstHit = '', running, hidePointStats = false }: StatCardGroupProps) {
   const { t } = useTranslation();
   return (
     <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: "wrap" }}>
@@ -42,6 +44,12 @@ export default function StatCardGroup({ total, pointsTested, vulnFound, wafDetec
           <Typography
             variant="body2"
             sx={{ fontWeight: 700, color: "warning.main" }}>{t('progress.detected')}</Typography>
+        </Paper>
+      )}
+      {firstHit && (
+        <Paper variant="outlined" sx={{ px: 1.5, py: 0.8, borderRadius: 2 }}>
+          <Typography variant="caption" sx={{ color: "text.secondary" }}>{t('progress.firstHit')}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{firstHit}</Typography>
         </Paper>
       )}
       {elapsed && (

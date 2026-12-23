@@ -957,6 +957,8 @@
     "liveWaitingRequest": "Waiting for first request...",
     "liveWaitingHit": "No hits yet",
     "liveHitLine": "{{technique}} · {{param}} · {{risk}}",
+      "liveFirstHitLine": "{{technique}} · {{param}} · first hit at {{seconds}}s",
+      "firstHit": "First hit",
     "liveRequestLine": "{{method}} {{url}} → {{status}}{{ms}}",
     "liveDoneLine": "Finished {{param}}: {{count}} hit(s)"
   },
