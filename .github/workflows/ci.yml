@@ -895,6 +895,23 @@ jobs:
         env:
           VULNLAB_DIR: .verify-labs/vulnlab-ci
         timeout-minutes: 8
+      # [2026-12-23] 同类项目对比回归（bench/peer-compare.mjs）：把两类最容易被外部对比
+      #   「悄悄跳过」的端点固化进门禁 ——
+      #     ① 401 基线的登录接口：Juice Shop /rest/user/login（官方 loginAdminChallenge）。
+      #        sqlmap/ghauri 默认遇到 401 直接放弃，必须 --ignore-code=401 才测；我方默认可测。
+      #     ② URL 路径段注入：VAmPI /users/v1/{username}（源码 f-string 拼 SELECT）。
+      #        ghauri 不支持路径注入位；sqlmap 需手工标 `*`；我方 --test-path 开箱即用。
+      #   另加 DVWA（MySQL）low / impossible 分档，保证这条链路不只覆盖 SQLite。
+      #   判据：只看我方是否漏检/误报（--strict），不拿 sqlmap/ghauri 的结论当门禁。
+      - name: 同类项目对比回归（401 基线 + 路径注入 + DVWA 分档）
+        run: >
+          node bench/peer-compare.mjs --runs=1 --skip-corpus --strict
+          --only=js-vuln-login,vampi-vuln-user,dvwa-vuln-get-low,dvwa-vuln-blind-low,dvwa-safe-impossible,dvwa-safe-blind-impossible
+        env:
+          PEER_JUICE_BASE: http://127.0.0.1:3199
+          PEER_VAMPI_BASE: http://127.0.0.1:5000
+          PEER_DVWA_BASE: http://127.0.0.1:8099
+        timeout-minutes: 15
       - name: Recall-lab e2e（18 条，含 2 条真实 MySQL 方言）
         # [D273] 有界重试只吸收 runner 负载抖动：D272 首跑 run 42397466577 上 orderby
         # 偶发「检出=[time] miss=[boolean]」（122 请求 / 5.1s + 2 条 HTTP 超时），本机 3/3

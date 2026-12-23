@@ -88,3 +88,43 @@ comparison.
 See `bench/results/<timestamp>/summary.md` for the latest local run. A tracked summary with
 environment and caveats can be added under `docs/benchmarks/` when a result is published;
 the D430 recheck is at [`docs/benchmarks/2026-12-22-dvwa.md`](../docs/benchmarks/2026-12-22-dvwa.md).
+
+## Peer benchmark: sqli-scanner vs sqlmap vs ghauri
+
+`bench/peer-compare.mjs` answers a different question from `bench/run.mjs`: on **multiple
+third-party apps and DBMS**, do we and the two most common open-source scanners reach the
+same vulnerable/safe conclusion — and which cases do they skip entirely?
+
+Targets (all started separately; the runner never starts them):
+
+| App | DBMS | Default base | Notes |
+|---|---|---|---|
+| OWASP Juice Shop 20.3.0 | SQLite | `127.0.0.1:3000` | `/rest/products/search` + `/rest/user/login` (401 baseline) |
+| OWASP VAmPI | SQLite | `127.0.0.1:5000` | `/users/v1/{username}` (URL path injection) |
+| DVWA | MySQL | `127.0.0.1:8099` | official low / impossible 分档，`security=` cookie 切档 |
+| Controlled PG lab | PostgreSQL | `127.0.0.1:5055` | `bench/fixtures/pg-lab`，真值由构造保证 |
+
+Base URLs are overridable with `PEER_JUICE_BASE` / `PEER_VAMPI_BASE` / `PEER_DVWA_BASE` /
+`PEER_PG_BASE` (CI points Juice at 3199).
+
+Cases worth keeping (they are the ones other comparisons tend to skip):
+
+- `js-vuln-login` — 401 baseline. sqlmap/ghauri abort unless `--ignore-code=401`; we test by default.
+- `vampi-vuln-user` — URL path injection. ghauri has no path-injection support; sqlmap needs `*`.
+- `dvwa-safe-impossible` / `dvwa-safe-blind-impossible` — upstream PDO + `is_numeric`; must stay 0 hits.
+
+Usage:
+
+```bash
+node bench/peer-compare.mjs --runs=2                  # 全量：检测 + 语料回放
+node bench/peer-compare.mjs --runs=1 --skip-corpus     # 只跑检测
+node bench/peer-compare.mjs --only=js-vuln-login,vampi-vuln-user --strict
+```
+
+`--strict` exits 1 when **our** engine has a false negative or false positive; sqlmap/ghauri
+results are reported but never gate CI. Outputs land in `bench/results/<timestamp>-peer/`
+with raw stdout for all three tools.
+
+The PostgreSQL fixture is a **controlled** app (`bench/fixtures/pg-lab/server.mjs`), not a
+third-party target: it exists to exercise the PG dialect (string + numeric context, plus a
+parameterized safe endpoint), and its truth is true by construction.

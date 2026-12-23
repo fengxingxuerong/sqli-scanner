@@ -89,7 +89,14 @@ const KNOWN_SAFE = new Map([
   ['e2e/waf-lab/compare-real.e2e.mjs:wincmd:` Windows: netstat -ano | findstr :${LAB_PORT} 然后 taskkill /',
     '该行是**错误提示文案**（端口被占时的排查建议），不参与执行；同段紧邻的下一行已给出 POSIX 方案 `lsof -ti :PORT | xargs kill -9`'],
   // [D145 2026-10-24] build-sidecar.mjs（CI 的 ubuntu job）为了复用探活实现，import 了
-  // scripts/lib/portable.mjs。后者是纯函数/自证清单，.exe 只是**字符串比较与命名约定**，
+  // [2026-12-24] bench/peer-compare.mjs 跨平台 Python 解析：两处 .exe 都是 IS_WIN 三元组的
+  // win32 分支默认值；ubuntu 上分别取 'python3' 与 venv/bin/python，不落地 .exe 路径。
+  // 且脚本在调用前有 existsSync(PY_SQLMAP)/existsSync(GHAURI_PY) 检查，缺失即如实 SKIP，
+  // 不会把「解释器不存在」记成靶场失败。
+  ["bench/peer-compare.mjs:exe:|| (IS_WIN ? join(ROOT, 'server', 'tools', 'python', 'python",
+    'IS_WIN 分支默认值；ubuntu 走 python3，existsSync 前置缺失即 SKIP'],
+  ["bench/peer-compare.mjs:exe:|| join(PEER, 'ghauri-venv', IS_WIN ? 'Scripts' : 'bin', IS_",
+    'IS_WIN 分支默认值；ubuntu 走 venv/bin/python，ghauri 未安装时 existsSync 检查后 SKIP'],
   // 不参与跨平台执行；ubuntu 上 portableLayout('linux') 走 ext='' 分支。
   ["scripts/lib/portable.mjs:exe:const ext = platform === 'win32' ? '.exe' : '';",
     '平台分支本身：`platform === "win32" ? ".exe" : ""` —— ubuntu 上取空串，不产生 .exe 路径；build-sidecar 只 import `fetchHealthData`'],

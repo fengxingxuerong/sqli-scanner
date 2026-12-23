@@ -1,0 +1,12 @@
+{
+  "name": "pg-lab",
+  "private": true,
+  "type": "module",
+  "description": "受控 PostgreSQL 对照靶场（bench 用，不属于主工程依赖）",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.23.1"
+  }
+}
