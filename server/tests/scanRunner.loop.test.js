@@ -106,7 +106,7 @@ test('runScanLoop 主链路：命中点写入报告并按序发出生命周期�
 test('runScanLoop 生命周期事件顺序：discovering → point_discovered → detecting → detection_found → completed', async () => {
   const scanId = 'sr-test-2';
   const point = makePoint('P1');
-  const { sm } = makeSm({ scanId, point, vulnerable: true });
+  const { sm, state } = makeSm({ scanId, point, vulnerable: true });
 
   const events = await collectEvents(scanId, () => runScanLoop(sm, scanId));
   const types = events.map((e) => e.type);
@@ -115,6 +115,12 @@ test('runScanLoop 生命周期事件顺序：discovering → point_discovered �
   assert.ok(types.includes('point_testing'));
   assert.ok(types.includes('detection_found'));
   assert.equal(types[types.length - 1], 'scan_completed');
+  // [2026-12-24] 首个命中即时事件：只发一次，且早于聚合阶段的 detection_found
+  assert.equal(types.filter((t) => t === 'first_finding').length, 1);
+  const iFirst = types.indexOf('first_finding');
+  assert.ok(iFirst > types.indexOf('point_testing') && iFirst < types.indexOf('detection_found'), 'first_finding 应在检测与聚合之间');
+  assert.equal(typeof state.report.summary.firstFindingMs, 'number');
+  assert.ok(state.report.summary.firstFindingMs >= 0);
   // 顺序约束：发现先于检测先于命中
   const iDisc = types.indexOf('point_discovered');
   const iTesting = types.indexOf('point_testing');
@@ -131,6 +137,7 @@ test('runScanLoop 未命中：报告零漏洞、无 detection_found', async () =
   assert.equal(state.status, 'completed');
   assert.equal(state.report.vulns.length, 0);
   assert.ok(!events.some((e) => e.type === 'detection_found'));
+  assert.ok(!events.some((e) => e.type === 'first_finding'));
 });
 
 test('runScanLoop 用户中止：走 stopped 收尾，不再跑二阶趟', async () => {

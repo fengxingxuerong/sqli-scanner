@@ -107,6 +107,68 @@ async function detectXmlPoint(point, ctx, validity, validityEnabled) {
   return [];
 }
 
+/** 首个命中的墙钟耗时；无 startedAt 的测试桩返回 0，不伪造时间。 */
+function firstFindingElapsedMs(report) {
+  const startedMs = Date.parse(report?.startedAt || '');
+  // 真实扫描由 createReport 写入 startedAt；测试桩没有该字段时记 0，不伪造时间。
+  return Number.isFinite(startedMs) ? Math.max(0, Date.now() - startedMs) : 0;
+}
+
+function emitFirstFinding(scanId, point, found, elapsedMs) {
+  const f = found[0];
+  eventBus.emit(scanId, 'first_finding', {
+    pointId: point?.id || null,
+    param: point?.param || null,
+    location: point?.location || null,
+    technique: f?.technique || null,
+    elapsedMs,
+  });
+}
+
+/**
+ * [2026-12-24] 首个命中即时通知。
+ *
+ * `detection_found` 仍在聚合阶段发（风险口径/去重/计数都不动），这里只补一条
+ * `first_finding`，让 CLI/前端在扫描途中就能看到"已经有货"，不必等全量收尾。
+ * 只发一次：`s._firstFindingEmitted`；同时把首个命中的墙钟耗时写进 report.summary，
+ * 供速度基线与报告复盘使用。
+ * @param {any} s 扫描状态（ScanManager.scans 的条目，含 report）
+ * @param {string} scanId 扫描 id
+ * @param {any} point 命中注入点
+ * @param {Array} found 本点命中列表
+ */
+function markFirstFinding(s, scanId, point, found) {
+  if (!s || s._firstFindingEmitted) return;
+  if (!Array.isArray(found) || found.length === 0) return;
+  s._firstFindingEmitted = true;
+  const rep = s.report || null;
+  const elapsedMs = firstFindingElapsedMs(rep);
+  if (rep) {
+    rep.summary = rep.summary || {};
+    rep.summary.firstFindingAt = new Date().toISOString();
+    rep.summary.firstFindingMs = elapsedMs;
+  }
+  emitFirstFinding(scanId, point, found, elapsedMs);
+}
+
+/**
+ * 带「首个命中」通知的 foundByPoint：包一层 set，避免把通知写进每个检测大函数
+ * （detectPhase / WAF 重跑箭头都是复杂度基线内的存量函数，不能为了通知再加分支）。
+ * @param {any} s 扫描状态
+ * @param {string} scanId 扫描 id
+ * @returns {Map} 与普通 Map 同形
+ */
+function createFoundMap(s, scanId) {
+  const map = new Map();
+  const set = map.set.bind(map);
+  map.set = (id, entry) => {
+    const r = set(id, entry);
+    markFirstFinding(s, scanId, entry?.point, entry?.found);
+    return r;
+  };
+  return map;
+}
+
 /**
  * XML 元素名点记账（与标准点同口径：foundByPoint / 逐点落盘 / fullyTestedPoints）。
  */
@@ -395,7 +457,7 @@ export async function detectPhase(run) {
     const scheduler = new Scheduler(target.config.concurrency, target.config.ratePerSec);
     run.schedulerRef = scheduler; // [熔断] 绑定守卫的降并发目标
     // pointId -> { point, ctx, found:[{technique, result}] }
-    const foundByPoint = new Map();
+    const foundByPoint = createFoundMap(s, scanId);
     // [P0-FIX 2026-09-08] 完整跑完检测循环的点（供可信度守卫计算 inconclusivePoints：
     // 熔断中止时未入本集合的计划点即为「没测完」，不能当成「测了且无漏洞」）
     const fullyTestedPoints = new Set();

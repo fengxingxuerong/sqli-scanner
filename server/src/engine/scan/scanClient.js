@@ -22,6 +22,22 @@ import { refreshActiveForScan, withBearerRefresh } from '../../core/bearerKeeper
 // 保活取页/CSRF 取页/登录提交这些**内层自发请求**也要带上最新会话 cookie）
 import { withLiveCookies } from '../../core/liveCookies.js';
 import { DirectConnector } from '../../core/directConnector.js';
+import { SHARED_SCAN_DEFAULTS } from '../../config/sharedDefaults.js';
+
+/**
+ * [2026-12-24] 是否回环目标（localhost / 127.0.0.1 / ::1）。
+ * 只认回环，不碰私网段：10.x/192.168.x 可能是真实内网业务，礼貌限速仍然要保留。
+ * @param {object} target 扫描目标
+ * @returns {boolean}
+ */
+export function isLoopbackTarget(target) {
+  try {
+    const host = new URL(String(target?.url || target?.baseUrl || '')).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
 
   // 连接器选择：direct 目标用 DirectConnector 直连数据库，其余用统一 HttpClient 单例。
 export function getConnector(target) {
@@ -52,9 +68,19 @@ export async function _maybeClose(connector) {
  * @param {object} target 扫描目标（非空；http 分支才会到达此处）
  * @returns {{ratePerSec:number|undefined, rateGroup:string|undefined}}
  */
-function deriveBucketOptions(target) {
+export function deriveBucketOptions(target) {
   const reqRate = target.config && target.config.reqRate;
-  const ratePerSec = (reqRate && reqRate > 0 ? reqRate : (target.config && target.config.ratePerSec)) || undefined;
+  let ratePerSec = (reqRate && reqRate > 0 ? reqRate : (target.config && target.config.ratePerSec)) || undefined;
+  // [2026-12-24] 回环目标默认不套「公网礼貌限速」：默认 10 req/s 会把本地靶场/CI 的
+  // 113 个请求拖成 11s（实测 Boolean 确认 10.3s），而回环不存在被限流打挂的风险。
+  // 只在**仍是默认值**时生效；显式 --rate（≠10）与 rateBypassLocal:false 都保留原语义。
+  if (
+    ratePerSec === SHARED_SCAN_DEFAULTS.ratePerSec &&
+    target?.config?.rateBypassLocal !== false &&
+    isLoopbackTarget(target)
+  ) {
+    ratePerSec = 0;
+  }
   const rateGroup = (target && target.config && target.config.rateGroup) || undefined;
   return { ratePerSec, rateGroup };
 }

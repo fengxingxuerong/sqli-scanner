@@ -119,6 +119,13 @@ function makeScanProgressLogger() {
       if (evt.payload.param) pointIndex.set(evt.payload.pointId, evt.payload);
       process.stderr.write(`[检测] ${pointLabel(evt.payload.pointId)} · ${evt.payload.technique}\n`);
     } else if (t === 'detection_found') process.stderr.write(`[命中] ${evt.payload.technique} @ ${pointLabel(evt.payload.pointId)}\n`);
+    else if (t === 'first_finding') {
+      // [2026-12-24] 首个命中即时行：detection_found 仍在收尾聚合阶段发（计数/风险口径不变），
+      // 这一行让用户在扫描途中就知道"已经有货"，并给出距开扫的墙钟耗时。
+      const ms = Number(evt.payload.elapsedMs);
+      const at = Number.isFinite(ms) ? ` · ${(ms / 1000).toFixed(1)}s` : '';
+      process.stderr.write(`[首个命中] ${evt.payload.technique} @ ${pointLabel(evt.payload.pointId)}${at}\n`);
+    }
     else if (t === 'scan_completed') process.stderr.write(`[完成] 风险等级 ${evt.payload.riskLevel}\n`);
     else if (t === 'scan_error') process.stderr.write(`[错误] ${evt.payload.message}\n`);
   };
