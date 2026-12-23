@@ -490,6 +490,9 @@ test('★修复②★ 中等漂移 + 中等余量（4ms/探针 @ 60ms）：跟�
     draws: 3,
     makeOracle: () => makeDriftOracle(secret, { driftMs: 4 }),
     makeCtx: (draw, oracle) => buildCtx(oracle, `drift-on-mid-${draw}`, { absMs: 60, timeBaselineEvery: 16 }),
+    // [2026-12-24] macOS runner 实测单抽顶爆 30s（CI test-matrix，DEADLINE 30.004s）：
+    // 只对 darwin 放宽到 45s（与修复③同档），断言/标定不动；本机与 ubuntu 仍 30s。
+    deadlineMs: process.platform === 'darwin' ? 45000 : 30000,
   });
 });
 
