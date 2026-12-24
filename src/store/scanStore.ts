@@ -140,7 +140,7 @@ export const useScanStore = create<ScanState>((set, get) => {
   // [D418] 保留 formUrl/engine/config（组件本地 state），只清会话结果与进度聚合
   resetSession: () =>
     set({
-      scanId: null, scanEngine: null, status: 'pending', report: null, formUrl: '',
+      scanId: null, scanEngine: null, status: 'pending', report: null,
       events: [], wafSuggestion: null, progressTotal: 0, processedPointIds: {}, processedCount: 0,
     }),
   // P0-1：reset 同时清空 scanEngine 快照与进度聚合
