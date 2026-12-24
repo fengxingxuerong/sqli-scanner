@@ -17,7 +17,9 @@ delete process.env.AI_REPORT_KEY_2;
 delete process.env.AI_REPORT_KEY_3;
 process.env.AI_REPORT_SHORT_RETRY = '0'; // 只看角色降级这一层，不掺短重试
 
-const g = await import('../src/services/ReportAI.js?modelmissing-attribution');
+// 本文件只导入一次模块：node --test 每个测试文件独立进程，天然隔离 keyHealth。
+// （同一文件内需要多实例的用例才用 `?query`，那类文件必须登记进覆盖率排除名单。）
+const g = await import('../src/services/ReportAI.js');
 
 function installFetch(handler) {
   const orig = globalThis.fetch;
