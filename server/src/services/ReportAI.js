@@ -508,6 +508,35 @@ async function callWithShortRetry(cfg, fullSystem, fullUser, shortSystem, shortU
   }
 }
 
+/** 「全部冷却中」不是下游真实失败：它是前一轮失败留下的副作用，归因时要让位给真实原因 */
+function isKeyCooldownError(e) {
+  return e?.code === ErrorCode.RATE_LIMITED && /冷却中/.test(String(e?.message || ''));
+}
+
+/** 模型名在网关侧不存在时单独给一句人话提示——否则用户会以为是 key 或网络问题 */
+function isModelMissingError(e) {
+  const msg = String(e?.message || '');
+  return /model_not_found|is not available|model .* not found|模型.*不存在/i.test(msg);
+}
+
+/**
+ * [2026-12-25 真 key 实测] 三级降级全失败时挑「最能解释问题」的那条作主因。
+ *
+ * 背景：默认模型名在真实网关上 404 时，前两级失败会把这个 key 打进冷却，
+ * 第三级于是一步都没发就抛「角色 reviewer 无可用 key（全部冷却中）」。
+ * 原实现把 errors[2]（这条冷却噪声）放最前，用户看到的是「key 不可用」，
+ * 真正原因 `model_not_found` 被压到「首轮原因」里——实测确实误导过一次。
+ */
+function composeAnalystFailure(errors) {
+  const real = errors.find((e) => e && !isKeyCooldownError(e)) || errors[errors.length - 1];
+  const parts = [`漏洞分析角色全部失败（analyst→writer→reviewer 三轮降级均失败）：${real?.message || real}`];
+  if (isModelMissingError(real)) {
+    parts.push('（模型名在网关侧不存在：请核对 AI 报告模型配置，与网关 GET /models 返回的名字逐字对齐）');
+  }
+  if (errors[0] && errors[0] !== real) parts.push(`；首轮原因：${errors[0]?.message || errors[0]}`);
+  return new AppError(ErrorCode.UNKNOWN, parts.join(''), { cause: real });
+}
+
 /**
  * [D258] 漏洞分析阶段：analyst 主角色 + writer/reviewer 两级降级，**每一级都带短 prompt 重试**。
  *
@@ -548,11 +577,8 @@ async function runAnalystStage(report, timeoutMs, retries, buildFull = buildAnal
   }
   // [D205] 三级降级全失败要如实说是「分析角色全挂」，不能让上层只看到
   // 最后那次 `role=reviewer` 的空响应而误判成审阅环节的问题（10-30 实测踩过）。
-  throw new AppError(
-    ErrorCode.UNKNOWN,
-    `漏洞分析角色全部失败（analyst→writer→reviewer 三轮降级均失败）：${errors[2]?.message || errors[2]}；首轮原因：${errors[0]?.message || errors[0]}`,
-    { cause: errors[2] },
-  );
+  // [2026-12-25] 归因再进一步：优先展示真实原因，别让「key 全部冷却中」这条副作用抢戏。
+  throw composeAnalystFailure(errors);
 }
 
 // ── [D259] 分步短 prompt 阶段 ───────────────────────────────────────────────
