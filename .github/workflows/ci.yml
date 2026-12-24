@@ -484,7 +484,13 @@ jobs:
     strategy:
       matrix:
         # [P1-5] ubuntu 已由 lint/test-frontend/test-server 覆盖，矩阵仅跑跨平台增量（windows/macos）
-        os: [windows-latest, macos-latest]
+        # [CI-FIX 2026-12-25] macos-latest(arm64) 托管池容量长期不足：2026-12-24 一晚上 3 个 run
+        # 分别需要 2 / 4 / 4 次 attempt 才抢到机器，抢不到就 15m01s 超时 cancelled、整条 run 变红。
+        # 同一个 commit 只要抢到机器 7 分钟内就跑完全绿 ⇒ 这条腿当时量的是配额运气，不是代码质量。
+        # 换 macos-13（x64 池）换取可预期的排队；放弃 arm64 覆盖的代价是实的，但我们至今没有
+        # 一条 mac 特有问题是架构相关的（d425 是 sqlmap 缺失、extractor 是时序 deadline）。
+        # 若将来出现 arm 特有缺陷，再加一条 macos-latest 的 nightly-only 腿，而不是塞回 PR 门禁。
+        os: [windows-latest, macos-13]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     needs: [lint, test-frontend, test-server]
@@ -534,7 +540,9 @@ jobs:
       # （验证出站守卫对"非 .1 回环地址"的处理），首跑 macOS 腿直接 EADDRNOTAVAIL。
       # 给 lo0 加别名即可，不动测试意图。
       - name: Add loopback alias 127.0.0.2 (macOS only)
-        if: matrix.os == 'macos-latest'
+        # 用前缀匹配而非等值：2026-12-25 矩阵从 macos-latest 换成 macos-13（配额原因），
+        # 若这里继续写死 'macos-latest'，这步会静默跳过 ⇒ 127.0.0.2 缺失 ⇒ EADDRNOTAVAIL。
+        if: startsWith(matrix.os, 'macos')
         run: sudo ifconfig lo0 alias 127.0.0.2 up
       - uses: actions/setup-node@v7
         with:
