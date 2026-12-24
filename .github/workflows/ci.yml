@@ -490,13 +490,13 @@ jobs:
         # 结论：问题不在「换哪个镜像」，而在 mac 托管池整体配额。门禁的可信度比覆盖面重要——
         # 一条长期给不出稳定信号的腿只会训练大家忽略红色。因此把 mac 腿移出「每次推送都要过」的路径：
         # 推送/PR 只跑 windows（快且稳），打 v* tag 或手动 dispatch 时才跑 mac（发布前仍有真机信号）。
-        os: [windows-latest, macos-latest]
+        os: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && fromJSON('["windows-latest","macos-latest"]') || fromJSON('["windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     needs: [lint, test-frontend, test-server]
-    # mac 腿的条件执行：matrix.os 为 mac 时，仅 tag / 手动触发才跑，否则该 job 直接 skipped（不制造红色）；
-    # 其余保留原有的「schedule 不跑」语义。
-    if: always() && github.event_name != 'schedule' && (matrix.os != 'macos-latest' || startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch')
+    # 注意：job 级 if 不能引用 matrix（矩阵在 if 之后才展开，引用会直接判定工作流非法），
+    # 所以「mac 腿只在 tag/dispatch 跑」是用上面的 matrix.os 表达式实现的，这里只保留原有 schedule 语义。
+    if: always() && github.event_name != 'schedule'
     steps:
       - name: 前置门禁检查（测试类前置失败即停；lint 失败只警告）
         env:
