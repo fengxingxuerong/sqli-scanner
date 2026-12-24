@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { Box, Button, Card, CardContent, Chip, Stack, Typography } from '@mui/material';
 import { PauseCircleOutlined, PlayCircleOutlined, RestartAlt, Stop } from '@mui/icons-material';
 import { ScanWizardHeader } from './ScanWizardControls';
+import BatchDoneBanner from './BatchDoneBanner';
 import { getScanPreset, type ScanPresetId } from '../shared/scanPresets';
 import type { EngineType, SqlmapConfig } from '../shared/types';
 
@@ -87,6 +88,8 @@ export default function ScanSessionBar({
   return (
     <>
       <ScanWizardHeader />
+      {/* 整批结束提示：会话视图里右栏不可见，批量跑完只能靠这条收口 */}
+      <Box sx={{ mb: 2 }}><BatchDoneBanner /></Box>
       <Card variant="outlined" className="cyber-panel cyber-clip" sx={{ borderRadius: 0 }}>
         <CardContent sx={{ p: { xs: 2, md: 2.5 }, '&:last-child': { pb: { xs: 2, md: 2.5 } } }}>
           <Stack

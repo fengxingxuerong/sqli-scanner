@@ -80,6 +80,8 @@
     "start": "开始批量扫描（{{count}}）",
     "stop": "停止整批",
     "progress": "已结束 {{done}} / {{total}}",
+    "doneBanner": "整批已结束 {{done}}/{{total}}，累计 {{vulns}} 个漏洞",
+    "viewList": "查看清单",
     "stopEndsBatch": "提示：停止当前扫描会结束整批，其余目标标记为已跳过。",
     "viewReport": "查看报告",
     "itemMeta": "{{count}} 个参数",

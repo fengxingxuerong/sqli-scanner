@@ -80,6 +80,8 @@
     "start": "Start batch scan ({{count}})",
     "stop": "Stop batch",
     "progress": "Finished {{done}} / {{total}}",
+    "doneBanner": "Batch finished {{done}}/{{total}} — {{vulns}} findings in total",
+    "viewList": "View list",
     "stopEndsBatch": "Note: stopping the current scan ends the whole batch; the remaining targets are marked as skipped.",
     "viewReport": "View report",
     "itemMeta": "Params: {{count}}",
