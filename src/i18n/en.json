@@ -118,9 +118,6 @@
   "scan": {
     "intensity": "Scan intensity",
     "intensityHint": "When in doubt pick Standard — the defaults are already tuned",
-    "sqlmapIntensity": "sqlmap intensity",
-    "sqlmapIntensityValue": "level {{level}} · risk {{risk}} · threads {{threads}}",
-    "sqlmapIntensityHint": "Defaults work — adjust level / risk / threads in the sqlmap options under Advanced Settings",
     "title": "SQL Injection Scanner",
     "subtitle": "Paste the target URL and start scanning with one click",
     "urlLabel": "Target URL",
@@ -154,8 +151,6 @@
     "eventsCount": "{{count}} events",
     "eventsCount_one": "{{count}} event",
     "eventsCount_other": "{{count}} events",
-    "showTechLogs": "Show raw sqlmap logs ({{count}})",
-    "hideTechLogs": "Hide raw sqlmap logs",
     "errors": {
       "emptyUrl": "Please enter a target URL",
       "invalidJson": "Body / Cookie / Header must be valid JSON",
@@ -196,22 +191,27 @@
       "summaryTarget": "Target URL",
       "summaryEngine": "Engine",
       "summaryIntensity": "Intensity",
-      "summarySqlmapLevel": "Level",
-      "summarySqlmapRisk": "Risk",
-      "summarySqlmapThreads": "Threads",
       "summaryAutoDiscover": "Auto-discover",
       "summaryEmpty": "No target URL yet",
       "summaryOn": "On",
       "summaryOff": "Off",
-      "summaryHint": "Fine-tune more options under Advanced on the left"
-    },
-    "session": {
-      "rerun": "Edit settings",
-      "runningHint": "Scan in progress: pause or stop if needed. A \"View Report\" button appears when it finishes."
+      "summaryHint": "Fine-tune more options under Advanced on the left",
+      "summarySqlmapLevel": "Level",
+      "summarySqlmapRisk": "Risk",
+      "summarySqlmapThreads": "Threads"
     },
     "presetTagQuick": "2 fast checks · no crawl",
     "presetTagStandard": "5 techniques · recommended",
-    "presetTagDeep": "All techniques · crawl + forms"
+    "presetTagDeep": "All techniques · crawl + forms",
+    "sqlmapIntensity": "sqlmap intensity",
+    "sqlmapIntensityValue": "level {{level}} · risk {{risk}} · threads {{threads}}",
+    "sqlmapIntensityHint": "Defaults work — adjust level / risk / threads in the sqlmap options under Advanced Settings",
+    "showTechLogs": "Show raw sqlmap logs ({{count}})",
+    "hideTechLogs": "Hide raw sqlmap logs",
+    "session": {
+      "rerun": "Edit settings",
+      "runningHint": "Scan in progress: pause or stop if needed. A \"View Report\" button appears when it finishes."
+    }
   },
   "scanResult": {
     "completed": "Scan Complete",
@@ -285,18 +285,6 @@
     "sqlmapLogsTab": "sqlmap Logs ({{count}})",
     "sqlmapNoInjection": "sqlmap found no injection points",
     "techniqueInjection": "{{technique}} Injection",
-    "affectedParam": "Affected parameter: ",
-    "plainSummary": {
-      "union": "Query results are reflected in the page, so an attacker can read data directly.",
-      "error": "Database errors leak database details that an attacker can use to read data.",
-      "boolean": "Confirmed via true/false response differences (blind); the page does not echo data.",
-      "time": "Confirmed via response timing differences (time-based blind); the page does not echo data.",
-      "stacked": "Multiple SQL statements can run at once, potentially modifying or deleting data.",
-      "oob": "Confirmed via an out-of-band channel; useful when responses show no echo or timing gap.",
-      "inline": "Confirmed via inline subquery output, so query results can be read directly.",
-      "second_order": "Malicious input is executed by a later query (second-order injection).",
-      "nosql": "Non-SQL query injection (NoSQL) that can bypass login or read data."
-    },
     "noExtractedData": "No extracted data (enable \"Data Extraction\" in scan config)",
     "scanTarget": "Scan Target",
     "scanDbms": "Database",
@@ -330,8 +318,6 @@
       "param": "Parameter {{param}}",
       "unknownParam": "Unknown parameter",
       "confirmedInjection": "sqlmap confirmed injection",
-      "locationChip": "{{location}} parameter",
-      "titles": "Detail: {{titles}}",
       "confirmedBadge": "Confirmed injection (sqlmap)",
       "rawHitLine": "Raw hit line",
       "showRaw": "Show raw hit line",
@@ -351,10 +337,24 @@
         "time": "Time-based blind",
         "inline": "Inline query",
         "oob": "Out-of-band"
-      }
+      },
+      "locationChip": "{{location}} parameter",
+      "titles": "Detail: {{titles}}"
     },
     "overview": "Report overview",
     "loadErrorHint": "If the desktop app just started, the local engine may need a few seconds. Retry shortly; if it still fails, check engine status on the Diagnostics page.",
+    "affectedParam": "Affected parameter: ",
+    "plainSummary": {
+      "union": "Query results are reflected in the page, so an attacker can read data directly.",
+      "error": "Database errors leak database details that an attacker can use to read data.",
+      "boolean": "Confirmed via true/false response differences (blind); the page does not echo data.",
+      "time": "Confirmed via response timing differences (time-based blind); the page does not echo data.",
+      "stacked": "Multiple SQL statements can run at once, potentially modifying or deleting data.",
+      "oob": "Confirmed via an out-of-band channel; useful when responses show no echo or timing gap.",
+      "inline": "Confirmed via inline subquery output, so query results can be read directly.",
+      "second_order": "Malicious input is executed by a later query (second-order injection).",
+      "nosql": "Non-SQL query injection (NoSQL) that can bypass login or read data."
+    },
     "sqlmapStructured": {
       "empty": "No enumeration or dump results in this scan (pass --sqlmap-args like --tables / --columns / --dump).",
       "infoTitle": "Target & database info",
@@ -389,9 +389,6 @@
     "subtitle": "{{count}} records. Click to view report details.",
     "subtitle_one": "{{count}} record. Click to view report details.",
     "subtitle_other": "{{count}} records. Click to view report details.",
-    "loadMore": "Load more ({{shown}} of {{total}} shown)",
-    "loadingMore": "Loading…",
-    "loadMoreFailed": "Failed to load more: {{message}}",
     "empty": "No scan records yet",
     "emptyHint": "Scans are kept in the local ledger (deletable at any time); every report carries vuln type / CVSS / affected parameter / PoC / remediation — delivery-ready",
     "firstScan": "Start Your First Scan",
@@ -449,7 +446,10 @@
     "deleteConfirmHint": "Only the local record and report snapshot are removed; the server ledger is unaffected.",
     "deleteConfirmAction": "Delete",
     "deleted": "Local history record deleted",
-    "deleteFailed": "Delete failed"
+    "deleteFailed": "Delete failed",
+    "loadMore": "Load more ({{shown}} of {{total}} shown)",
+    "loadingMore": "Loading…",
+    "loadMoreFailed": "Failed to load more: {{message}}"
   },
   "exploit": {
     "targetInfoDesc": "Two ways: give a scanId to reuse scan results and session, or fill URL + parameter manually",
@@ -855,9 +855,6 @@
     "fileReadPlaceholder": "e.g. /etc/passwd",
     "destructiveWarning": "Destructive parameters enabled - write/read/command operations will be executed against the target. Authorized environments only!",
     "advancedParams": "sqlmap Advanced Parameters",
-    "extraArgsLabel": "Extra sqlmap Args (full passthrough)",
-    "extraArgsPlaceholder": "--dbs --tables or --proxy-file proxies.txt",
-    "extraArgsHelper": "Validated against the full sqlmap 1.10.12 catalog; target/request overrides, meta modes and host file writes are blocked; exploit/eval flags are server-gated.",
     "tech": {
       "B": "Boolean-based",
       "E": "Error-based",
@@ -865,7 +862,10 @@
       "S": "Stacked",
       "T": "Time-based",
       "Q": "Inline query"
-    }
+    },
+    "extraArgsLabel": "Extra sqlmap Args (full passthrough)",
+    "extraArgsPlaceholder": "--dbs --tables or --proxy-file proxies.txt",
+    "extraArgsHelper": "Validated against the full sqlmap 1.10.12 catalog; target/request overrides, meta modes and host file writes are blocked; exploit/eval flags are server-gated."
   },
   "pointSkip": {
     "prefilter": "Pre-filter skipped",
@@ -926,13 +926,9 @@
     "phaseStarting": "Starting scan...",
     "phaseScanning": "Scanning...",
     "phasePreparing": "Preparing detection...",
-    "phaseSqlmap": "sqlmap is testing injection points...",
-    "scanStartedLine": "Scan started · {{engine}} · {{target}}",
-    "scanCompletedLine": "Scan completed · {{count}} injection point(s) found",
     "pointStageDoing": "{{param}} ({{location}}) · {{stage}}",
     "pointStageDone": "{{param}} · point finished ({{count}} hit(s))",
     "pointTestingLine": "{{param}} · testing {{technique}}",
-    "pointTestingLineIdle": "{{param}} · {{technique}}",
     "pointTestingRetrySuffix": " (WAF adaptive retry)",
     "stageBoundary": "probing quote/boundary context",
     "stageFingerprint": "baseline sampling & DB fingerprint",
@@ -949,7 +945,6 @@
     "liveActivityTitle": "Live activity",
     "liveActivityTitleIdle": "Recent activity",
     "liveStageLabel": "Current step",
-    "liveStageLabelIdle": "Last step",
     "liveRequestLabel": "Latest request",
     "liveHitLabel": "Latest hit",
     "liveTechniquesLabel": "Parallel techniques",
@@ -957,10 +952,15 @@
     "liveWaitingRequest": "Waiting for first request...",
     "liveWaitingHit": "No hits yet",
     "liveHitLine": "{{technique}} · {{param}} · {{risk}}",
-      "liveFirstHitLine": "{{technique}} · {{param}} · first hit at {{seconds}}s",
-      "firstHit": "First hit",
     "liveRequestLine": "{{method}} {{url}} → {{status}}{{ms}}",
-    "liveDoneLine": "Finished {{param}}: {{count}} hit(s)"
+    "liveDoneLine": "Finished {{param}}: {{count}} hit(s)",
+    "phaseSqlmap": "sqlmap is testing injection points...",
+    "scanStartedLine": "Scan started · {{engine}} · {{target}}",
+    "scanCompletedLine": "Scan completed · {{count}} injection point(s) found",
+    "pointTestingLineIdle": "{{param}} · {{technique}}",
+    "liveStageLabelIdle": "Last step",
+    "liveFirstHitLine": "{{technique}} · {{param}} · first hit at {{seconds}}s",
+    "firstHit": "First hit"
   },
   "vulnDetail": {
     "selectPrompt": "Select a vulnerability on the left to view details",
