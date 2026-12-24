@@ -12,7 +12,7 @@
 //   · 与 ReportAI 解耦（本模块不 import ReportAI）：loadEnv 在业务模块求值前调用本模块，
 //     避免反向依赖导致 ReportAI 在设置回填之前就读了环境变量。
 // ============================================================================
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { dirname, join, resolve as pathResolve } from 'node:path';
 import { AppError, ErrorCode } from '../core/errors.js';
 import { defaultLedgerDir } from './scanLedger.js';
@@ -198,6 +198,64 @@ export function applyLlmSettingsToEnv(settings, { force = false } = {}) {
 export function loadStoredLlmSettingsIntoEnv() {
   const stored = readLlmSettings();
   if (stored) applyLlmSettingsToEnv(stored, { force: false });
+}
+
+/** 供路由做「保存前校验失败要回滚」用：读当前落盘设置（没有则 null） */
+export function readStoredLlmSettings() {
+  return readLlmSettings();
+}
+
+/** 回滚到给定设置；null 表示删除设置文件 */
+export function restoreLlmSettings(prev) {
+  const p = llmSettingsPath();
+  if (!prev) {
+    try { rmSync(p, { force: true }); } catch { /* 文件本就不存在 */ }
+    return;
+  }
+  mkdirSync(dirname(p), { recursive: true });
+  const tmp = `${p}.tmp-${process.pid}`;
+  writeFileSync(tmp, JSON.stringify(prev, null, 2), 'utf8');
+  renameSync(tmp, p);
+}
+
+/** 从完整 chat/completions 端点推导出 GET /models 端点；推导不出来返回 '' */
+export function modelsEndpointOf(apiBase) {
+  const m = String(apiBase || '').match(/^(.*?)\/chat\/completions\/?$/i);
+  return m ? `${m[1]}/models` : '';
+}
+
+/**
+ * 软校验：用网关 `GET /models` 核对模型名是否真的存在。
+ *
+ * [2026-12-25 真 key 实测] 起因：默认模型名 `deepseek-v4-flash` 在网关上已下线，
+ * 用户填完 key 保存成功后，直到点「生成 AI 报告」才收到 404——那一刻还容易误判成 key 问题。
+ *
+ * 判据刻意保守（宁可放行，不可误拦）：
+ *   - 只有「拿到 200 + 非空模型列表 + 某角色模型不在其中」才算缺失
+ *   - 网络错误 / 非 200 / 列表为空 / 端点推导不出来 ⇒ checked=false，一律放行
+ *     （很多自建网关不实现 /models，不能因此把用户锁死在保存页）
+ */
+export async function verifyModelsAvailable(settings, { timeoutMs = 3000 } = {}) {
+  const url = modelsEndpointOf(settings?.apiBase);
+  if (!url) return { checked: false, missing: [], available: [] };
+  let list = [];
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), timeoutMs);
+    const res = await fetch(url, {
+      headers: settings.apiKey ? { authorization: `Bearer ${settings.apiKey}` } : {},
+      signal: ac.signal,
+    }).finally(() => clearTimeout(timer));
+    if (!res.ok) return { checked: false, missing: [], available: [] };
+    const body = /** @type {{data?: Array<{id?: string}>}} */ (await res.json());
+    list = Array.isArray(body?.data) ? body.data.map((m) => m?.id).filter(Boolean) : [];
+  } catch {
+    return { checked: false, missing: [], available: [] };
+  }
+  if (!list.length) return { checked: false, missing: [], available: [] };
+  const wanted = [...new Set(Object.values(settings.models || {}))];
+  const missing = wanted.filter((n) => !list.includes(n));
+  return { checked: true, missing, available: list };
 }
 
 export default { getPublicLlmSettings, saveLlmSettings, applyLlmSettingsToEnv, loadStoredLlmSettingsIntoEnv };

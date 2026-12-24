@@ -9,6 +9,9 @@ import {
   getPublicLlmSettings,
   saveLlmSettings,
   applyLlmSettingsToEnv,
+  verifyModelsAvailable,
+  readStoredLlmSettings,
+  restoreLlmSettings,
 } from '../services/llmSettings.js';
 import { reloadAiConfig } from '../services/ReportAI.js';
 
@@ -18,9 +21,21 @@ router.get('/llm', (req, res) => {
   res.json({ code: 0, data: getPublicLlmSettings(), message: 'ok' });
 });
 
-router.put('/llm', (req, res, next) => {
+router.put('/llm', async (req, res, next) => {
+  const prev = readStoredLlmSettings();
   try {
     const saved = saveLlmSettings(req.body || {});
+    // [2026-12-25] 保存前软校验模型名：网关支持 GET /models 且能确凿判定「不存在」时直接拦下，
+    // 避免用户保存成功后直到生成报告才收到 404（还会误以为 key 坏了）。拿不准一律放行。
+    const verdict = await verifyModelsAvailable(saved);
+    if (verdict.missing.length) {
+      restoreLlmSettings(prev);
+      const shown = verdict.available.slice(0, 12).join('、');
+      throw new AppError(
+        ErrorCode.INVALID_PARAM,
+        `模型名在网关侧不存在：${verdict.missing.join('、')}。可用模型：${shown}${verdict.available.length > 12 ? ' 等' : ''}`,
+      );
+    }
     applyLlmSettingsToEnv(saved, { force: true });
     reloadAiConfig();
     res.json({ code: 0, data: getPublicLlmSettings(), message: 'ok' });

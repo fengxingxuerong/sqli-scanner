@@ -106,6 +106,68 @@ test('PUT /api/settings/llm：保存后立即生效（reloadAiConfig）', async 
   assert.equal(bad.body.code, 1003);
 });
 
+// ── [2026-12-25] 保存时软校验模型名 ────────────────────────────────────────
+// 起因：默认模型名 deepseek-v4-flash 在真实网关已下线，用户保存成功后直到生成报告
+// 才收到 404，还容易误判成 key 问题。这里把判据钉在「保存」这一刻。
+function mockFetch(handler) {
+  const orig = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => { calls.push({ url, opts }); return handler(url, opts); };
+  return { calls, restore() { globalThis.fetch = orig; } };
+}
+const modelsOk = (ids) => ({ ok: true, status: 200, json: async () => ({ data: ids.map((id) => ({ id })) }) });
+
+test('PUT /api/settings/llm：/models 里没有该模型 ⇒ 400、列出可用模型、且不落盘', async () => {
+  const app = createApp();
+  const fh = mockFetch(() => modelsOk(['only-this-one', 'another']));
+  try {
+    const before = readLlmSettings();
+    const res = await request(app, 'PUT', '/api/settings/llm', {
+      apiBase: 'https://gw.example.com/v1/chat/completions',
+      apiKey: 'sk-softcheck-1',
+      models: { analyst: 'ghost-a', writer: 'ghost-w', reviewer: 'ghost-r' },
+    });
+    assert.equal(fh.calls.length, 1, '应当只探一次 /models');
+    assert.match(String(fh.calls[0].url), /\/v1\/models$/, '/models 端点由 chat/completions 推导');
+    assert.equal(res.status, 400);
+    assert.match(res.body.message, /模型名在网关侧不存在/);
+    assert.match(res.body.message, /only-this-one/, '必须把可用模型列出来');
+    assert.deepEqual(readLlmSettings(), before, '校验失败必须回滚，不能把跑不通的配置落盘');
+  } finally { fh.restore(); }
+});
+
+test('PUT /api/settings/llm：/models 全部命中 ⇒ 正常保存', async () => {
+  const app = createApp();
+  const fh = mockFetch(() => modelsOk(['ok-a', 'ok-w', 'ok-r']));
+  try {
+    const res = await request(app, 'PUT', '/api/settings/llm', {
+      apiBase: 'https://gw.example.com/v1/chat/completions',
+      apiKey: 'sk-softcheck-2',
+      models: { analyst: 'ok-a', writer: 'ok-w', reviewer: 'ok-r' },
+    });
+    assert.equal(res.status, 200);
+    assert.deepEqual(readLlmSettings().models, { analyst: 'ok-a', writer: 'ok-w', reviewer: 'ok-r' });
+  } finally { fh.restore(); }
+});
+
+test('PUT /api/settings/llm：网关不实现 /models（404/网络错误）⇒ 一律放行', async () => {
+  const app = createApp();
+  for (const handler of [
+    () => ({ ok: false, status: 404, json: async () => ({}) }),
+    () => { throw new Error('ECONNREFUSED'); },
+  ]) {
+    const fh = mockFetch(handler);
+    try {
+      const res = await request(app, 'PUT', '/api/settings/llm', {
+        apiBase: 'https://gw.example.com/v1/chat/completions',
+        apiKey: 'sk-softcheck-3',
+        models: { analyst: 'free-a', writer: 'free-w', reviewer: 'free-r' },
+      });
+      assert.equal(res.status, 200, '拿不准就不能拦（自建网关常不实现 /models）');
+    } finally { fh.restore(); }
+  }
+});
+
 test('applyLlmSettingsToEnv：force=false 不覆盖已有 env；force=true 覆盖并清空', () => {
   const prevBase = process.env.AI_REPORT_API_BASE;
   const prevModel = process.env.AI_REPORT_MODEL_1;
