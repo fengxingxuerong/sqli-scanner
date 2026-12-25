@@ -100,6 +100,10 @@ curl -s http://127.0.0.1:4567/api/openapi.json
   - 归属进程还活着且未过期 ⇒ 回 `ENGINE_BUSY` 且 `retryable: true`，请用**同一个键**稍后重试（换键会真的扫两遍）；
   - 进程已死/已过期 ⇒ 先按声明的 `startedAt` 到台账认领那次可能已启动的扫描（同 URL、5s 容差），
     认到就补成 ready 并 `reused: true`；认不到才重新 start。
+  - **幽灵记录兜底**：ready 记录里的 `scanId` 若在内存与台账都查不到，且记录已老过 10 分钟
+    （`phantomAfterMs`），才判定「扫描确实没了」并重扫替换，返回里带 `replacedPhantom: true`；
+    新鲜记录一律信任——多开一个 MCP 进程时，对方刚 start、台账尚未归档是正常状态，
+    这时重扫才是 bug。
 - `run_scan.authProfile` / `preflight.authProfile` 支持 `bearer/header/cookie/basic/digest`：前三种进显式请求形态（cookie/header 仍可被识别为注入点），basic/digest 进 `config.auth`（Digest 走挑战-重放）。密码/Token 不回显；非法类型、空 token、头名/值换行在启动前报 `INVALID_PARAM`。
 - `run_scan.request` / `preflight.request` 接收 Burp/curl 原始 HTTP 请求：`Host` 补 URL、`Cookie` 拆 cookieParams、`Content-Length` 由传输层重算；表单/multipart 原始 body 原样留给基线，显式 `url/method/body` 优先。`url` 与 `request` 至少给一个。
 - `preflight` 使用声明的 method/body/headers/cookie 发送基线请求；POST 不会被替换成 GET。`authProfile` 的 basic/digest 也会带到这条基线。
