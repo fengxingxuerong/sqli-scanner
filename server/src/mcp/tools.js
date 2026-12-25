@@ -281,6 +281,7 @@ async function startScanOnce(ctx, key, target, sanitized, url) {
     // 去台账认领那次扫描，别把同一目标再扫一遍。
     return ctx.idempotencyStore.run(key, target, () => ctx.scanManager.start(sanitized), {
       adopt: (sinceIso) => adoptRecentScan(url, sinceIso),
+      exists: (scanId) => scanStillExists(ctx, scanId),
     });
   }
   const prior = ctx.idempotency.get(key);
@@ -293,6 +294,27 @@ async function startScanOnce(ctx, key, target, sanitized, url) {
   const scanId = await ctx.scanManager.start(sanitized);
   ctx.idempotency.set(key, { scanId, target });
   return { scanId, reused: false };
+}
+
+/**
+ * [D357] 复用前确认 scanId 还活着：先看内存（在途/已退役但仍在册），再查台账（已归档）。
+ * 台账读失败时**保守当作存在**——宁可让调用方看到一次 SCAN_NOT_FOUND，也不能因为读不到台账
+ * 就把同一目标重扫一遍（幂等键的价值就是不重复扫）。
+ * @param {object} ctx
+ * @param {string} scanId
+ * @returns {Promise<boolean>}
+ */
+async function scanStillExists(ctx, scanId) {
+  try {
+    if (ctx.scanManager && typeof ctx.scanManager.status === 'function' && ctx.scanManager.status(scanId)) return true;
+  } catch {
+    return true; // 引擎异常时同样保守处理
+  }
+  try {
+    return (listScans(200) || []).some((r) => r && r.scanId === scanId);
+  } catch {
+    return true;
+  }
 }
 
 /**

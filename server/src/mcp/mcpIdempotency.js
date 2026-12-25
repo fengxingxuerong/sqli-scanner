@@ -29,16 +29,22 @@ import { AppError, ErrorCode } from '../core/errors.js';
 const DEFAULT_DIR = fileURLToPath(new URL('../../data/mcp-idempotency', import.meta.url));
 const KEY_MAX = 128;
 const DEFAULT_CLAIM_TTL_MS = 120_000;
+// 「幽灵记录」判定门槛：记录里的 scanId 在内存与台账都查不到，且记录已老过这个时长，才允许重扫。
+// 取 10 分钟是为了避开「另一个 MCP 进程刚启动扫描、台账还没归档」的正常窗口。
+const DEFAULT_PHANTOM_AFTER_MS = 600_000;
 
 /**
- * @param {{dir?: string, timeoutMs?: number, staleMs?: number, claimTtlMs?: number}} [opts]
- * @returns {{dir: string, run: (key: string, target: string, start: () => Promise<string>, o?: {adopt?: (sinceIso: string) => Promise<string|null>}) => Promise<{scanId: string, reused: boolean, adopted?: boolean}>}}
+ * @param {{dir?: string, timeoutMs?: number, staleMs?: number, claimTtlMs?: number, phantomAfterMs?: number}} [opts]
+ * @returns {{dir: string, run: (key: string, target: string, start: () => Promise<string>,
+ *   o?: {adopt?: (sinceIso: string) => Promise<string|null>, exists?: (scanId: string) => Promise<boolean>|boolean}) =>
+ *   Promise<{scanId: string, reused: boolean, adopted?: boolean, replacedPhantom?: boolean}>}}
  */
 export function createMcpIdempotencyStore(opts = {}) {
   const dir = opts.dir || process.env.SQLI_MCP_IDEMPOTENCY_DIR || DEFAULT_DIR;
   const timeoutMs = opts.timeoutMs && opts.timeoutMs > 0 ? opts.timeoutMs : 30_000;
   const staleMs = opts.staleMs && opts.staleMs > 0 ? opts.staleMs : 120_000;
   const claimTtlMs = opts.claimTtlMs && opts.claimTtlMs > 0 ? opts.claimTtlMs : DEFAULT_CLAIM_TTL_MS;
+  const phantomAfterMs = opts.phantomAfterMs && opts.phantomAfterMs > 0 ? opts.phantomAfterMs : DEFAULT_PHANTOM_AFTER_MS;
 
   return {
     dir,
@@ -51,7 +57,7 @@ export function createMcpIdempotencyStore(opts = {}) {
       const lock = join(dir, `${keyHash}.lock`);
       return withFileLockAsync(
         lock,
-        () => executeLocked({ file, keyHash, targetHash, start, adopt: o.adopt, claimTtlMs }),
+        () => executeLocked({ file, keyHash, targetHash, start, adopt: o.adopt, exists: o.exists, claimTtlMs, phantomAfterMs }),
         { timeoutMs, staleMs },
       );
     },
@@ -61,16 +67,28 @@ export function createMcpIdempotencyStore(opts = {}) {
 /**
  * 临界区本体：有 ready 记录直接复用；有未落定的 claim 先判定归属；都没有才真正 start。
  * @param {{file: string, keyHash: string, targetHash: string, start: () => Promise<string>,
- *          adopt?: (sinceIso: string) => Promise<string|null>, claimTtlMs: number}} p
- * @returns {Promise<{scanId: string, reused: boolean, adopted?: boolean}>}
+ *          adopt?: (sinceIso: string) => Promise<string|null>,
+ *          exists?: (scanId: string) => Promise<boolean>|boolean, claimTtlMs: number,
+ *          phantomAfterMs: number}} p
+ * @returns {Promise<{scanId: string, reused: boolean, adopted?: boolean, replacedPhantom?: boolean}>}
  */
-async function executeLocked({ file, keyHash, targetHash, start, adopt, claimTtlMs }) {
+async function executeLocked({ file, keyHash, targetHash, start, adopt, exists, claimTtlMs, phantomAfterMs }) {
   const prior = readRecord(file, keyHash);
   if (prior) {
     if (prior.targetHash !== targetHash) {
       throw new AppError(ErrorCode.INVALID_PARAM, 'idempotencyKey 已绑定其他目标；换目标请换键');
     }
-    if (prior.state === 'ready') return { scanId: prior.scanId, reused: true };
+    if (prior.state === 'ready') {
+      // [2026-12-25] 幽灵记录兜底：记录里的 scanId 可能已经不存在（进程崩溃在归档之前、
+      // 台账被清理、报告目录被删）。把死 id 一直返回给调用方，等于让 wait_for_scan 永远 404。
+      // 存在性判据由调用方注入；没注入就保持旧行为（默认信任记录）。
+      if (!exists || (await exists(prior.scanId))) return { scanId: prior.scanId, reused: true };
+      // 查不到不等于没了：多开一个 MCP 进程时，对方刚 start、台账还没归档，本进程内存也看不到。
+      // 所以只在记录**足够老**时才判定为幽灵并重扫；新鲜记录继续信任（宁可按旧 id 走，也不重扫）。
+      if (!isStaleRecord(prior, phantomAfterMs)) return { scanId: prior.scanId, reused: true };
+      const replaced = await startAndRecord({ file, keyHash, targetHash, start });
+      return { ...replaced, replacedPhantom: true };
+    }
     const fromClaim = await resolveClaim({ file, keyHash, targetHash, prior, adopt, claimTtlMs });
     if (fromClaim) return fromClaim;
   }
@@ -157,6 +175,13 @@ function busyError(pid, ageSec) {
   );
   /** @type {any} */ (err).retryable = true;
   return /** @type {any} */ (err);
+}
+
+/** 记录是否老到可以判为幽灵（createdAt 不可解析时按「不老」处理，宁可复用不重扫）。 */
+function isStaleRecord(record, phantomAfterMs) {
+  const created = Date.parse(String(record.createdAt || ''));
+  if (!Number.isFinite(created)) return false;
+  return Date.now() - created >= phantomAfterMs;
 }
 
 /** 进程存活探测：EPERM 说明进程在、只是没权限发信号，同样算活。 */

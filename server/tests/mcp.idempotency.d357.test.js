@@ -268,3 +268,59 @@ test('[D357] 工具层：崩溃 claim 会被台账认领，不再把同一目标
   assert.equal(out.scanId, 'scan-from-ledger');
   assert.equal(out.reused, true);
 });
+
+/** 手工造一条 ready 记录（模拟「记录还在、扫描已经没了」的幽灵）。 */
+function writeReady(dir, key, target, { scanId, ageMin }) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(claimPath(dir, key), JSON.stringify({
+    version: 2,
+    keyHash: hash(key),
+    targetHash: hash(target),
+    state: 'ready',
+    scanId,
+    createdAt: new Date(Date.now() - ageMin * 60_000).toISOString(),
+  }), 'utf8');
+}
+
+test('[D357] 记录刚写、别的进程还看不见 ⇒ 仍然复用，不重扫', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/fresh?id=1';
+  writeReady(dir, 'fresh-key', target, { scanId: 'scan-fresh', ageMin: 1 });
+  let starts = 0;
+  const r = await store.run('fresh-key', target, async () => { starts += 1; return 'scan-new'; }, {
+    exists: () => false, // 模拟：本进程内存没有、台账也还没归档
+  });
+  assert.equal(starts, 0, '刚写的记录必须信任——否则多开一个 MCP 进程就会重复扫');
+  assert.equal(r.scanId, 'scan-fresh');
+  assert.equal(r.reused, true);
+});
+
+test('[D357] 老记录指向的扫描确实没了 ⇒ 才重扫并替换，标记 replacedPhantom', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/phantom?id=1';
+  writeReady(dir, 'phantom-key', target, { scanId: 'scan-ghost', ageMin: 30 });
+  let starts = 0;
+  const r = await store.run('phantom-key', target, async () => { starts += 1; return 'scan-reborn'; }, {
+    exists: () => false,
+  });
+  assert.equal(starts, 1);
+  assert.equal(r.scanId, 'scan-reborn');
+  assert.equal(r.reused, false);
+  assert.equal(r.replacedPhantom, true);
+  const text = readFileSync(claimPath(dir, 'phantom-key'), 'utf8');
+  assert.match(text, /"scanId":"scan-reborn"/);
+  assert.match(text, /"state":"ready"/);
+});
+
+test('[D357] 存在性判据说有 ⇒ 老实复用', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/alive?id=1';
+  writeReady(dir, 'alive-key', target, { scanId: 'scan-alive', ageMin: 30 });
+  let starts = 0;
+  const r = await store.run('alive-key', target, async () => { starts += 1; return 'nope'; }, {
+    exists: async () => true,
+  });
+  assert.equal(starts, 0);
+  assert.equal(r.scanId, 'scan-alive');
+  assert.equal(r.reused, true);
+});
