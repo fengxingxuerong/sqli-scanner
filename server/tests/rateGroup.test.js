@@ -49,20 +49,25 @@ describe('[rateGroup] forScan 共享桶', () => {
     assert.equal(c.buckets.get('grp-1'), bucketA, '同组再建桶时不得重置已有桶对象');
   });
 
-  test('★共享是真的：A 消耗令牌后 B 的桶 tokens 同步变少', async () => {
+  // [2026-12-25] 旧写法比 tokens 浮点数（after2 < after1）在 CI 上会飘：桶按 rate/s 连续补令牌，
+  // 两次请求若间隔 100ms（Windows 跑者常见），补回来的令牌正好抹平一次消耗，断言随机变红。
+  // 改成**可观测的阻塞**：rate=2 时先用 A 把 2 个令牌打空，再用 B 发一个请求——
+  // 若两视图共享同一个桶，B 必须等补令牌（≥250ms）；若是各限各的，B 起步就是满桶、立刻返回。
+  test('★共享是真的：A 把桶打空后，B 必须等补令牌（不是各限各的）', async () => {
     const c = new HttpClient();
-    const a = c.forScan('scan-a', 10, 'grp-2');
-    const b = c.forScan('scan-b', 10, 'grp-2');
+    const a = c.forScan('scan-a', 2, 'grp-2');
+    const b = c.forScan('scan-b', 2, 'grp-2');
     const bucket = c.buckets.get('grp-2');
     assert.ok(bucket);
-    // 先跑一次让桶进入稳定态（初始 tokens = capacity = rate）
-    await a.request({ method: 'GET', url: `${baseUrl}/x` });
-    const after1 = bucket.tokens;
+    // capacity = rate = 2：两次立刻发完，桶降到 0 附近
+    await a.request({ method: 'GET', url: `${baseUrl}/x1` });
+    await a.request({ method: 'GET', url: `${baseUrl}/x2` });
+    const t0 = Date.now();
     await b.request({ method: 'GET', url: `${baseUrl}/y` });
-    const after2 = bucket.tokens;
+    const waited = Date.now() - t0;
     assert.ok(
-      after2 < after1,
-      `两个视图必须共扣同一个桶：A 之后 ${after1} → B 之后 ${after2}（没减少 = 各限各的）`,
+      waited >= 250,
+      `共享桶下 B 应当等补令牌（rate=2 ⇒ 约 500ms），实测只等了 ${waited}ms —— 说明各限各的桶`,
     );
   });
 
