@@ -95,7 +95,11 @@ curl -s http://127.0.0.1:4567/api/openapi.json
 - `run_scan.budget` 的 `ratePerSec/concurrency/requestConcurrency/totalTimeoutMs` 走真实 `sanitizeStart`；与 top-level 总超时冲突会报 `INVALID_PARAM`。`maxRequests` 尚未实现，工具不暴露。
 - `run_scan.idempotencyKey` 在同机跨 MCP 进程/重启范围复用同一 `scanId`；同键换目标报 `INVALID_PARAM`，
   不静默返回旧目标结果。索引落 `server/data/mcp-idempotency/`（键/目标只存 SHA-256），
-  跨主机/NFS 不承诺；崩溃窗口见 [D357 §2.3](D357-Agent-first契约验证.md)。
+  跨主机/NFS 不承诺。**两阶段落盘（2026-12-25）**：start 之前先写 `state=starting` 的占用声明（含 pid），
+  成功后才改写 `state=ready`。因此中途崩溃不会静默重扫：
+  - 归属进程还活着且未过期 ⇒ 回 `ENGINE_BUSY` 且 `retryable: true`，请用**同一个键**稍后重试（换键会真的扫两遍）；
+  - 进程已死/已过期 ⇒ 先按声明的 `startedAt` 到台账认领那次可能已启动的扫描（同 URL、5s 容差），
+    认到就补成 ready 并 `reused: true`；认不到才重新 start。
 - `run_scan.authProfile` / `preflight.authProfile` 支持 `bearer/header/cookie/basic/digest`：前三种进显式请求形态（cookie/header 仍可被识别为注入点），basic/digest 进 `config.auth`（Digest 走挑战-重放）。密码/Token 不回显；非法类型、空 token、头名/值换行在启动前报 `INVALID_PARAM`。
 - `run_scan.request` / `preflight.request` 接收 Burp/curl 原始 HTTP 请求：`Host` 补 URL、`Cookie` 拆 cookieParams、`Content-Length` 由传输层重算；表单/multipart 原始 body 原样留给基线，显式 `url/method/body` 优先。`url` 与 `request` 至少给一个。
 - `preflight` 使用声明的 method/body/headers/cookie 发送基线请求；POST 不会被替换成 GET。`authProfile` 的 basic/digest 也会带到这条基线。
@@ -139,9 +143,26 @@ curl -s http://127.0.0.1:4567/api/openapi.json
 | 未发布 npm 包 | `package.json` / `server/package.json` 都是 `private: true`；`npx sqli-scanner` 现在拿不到 | **技术侧已就绪（[D182]）**：`files: ["bin/","src/","index.js"]` 让 tarball 从 **27.1 MB → 1.14 MB**，`node scripts/pack-check.mjs` 会打包并解包真跑（`--help` + 离线直连扫描命中 3 条）。剩下的是发版决策（改 `private: false` + `npm publish`） |
 | 无公共镜像 | 只有本地 `Dockerfile` / `docker-compose.yml`，没推 GHCR | 与 npm 发布同一批做，二者都属「分发通道」 |
 | 协议面宿主矩阵（**D252 已覆盖**） | `npm run mcp:compat` 真 spawn stdio 跑 14 个客户端画像，**14/14**；修前 11/14，实测抓出三处不兼容（空能力面回 error / `id:null` 挂死 / 通知误回响应）并已修 | 回归由收口清单、CI、ci-local、pre-commit 四处守着；证据 `docs/mcp-compat-baseline-11of14.txt` |
-| **真机宿主装载仍未实测** | **部分完成（1/3）**：2026-12-25 在 **TRAE CN 3.4.38（Windows）** 上真机装载成功，详见 §六 | 还差 Claude Code 插件、Cursor 两家的真机记录；需要装对应宿主客户端 |
+| **真机宿主装载仍未实测** | **2/3**：TRAE CN 3.4.38（GUI）与 Claude Code 2.1.228（CLI，MCP 层 Connected）均已真机记录，详见 §六 | 只剩 Cursor；另 Claude Code 的 agent 层需本机模型代理 `127.0.0.1:8899` 起着 |
 
 ## 六、真机装载记录
+
+### 2026-12-25 · Claude Code 2.1.228（Windows CLI）· MCP 层 Connected，agent 层受阻
+
+| 项 | 值 |
+| --- | --- |
+| 宿主 | Claude Code CLI `2.1.228`（`%APPDATA%\npm\claude.cmd`，非 GUI） |
+| 装载方式 | `claude mcp add --scope user sqli-scanner node "D:\projects\sqli-scanner\server\bin\cli.js" mcp` |
+| 握手结果 | `claude mcp list` → `sqli-scanner: node D:\…\cli.js mcp - √ Connected`（健康检查会真 spawn 并完成 MCP 握手） |
+| agent 层 | **受阻**：本机 `~/.claude/settings.json` 把 `ANTHROPIC_BASE_URL` 指向 `http://127.0.0.1:8899`（模型名 `deepseek-v4-flash-0731`），该代理当前没起 → `API Error: Connection refused`。这与 MCP 无关 |
+
+两条真机才知道的事：
+
+1. **项目级 `.mcp.json` 用相对路径时，`claude mcp list` 显示 `⏸ Pending approval`**（需要在交互式 `claude` 里信任一次），
+   而 user 作用域 + **绝对路径**可无交互直接 `√ Connected`。同一台机器、同一个服务器，差别只在
+   「路径是否绝对 + 作用域是否需信任」。这解释了文档 §二 那句「换成绝对路径是最常见的装不上原因」。
+2. 同时存在 user 与 project 两个同名定义时，`mcp list` 会报 `[Conflicting scopes]` 诊断（两个 endpoint 写法不同但指向同一文件）。
+   按需二选一：`claude mcp remove sqli-scanner -s user` 或 `-s project`；本次为留下「无交互即可用」的证据，保留了 user 作用域。
 
 ### 2026-12-25 · TRAE CN 3.4.38（Windows）· 成功
 

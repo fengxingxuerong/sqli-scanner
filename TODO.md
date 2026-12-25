@@ -746,11 +746,22 @@ Worker 模式默认关闭、MCP 未接、按 scanId 利用不继承扫描会话�
   SHA-256；`withFileLockAsync` 串行化「查记录 → start → 写记录」，两个真实 Node 子进程同键
   并发只有一个真正 start。新增 `mcp.idempotency.d357.test.js` 5 例。
 
-**边界**：同机文件锁只覆盖共享文件系统，跨主机/NFS 不承诺；进程在「引擎已启动、幂等记录
-未落盘」之间崩溃的窗口仍会重复 start 一次（彻底消除需引擎持久化事务/JobStore 原子创建）；
-真实宿主 GUI 装载 **1/3**（2026-12-25 TRAE CN 3.4.38 真机成功：12 工具全列出、宿主 agent 真调
-`list_scans` 返回 20 条，记录见 [docs/agent-装载.md §六](docs/agent-装载.md)），
-Claude Code 插件与 Cursor 两家仍缺；这些完成前 D357 不关闭。
+**已完成（第七批 · 2026-12-25）：两阶段记录，关掉「start 完、记录未落盘」的崩溃窗口**：
+
+- 先写 `state=starting` 的占用声明（pid + startedAt）再 start，成功后才改写 `state=ready`；
+  start 抛错则删掉声明，保证同键能立刻重来（不留半截状态挡路）。
+- 遇到残留声明时不再默认重扫：归属进程活着且未过期 ⇒ `ENGINE_BUSY` + `retryable: true`，
+  提示「用同一个键稍后重试，换键会真的扫两遍」；进程已死/过期 ⇒ 按声明的 `startedAt`
+  去台账认领（同 URL、5s 容差），认到补成 ready 并 `reused: true`，认不到才重新 start。
+- 判据：`mcp.idempotency.d357.test.js` 由 5 例增至 **10 例**，新增「start 抛错不留 claim」、
+  「活进程 claim ⇒ ENGINE_BUSY 且 start 未调用」、「死进程 + 认领命中 ⇒ 复用且不重启」、
+  「死进程 + 认领未命中 ⇒ 才允许重启并覆盖」、「**工具层经真实台账认领**」。
+
+**边界**：同机文件锁只覆盖共享文件系统；认领依赖台账行已落盘（归档有延迟时可能认不回，
+此时退回重新 start——窗口从「整段 start 过程」缩到「崩溃那一瞬」）；彻底消除仍需引擎侧
+持久化事务/JobStore 原子创建；真实宿主 GUI 装载 **2/3**（2026-12-25 TRAE CN 3.4.38 GUI 成功 +
+Claude Code 2.1.228 CLI 的 MCP 层 `√ Connected`，记录见 [docs/agent-装载.md §六](docs/agent-装载.md)），
+Cursor 与 Claude Code 插件仍缺；这些完成前 D357 不关闭。
 
 **验证**：官方 `npm test` 口径 **4582 tests / 4576 pass / 0 fail / 6 skipped**（263.5s）；
 `gate:fast` **26/26、298.5s**；facts 重采后 badge 5167、服务端 4582/4576，`facts:check` / `readme:check` 通过。
