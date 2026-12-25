@@ -748,7 +748,9 @@ Worker 模式默认关闭、MCP 未接、按 scanId 利用不继承扫描会话�
 
 **边界**：同机文件锁只覆盖共享文件系统，跨主机/NFS 不承诺；进程在「引擎已启动、幂等记录
 未落盘」之间崩溃的窗口仍会重复 start 一次（彻底消除需引擎持久化事务/JobStore 原子创建）；
-三个真实宿主 GUI 装载仍未交付；这些完成前 D357 不关闭。
+真实宿主 GUI 装载 **1/3**（2026-12-25 TRAE CN 3.4.38 真机成功：12 工具全列出、宿主 agent 真调
+`list_scans` 返回 20 条，记录见 [docs/agent-装载.md §六](docs/agent-装载.md)），
+Claude Code 插件与 Cursor 两家仍缺；这些完成前 D357 不关闭。
 
 **验证**：官方 `npm test` 口径 **4582 tests / 4576 pass / 0 fail / 6 skipped**（263.5s）；
 `gate:fast` **26/26、298.5s**；facts 重采后 badge 5167、服务端 4582/4576，`facts:check` / `readme:check` 通过。
