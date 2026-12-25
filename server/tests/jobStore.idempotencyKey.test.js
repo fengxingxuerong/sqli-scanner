@@ -76,11 +76,14 @@ test('[D357] 旧任务仍在跑：rebind 也不许抢', (t) => {
 test('[D357] 旧任务已结束：rebind 可回收，键改绑新任务', (t) => {
   withLedger(t);
   const keyHash = hashIdempotencyKey(KEY);
-  claimJobWithKey({ jobId: 'job-1', target: URL_A, keyHash });
+  // 两条 start 用**同一个 now** 写：强制 startedAt 完全相同，复现 CI 上的同毫秒场景
+  // （曾经因为 findBoundByKey 用 `>` 比较，同毫秒时会一直指回旧 jobId）
+  const T = Date.parse('2026-01-01T00:00:00.000Z');
+  claimJobWithKey({ jobId: 'job-1', target: URL_A, keyHash, now: T });
   recordJobFinish({ jobId: 'job-1', status: 'error', error: 'start-failed' });
-  const r = claimJobWithKey({ jobId: 'job-2', target: URL_A, keyHash, rebind: true });
+  const r = claimJobWithKey({ jobId: 'job-2', target: URL_A, keyHash, rebind: true, now: T });
   assert.equal(r.ok, true);
-  assert.equal(findJobByKeyHash(keyHash)?.jobId, 'job-2');
+  assert.equal(findJobByKeyHash(keyHash)?.jobId, 'job-2', '同毫秒时必须取后插入的那条');
 });
 
 test('[D357] 账本里只有哈希，没有原始键与查询串', (t) => {

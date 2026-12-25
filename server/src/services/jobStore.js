@@ -421,7 +421,9 @@ function findBoundByKey(jobs, keyHash) {
   let best = null;
   for (const job of jobs.values()) {
     if (job.keyHash !== keyHash) continue;
-    if (!best || String(job.startedAt) > String(best.startedAt)) best = job;
+    // 用 >= 而不是 >：同一毫秒内 rebind 过两条时，ISO 时间戳会完全相同，
+    // 此时必须取**后插入**的那条（Map 迭代顺序 = 日志顺序），否则重启后又指回旧 jobId。
+    if (!best || String(job.startedAt) >= String(best.startedAt)) best = job;
   }
   return best;
 }
