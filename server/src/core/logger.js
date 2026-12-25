@@ -134,7 +134,16 @@ const LOG_PATH = NO_FILE_LOG ? null : resolveLogPath();
 // 日志器：控制台 + 文件（warn 级别以上落盘）
 // [P0-FIX] 文件日志加轮转：maxsize 10MB × maxFiles 5，防止长驻进程日志无界增长
 // [D423] 控台传输单独持引用：-v/--verbose 只调它，文件日志固定 warn 不受影响
-const consoleTransport = new winston.transports.Console();
+// [2026-12-25] MCP stdio 下 stdout 是**协议通道**（一行一个 JSON-RPC），日志混进去会把分帧撑坏
+// ——真机上这会表现为宿主侧「解析失败」，而本进程看起来一切正常。之前注释写「logger 已是 stderr」
+// 并不成立：winston 的 Console 默认写 stdout。这里按运行形态判定：argv 带 `mcp` 或显式
+// SQLI_LOG_STDERR=1 时，把所有级别都改投 stderr。
+const MCP_STDIO_MODE = process.env.SQLI_LOG_STDERR === '1' || process.argv.slice(2).includes('mcp');
+const consoleTransport = new winston.transports.Console(
+  MCP_STDIO_MODE
+    ? { stderrLevels: ['error', 'warn', 'info', 'http', 'verbose', 'debug', 'silly'] }
+    : {},
+);
 const transports = [consoleTransport];
 if (LOG_PATH) {
   const fileTransport = new winston.transports.File({
