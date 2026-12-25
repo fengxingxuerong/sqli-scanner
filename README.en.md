@@ -12,6 +12,16 @@ Scheduled CI runs cover the live WAF jobs and the acceptance suite (including si
 
 ---
 
+## Contents
+
+- [Why this exists](#why-this-exists) · [Quick start](#quick-start) · [Report contents](#report-contents)
+- [What it detects](#what-it-detects) · [Supported databases by evidence tier](#supported-databases-by-evidence-tier) · [Injection points](#injection-points)
+- [WAF handling](#waf-handling) · [How the claims are verified](#how-the-claims-are-verified) · [Where the numbers live](#where-the-numbers-live)
+- [Repository layout](#repository-layout) · [Contributing](#contributing) · [License](#license)
+- 中文文档：[README.md](README.md) · 文档总索引：[docs/INDEX.md](docs/INDEX.md)
+
+---
+
 ## Why this exists
 
 Most SQL injection tooling is built for one audience: an operator sitting at a terminal.
@@ -137,7 +147,7 @@ dictionary type and is marked for manual review in the report.
 
 ---
 
-## Supported databases — by evidence tier
+## Supported databases by evidence tier
 
 Counts are deliberately not stated here. What matters is **how strong the evidence is**, and the
 tier of every dialect is maintained in one place in the code (`server/src/engine/dbmsEvidence.js`)

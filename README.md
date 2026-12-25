@@ -1,6 +1,7 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5677%20passing-brightgreen)](#测试)[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
+[![Tests](https://img.shields.io/badge/tests-5677%20passing-brightgreen)](#测试)
+[![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
 > CI 的定时任务运行 WAF 真机链与验收门禁（含六个外部裁判）；其余前后端检查运行于 Push/PR 和手动触发。
@@ -9,6 +10,18 @@
 **简体中文** | [English](README.en.md)
 
 一键式 SQL 注入检测工具 —— Web 面板 / 桌面壳 / CLI 三端，**扫完即出可进 CI 的全套交付件**（SARIF 2.1.0 + CVSS/CWE + 授权声明清单 + 退出码 `0/1/2`）。无需记忆命令行参数，打开浏览器即可使用。
+
+## 目录
+
+- [下载即用](#下载即用) · [界面预览](#界面预览) · [快速开始](#快速开始)
+- 用法：[扫描目标范围](#扫描目标范围) · [支持的注入与漏洞类型](#支持的注入与漏洞类型) · [报告输出格式](#报告输出格式) · [功能](#功能)
+- 接口：[命令](#命令) · [CLI 能力速查（按用途分组）](#cli-能力速查按用途分组) · [后端 API](#后端-api) · [环境变量](#环境变量)
+- 运维：[部署安全基线](#部署安全基线2026-09-17-起fail-closed) · [桌面版（Tauri）引擎连接](#桌面版tauri引擎连接2026-09-17-起)
+- 质量：[测试](#测试) · [项目状态](#项目状态) · [验证与边界](#验证与边界)
+- [文档导航](docs/INDEX.md) · [贡献](#贡献) · [许可](#许可)
+
+> 想先看「这些数字怎么来的」：直接读 [验证与边界](#验证与边界) 与 [MAINTAINERS.md](MAINTAINERS.md)；
+> 想接手开发：读 [新人接手最小路径](docs/新人接手最小路径.md)。
 
 ## 下载即用
 
@@ -444,3 +457,9 @@ npm run test:all
 ## 贡献
 
 详见 [CONTRIBUTING.md](CONTRIBUTING.md) — 包含项目结构、开发环境、代码规范、引擎架构要点和提交规范。
+更完整的文档入口在 [docs/INDEX.md](docs/INDEX.md)（按「设计 / 实测口径 / 对标 / 归档」分类）。
+
+## 许可
+
+[MIT](LICENSE)。仅限在**已获得授权**的环境中用于安全测试；未授权扫描、测试或数据提取可能违反法律法规，
+使用者自行承担全部责任（详见应用内首次启动的授权声明与 [SECURITY.md](SECURITY.md)）。

@@ -1,15 +1,16 @@
 # docs 导航索引
 
-> 由 `node scripts/gen-docs-index.mjs` 生成（2026-12-02），
-> 覆盖 docs/ 下 76 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
+> 由 `node scripts/gen-docs-index.mjs` 生成（2026-12-25），
+> 覆盖 docs/ 下 79 篇 md。文档增删后重跑即可；标题取各文件的一级标题。
 
-## 其它（专题笔记与过程记录）（22）
+## 其它（专题笔记与过程记录）（23）
 
 - [AI-网关-runbook.md](./AI-%E7%BD%91%E5%85%B3-runbook.md) — AI 报告网关 Runbook（本地 LLM 网关 × ReportAI 流水线）
 - [Bearer令牌续期.md](./Bearer%E4%BB%A4%E7%89%8C%E7%BB%AD%E6%9C%9F.md) — Bearer/Token 自动续期（长扫描的会话维持）
 - [CI-集成.md](./CI-%E9%9B%86%E6%88%90.md) — 在 CI 里用 sqli-scanner 当 SQLi 门禁
 - [GitHub同类项目对比与优化路线-2026-12-02.md](./GitHub%E5%90%8C%E7%B1%BB%E9%A1%B9%E7%9B%AE%E5%AF%B9%E6%AF%94%E4%B8%8E%E4%BC%98%E5%8C%96%E8%B7%AF%E7%BA%BF-2026-12-02.md) — GitHub 同类项目对比与优化路线（2026-12-02）
 - [ReDoS-审计-2026-11-02.md](./ReDoS-%E5%AE%A1%E8%AE%A1-2026-11-02.md) — ReDoS 审计 —— 检测器正则的灾难性回溯面（D232）
+- [ReportAI-人在回路边界-D368.md](./ReportAI-%E4%BA%BA%E5%9C%A8%E5%9B%9E%E8%B7%AF%E8%BE%B9%E7%95%8C-D368.md) — ReportAI 人在回路边界（D368）
 - [agent-装载.md](./agent-%E8%A3%85%E8%BD%BD.md) — 在 AI 代理宿主里装载 sqli-scanner（D175）
 - [blackbox-lab-已知问题与修复记录.md](./blackbox-lab-%E5%B7%B2%E7%9F%A5%E9%97%AE%E9%A2%98%E4%B8%8E%E4%BF%AE%E5%A4%8D%E8%AE%B0%E5%BD%95.md) — 黑盒评测：已知问题与修复记录
 - [ci-439-upload-evidence-2026-11-15.md](./ci-439-upload-evidence-2026-11-15.md) — #439 / #445 CI 日志取证 · 2026-11-15
@@ -40,14 +41,15 @@
 - [D356-多Worker租约与配额验证.md](./D356-%E5%A4%9AWorker%E7%A7%9F%E7%BA%A6%E4%B8%8E%E9%85%8D%E9%A2%9D%E9%AA%8C%E8%AF%81.md) — D356-4 多 Worker 租约与全局配额验证
 - [D356-心跳过期回收验证.md](./D356-%E5%BF%83%E8%B7%B3%E8%BF%87%E6%9C%9F%E5%9B%9E%E6%94%B6%E9%AA%8C%E8%AF%81.md) — D356-3 心跳过期回收验证
 - [D356-扫描Worker进程隔离验证.md](./D356-%E6%89%AB%E6%8F%8FWorker%E8%BF%9B%E7%A8%8B%E9%9A%94%E7%A6%BB%E9%AA%8C%E8%AF%81.md) — D356-2 扫描执行 Worker 进程隔离验证
-- [D357-Agent-first契约验证.md](./D357-Agent-first%E5%A5%91%E7%BA%A6%E9%AA%8C%E8%AF%81.md) — D357 三批：Agent-first MCP 契约验证（2026-12-02）
+- [D357-Agent-first契约验证.md](./D357-Agent-first%E5%A5%91%E7%BA%A6%E9%AA%8C%E8%AF%81.md) — D357 六批：Agent-first MCP 契约验证（2026-12-02）
 - [udf-沙箱验证环境与边界.md](./udf-%E6%B2%99%E7%AE%B1%E9%AA%8C%E8%AF%81%E7%8E%AF%E5%A2%83%E4%B8%8E%E8%BE%B9%E7%95%8C.md) — UDF 接管：验证环境与边界（2026-09-18 起，如实说明，勿夸大）
 - [verification-2026-10-22-full-sweep.md](./verification-2026-10-22-full-sweep.md) — 全方面验证报告 · 2026-10-22（从头实跑，不引用历史结论）
 - [审计口径.md](./%E5%AE%A1%E8%AE%A1%E5%8F%A3%E5%BE%84.md) — 安全配置审计口径（`--audit`，D181）
 - [检测与定库-实测口径.md](./%E6%A3%80%E6%B5%8B%E4%B8%8E%E5%AE%9A%E5%BA%93-%E5%AE%9E%E6%B5%8B%E5%8F%A3%E5%BE%84.md) — 检测与定库：实测口径（真机靶场记录）
 
-## 设计文档与 PRD（为什么这么设计）（11）
+## 设计文档与 PRD（为什么这么设计）（13）
 
+- [D357-JobStore原子创建方案.md](./D357-JobStore%E5%8E%9F%E5%AD%90%E5%88%9B%E5%BB%BA%E6%96%B9%E6%A1%88.md) — D357 · 幂等键放进扫描创建的原子操作（JobStore）
 - [M2-列数探测加固-实施计划.md](./M2-%E5%88%97%E6%95%B0%E6%8E%A2%E6%B5%8B%E5%8A%A0%E5%9B%BA-%E5%AE%9E%E6%96%BD%E8%AE%A1%E5%88%92.md) — M2 列数探测加固：实施计划（含测试适配）
 - [blind_robust_design.md](./blind_robust_design.md) — 盲注判定鲁棒性增强（统计判定）增量设计
 - [dbms-fingerprint-refactor.md](./dbms-fingerprint-refactor.md) — 定库通道重构方案（DBMS Fingerprint Refactor）
@@ -58,6 +60,7 @@
 - [system_design_f19.md](./system_design_f19.md) — SQL 注入检测工具「sqli-scanner」— F-19 增量设计 + 任务分解（堆叠注入 Stacked Q…
 - [system_design_p2.md](./system_design_p2.md) — SQL 注入检测工具「sqli-scanner」— P2 增量设计 + 文件级任务分解
 - [system_design_second_order.md](./system_design_second_order.md) — 二阶注入（Second-order / Stored SQLi）检测 — 增量设计 + 任务分解
+- [渗透能力评估与优化路线图-2026-12-05.md](./%E6%B8%97%E9%80%8F%E8%83%BD%E5%8A%9B%E8%AF%84%E4%BC%B0%E4%B8%8E%E4%BC%98%E5%8C%96%E8%B7%AF%E7%BA%BF%E5%9B%BE-2026-12-05.md) — sqli-scanner 渗透能力评估与优化路线图（2026-12-05）
 - [统一探测判据-设计.md](./%E7%BB%9F%E4%B8%80%E6%8E%A2%E6%B5%8B%E5%88%A4%E6%8D%AE-%E8%AE%BE%E8%AE%A1.md) — 统一探测判据：设计（把「二分探测」的判据收敛到一处）
 
 ## WAF 真机对拍与绕过能力（对外口径的唯一来源）（11）
