@@ -139,4 +139,37 @@ curl -s http://127.0.0.1:4567/api/openapi.json
 | 未发布 npm 包 | `package.json` / `server/package.json` 都是 `private: true`；`npx sqli-scanner` 现在拿不到 | **技术侧已就绪（[D182]）**：`files: ["bin/","src/","index.js"]` 让 tarball 从 **27.1 MB → 1.14 MB**，`node scripts/pack-check.mjs` 会打包并解包真跑（`--help` + 离线直连扫描命中 3 条）。剩下的是发版决策（改 `private: false` + `npm publish`） |
 | 无公共镜像 | 只有本地 `Dockerfile` / `docker-compose.yml`，没推 GHCR | 与 npm 发布同一批做，二者都属「分发通道」 |
 | 协议面宿主矩阵（**D252 已覆盖**） | `npm run mcp:compat` 真 spawn stdio 跑 14 个客户端画像，**14/14**；修前 11/14，实测抓出三处不兼容（空能力面回 error / `id:null` 挂死 / 通知误回响应）并已修 | 回归由收口清单、CI、ci-local、pre-commit 四处守着；证据 `docs/mcp-compat-baseline-11of14.txt` |
-| **真机宿主装载仍未实测** | **未做**：Claude Code 插件与 Cursor 的真机装载、宿主版本号、信任弹窗都没跑过 | 需要真机装一次，把宿主版本与结果记进本文件；本仓 14 画像是协议字节仿真，**不能替代**真机 |
+| **真机宿主装载仍未实测** | **部分完成（1/3）**：2026-12-25 在 **TRAE CN 3.4.38（Windows）** 上真机装载成功，详见 §六 | 还差 Claude Code 插件、Cursor 两家的真机记录；需要装对应宿主客户端 |
+
+## 六、真机装载记录
+
+### 2026-12-25 · TRAE CN 3.4.38（Windows）· 成功
+
+这不是仿真：宿主是用户机器上真实安装并登录的 Trae，配置通过它的 UI 写入，工具由其自带 agent 实际调用。
+
+| 项 | 值 |
+| --- | --- |
+| 宿主 | TRAE CN 3.4.38（VS Code 系分支，设置 → MCP → 本地） |
+| 配置方式 | MCP 页 → `+ 添加` → **手动配置** → 粘贴下面这段 JSON → 确认 |
+| 本机特征 | 仓库路径含中文与全角括号（`C:\Users\Admin（无密码）\…`），`command` 用 PATH 上的 `node`，`args` 用**绝对路径** |
+| 握手结果 | 列表出现 `sqli-scanner` 并打绿勾，展开后 **12 个工具全部列出**（`run_scan` / `get_scan_status` / `wait_for_scan` / `get_findings` / `get_report` / `save_report` / `list_scans` / `stop_scan` / `pause_scan` / `resume_scan` / `preflight` / `sqlmap_scan`），描述与 `tools/list` 同源 |
+| 真实调用 | 新建任务只让它调 `list_scans`：宿主显示「已调用 1 次 MCP」，14s 后回答「返回了 20 条扫描记录（inFlight 为 0 条，recent 为 20 条）」——正是该工具的 `inFlight/recent` 契约字段 |
+
+```json
+{
+  "mcpServers": {
+    "sqli-scanner": {
+      "command": "node",
+      "args": ["D:\\projects\\sqli-scanner\\server\\bin\\cli.js", "mcp"]
+    }
+  }
+}
+```
+
+**这次真机验证到的两件事**（都是画象仿真测不到的）：中文/全角括号路径下 spawn 正常；
+宿主侧对 `tools/list` 的 `description` 是**原样透传**给模型看的，所以描述里的红线（证据口径、默认拒绝回环目标）
+会直接影响宿主行为——写描述时要当成产品文案，不是注释。
+
+**仍要注意**：Trae 默认继承系统环境变量，但没有替我们把 `SSRF_ALLOW_PRIVATE` 打开，所以对 `127.0.0.1`
+的扫描在宿主里同样会被拒（这是设计如此）；要用宿主扫本机靶场，需要在 `env` 里显式给
+`{"SSRF_ALLOW_PRIVATE": "1"}`，并且只对授权目标这么做。
