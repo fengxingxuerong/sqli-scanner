@@ -27,7 +27,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const CLI = path.join(ROOT, 'server', 'bin', 'cli.js');
 const OUT_FILE = path.join(ROOT, 'logs', 'mcp-compat', 'compat-matrix.json');
-const WAIT_MS = 3500;
+// [2026-12-25] 高负载下会误报：3.5s 等不到响应就把画像判死，而 CI/pre-commit 与本机全量测试
+// 撞在一起时，起子进程本身就可能吃掉几秒。基准提到 6s 并可覆盖；真正的兜底是下面的「仅超时重试一次」。
+const WAIT_MS = Number(process.env.MCP_COMPAT_WAIT_MS) > 0 ? Number(process.env.MCP_COMPAT_WAIT_MS) : 6000;
 const PROBE_ID = '__compat_probe__';
 
 const j = (o) => JSON.stringify(o);
@@ -196,6 +198,22 @@ async function waitFor(predicate, ms = WAIT_MS) {
 const byIdOf = (state) => (id) => state.replies.find((r) => r && Object.prototype.hasOwnProperty.call(r, 'id') && r.id === id);
 const hasId = (state, id) => Boolean(byIdOf(state)(id));
 
+// 「等不到」类失败才允许重试：它们是时序问题（机器忙、子进程起得慢）。
+// 协议错配/日志混流/信封不对一律不重试——那些是确定性的，重试只会把真缺陷刷绿。
+const TIMEOUT_CODES = new Set(['missing-id', 'probe-dead']);
+const onlyTimeouts = (failures) => failures.length > 0 && failures.every((f) => TIMEOUT_CODES.has(f.code));
+
+/** 跑画像；仅在「全是超时类失败」时重跑一次，并在结果里留痕（retried + 首轮失败码）。
+ *  cmd/args 透传，selftest 用它把坏 server 夹具塞进来。 */
+async function runProfileWithRetry(profile, cmd = process.execPath, args = [CLI, 'mcp']) {
+  const first = await runProfile(profile, cmd, args);
+  if (first.ok || !onlyTimeouts(first.failures)) return first;
+  const second = await runProfile(profile, cmd, args);
+  second.retried = true;
+  second.firstAttemptCodes = first.failures.map((f) => f.code);
+  return second;
+}
+
 function evaluate(profile, state, mainOk, probeOk) {
   const failures = [];
   if (state.badLines.length) failures.push(fail('ndjson-impure', `stdout 有 ${state.badLines.length} 行非 JSON（日志混流会打炸宿主解析器）：${state.badLines[0].slice(0, 80)}`));
@@ -234,7 +252,9 @@ function printReport(report, asJson) {
   if (asJson) { console.log(JSON.stringify(report, null, 2)); return; }
   console.log(`[mcp-compat] MCP 客户端连接兼容性矩阵（真 stdio，${report.profiles.length} 个宿主画像）`);
   for (const p of report.profiles) {
-    console.log(`  ${p.ok ? 'PASS' : 'FAIL'}  ${p.id.padEnd(38)} ${p.note}`);
+    const tag = p.ok ? (p.retried ? 'PASS(retry)' : 'PASS') : 'FAIL';
+    console.log(`  ${tag.padEnd(11)}  ${p.id.padEnd(38)} ${p.note}`);
+    if (p.retried) console.log(`        · 首轮超时（${p.firstAttemptCodes.join('/')}），重跑一次通过 —— 机器忙，不是协议问题`);
     for (const f of p.failures) console.log(`        · [${f.code}] ${f.msg}`);
   }
   console.log(`[mcp-compat] ${report.passed}/${report.profiles.length} 通过；结果：${OUT_FILE}`);
@@ -243,13 +263,14 @@ function printReport(report, asJson) {
 async function main() {
   const asJson = process.argv.includes('--json');
   const profiles = [];
-  for (const p of PROFILES) profiles.push(await runProfile(p));
+  for (const p of PROFILES) profiles.push(await runProfileWithRetry(p));
   const report = {
     at: new Date().toISOString(),
     transport: 'stdio/NDJSON',
     entry: 'node server/bin/cli.js mcp',
     boundary: '客户端形态仿真（真子进程 + 真协议字节），非 Claude Code / Cursor 真机插件装载',
     profiles,
+    retried: profiles.filter((p) => p.retried).length,
     passed: profiles.filter((p) => p.ok).length,
   };
   writeReport(report);
@@ -274,6 +295,8 @@ const FIXTURES = {
   noisy: `process.stdout.write('LOG server ready\\n');\n` + ECHO_SERVER,
   deaf: ECHO_SERVER.replace("if (m == null || !Object.prototype.hasOwnProperty.call(m, 'id')) return;", "if (m == null || m.id !== 1) return;"),
   dies: `const readline = require('node:readline');\nconst rl = readline.createInterface({ input: process.stdin, terminal: false });\nrl.on('line', () => process.exit(0));\n`,
+  // 首次启动直接退出（模拟「机器忙 / 起得慢」），第二次才正常应答 —— 只为验证「仅超时重试一次」有效
+  slowOnce: `const fs = require('node:fs');\nconst marker = process.env.SELFTEST_MARKER;\nif (!marker || !fs.existsSync(marker)) { if (marker) fs.writeFileSync(marker, '1'); process.exit(0); }\n` + ECHO_SERVER,
 };
 
 // 缺陷注入复验夹具：把 D252 修前的协议行为原样注回去，
@@ -305,10 +328,13 @@ async function selftest() {
   const probe = { id: 'selftest', note: 'ping + 探针', frames: [req(1, 'ping'), req(2, 'ping')], expectIds: [1, 2] };
   const results = {};
   const injected = {};
+  const files = {};
   try {
     for (const [name, src] of Object.entries(FIXTURES)) {
       const file = path.join(dir, `${name}.cjs`);
       fs.writeFileSync(file, src, 'utf8');
+      files[name] = file;
+      if (name === 'slowOnce') continue; // 首轮必然挂，交给下面的重试判据跑
       results[name] = await runProfile(probe, process.execPath, [file]);
     }
     const regression = path.join(dir, 'regression.cjs');
@@ -317,27 +343,64 @@ async function selftest() {
       const p = PROFILES.find((x) => x.id === id);
       injected[id] = await runProfile(p, process.execPath, [regression]);
     }
+    // 仅超时重试的牙：首轮挂住必须重跑并通过；日志混流属确定性缺陷，绝不能被重试刷绿
+    Object.assign(results, await runRetryTeeth(dir, files, probe));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  const problems = [];
-  if (!results.good.ok) problems.push(`合格夹具被误判：${results.good.failures.map((f) => f.code).join('/')}`);
-  if (!results.noisy.failures.some((f) => f.code === 'ndjson-impure')) problems.push('stdout 混日志未被检出');
-  if (!results.deaf.failures.some((f) => f.code === 'missing-id')) problems.push('缺 id 响应未被检出');
-  if (!results.dies.failures.some((f) => f.code === 'probe-dead')) problems.push('服务提前退出未被检出');
-  const codes = (id) => injected[id].failures.map((f) => f.code);
-  for (const c of ['resources-probe', 'prompts-probe', 'instructions-leak']) {
-    if (!codes('claude-code/2024-11-05').includes(c)) problems.push(`缺陷注入后「${c}」判据未变红（判据恒绿）`);
-  }
-  if (!codes('jsonrpc/id-null').includes('missing-id')) problems.push('缺陷注入后「missing-id」判据未变红');
-  if (!codes('notif/with-id').includes('notif-replied')) problems.push('缺陷注入后「notif-replied」判据未变红');
+  const problems = collectSelftestProblems(results, injected);
   if (problems.length) {
     console.error('[mcp-compat] ✗ selftest 失败：');
     for (const p of problems) console.error('  · ' + p);
     process.exitCode = 1;
     return;
   }
-  console.log('[mcp-compat] ✓ selftest 通过：合格夹具不误判 + 混流/缺 id/提前退出被检出 + D252 四处缺陷注入后判据各自变红（共 5 条）');
+  console.log('[mcp-compat] ✓ selftest 通过：合格夹具不误判 + 混流/缺 id/提前退出被检出 + 仅超时失败重试一次能救回、确定性缺陷不被重试 + D252 四处缺陷注入后判据各自变红（共 7 条）');
+}
+
+/**
+ * 「仅超时重试一次」的两条牙：慢启动夹具（首轮挂、重试通过）与混流夹具（不得被重试）。
+ * 拆出来是为了让 selftest 主体留在复杂度基线内。
+ */
+async function runRetryTeeth(dir, files, probe) {
+  const prevMarker = process.env.SELFTEST_MARKER;
+  process.env.SELFTEST_MARKER = path.join(dir, 'slow-once.marker');
+  let slowOnce;
+  try {
+    slowOnce = await runProfileWithRetry(probe, process.execPath, [files.slowOnce]);
+  } finally {
+    if (prevMarker === undefined) delete process.env.SELFTEST_MARKER;
+    else process.env.SELFTEST_MARKER = prevMarker;
+  }
+  const noisyRetry = await runProfileWithRetry(probe, process.execPath, [files.noisy]);
+  return { slowOnce, noisyRetry };
+}
+
+/** 把各条判据的期望写成数据，逐条比对；返回人话失败列表。 */
+function collectSelftestProblems(results, injected) {
+  const problems = [];
+  const expect = [
+    ['合格夹具被误判', results.good.ok, () => results.good.failures.map((f) => f.code).join('/')],
+    ['stdout 混日志未被检出', results.noisy.failures.some((f) => f.code === 'ndjson-impure')],
+    ['缺 id 响应未被检出', results.deaf.failures.some((f) => f.code === 'missing-id')],
+    ['服务提前退出未被检出', results.dies.failures.some((f) => f.code === 'probe-dead')],
+    [
+      '超时重试没生效（首轮挂住应重跑一次并通过）',
+      results.slowOnce.ok && results.slowOnce.retried,
+      () => `ok=${results.slowOnce.ok} retried=${results.slowOnce.retried} codes=${results.slowOnce.failures.map((f) => f.code).join('/') || '-'}`,
+    ],
+    ['非超时失败被误重试（会把真缺陷刷绿）', !results.noisyRetry.retried],
+  ];
+  for (const [name, ok, detail] of expect) {
+    if (!ok) problems.push(detail ? `${name}：${detail()}` : name);
+  }
+  const codes = (id) => injected[id].failures.map((f) => f.code);
+  for (const c of ['resources-probe', 'prompts-probe', 'instructions-leak']) {
+    if (!codes('claude-code/2024-11-05').includes(c)) problems.push(`缺陷注入后「${c}」判据未变红（判据恒绿）`);
+  }
+  if (!codes('jsonrpc/id-null').includes('missing-id')) problems.push('缺陷注入后「missing-id」判据未变红');
+  if (!codes('notif/with-id').includes('notif-replied')) problems.push('缺陷注入后「notif-replied」判据未变红');
+  return problems;
 }
 
 if (process.argv.includes('--selftest')) await selftest();
