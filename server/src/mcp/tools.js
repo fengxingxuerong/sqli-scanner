@@ -25,6 +25,8 @@ import { sanitizeStart } from '../api/scanRoutes.js';
 import { createTarget } from '../engine/models.js';
 import { TargetParser } from '../engine/TargetParser.js';
 import { listScans, readReport } from '../services/scanLedger.js';
+import { claimJobWithKey, findJobByKeyHash, hashIdempotencyKey, recordJobFinish } from '../services/jobStore.js';
+import { nanoid } from 'nanoid';
 import { attachTriage } from '../services/findingTriage.js';
 import { nextStepHints } from '../services/nextStepHints.js';
 // [D367] 发现级证据充分性（PoC + repro + 定库证据 → 疑似/已确认/已证明）
@@ -118,6 +120,10 @@ const MCP_AUTH_PROFILE_SCHEMA = {
  * 组装工具依赖（测试可注入假 ScanManager）。
  * @param {{scanManager?: object, idempotency?: Map<string, {scanId: string, target: string}>, idempotencyStore?: {run: Function}, sqlmapBridge?: object}} [deps]
  */
+/**
+ * @param {{scanManager?: any, idempotency?: any, idempotencyStore?: any, sqlmapBridge?: any, jobStore?: any}} [deps]
+ * @returns {object}
+ */
 export function createToolContext(deps = {}) {
   const scanManager = deps.scanManager || null; // 由 index.js 传入（避免 import 期实例化）
   // [D357] 测试/单进程默认用内存 Map；MCP stdio 入口会注入文件存储（同机跨进程/重启）。
@@ -125,6 +131,8 @@ export function createToolContext(deps = {}) {
     scanManager,
     idempotency: deps.idempotency || new Map(),
     idempotencyStore: deps.idempotencyStore || null,
+    // [D357] 引擎侧任务账本（JobStore）：给了就用「认领即落盘」的原子路径，不再写 claim 文件。
+    jobStore: deps.jobStore || null,
     // [D411] sqlmap 桥可注入假实现做单测；stdio 入口不传则首次调用时惰性创建。
     sqlmapBridge: deps.sqlmapBridge || null,
   };
@@ -276,6 +284,9 @@ async function runScanTool(ctx, args) {
  */
 async function startScanOnce(ctx, key, target, sanitized, url) {
   if (!key) return { scanId: await ctx.scanManager.start(sanitized), reused: false };
+  // [D357] 开了 JobStore 就走「认领即落盘」：键的绑定与任务创建是同一条 append，
+  // 不再需要 MCP 侧 claim 文件（那条链路保留给未开开关的部署）。
+  if (ctx.jobStore) return startScanWithJobStore(ctx, key, target, sanitized);
   if (ctx.idempotencyStore) {
     // [2026-12-25] 上个进程若在「start 完、记录未落」之间崩了，这里按 claim 的 startedAt
     // 去台账认领那次扫描，别把同一目标再扫一遍。
@@ -315,6 +326,52 @@ async function scanStillExists(ctx, scanId) {
   } catch {
     return true;
   }
+}
+
+/**
+ * [D357] JobStore 路径：账本里按键查 → 命中且扫描还在就复用；不在则（锁内确认可回收后）重绑并启动。
+ * 关键点：`claimJobWithKey` 在文件锁内完成「查键 → 目标一致性 → 查重 → 追加 start」，
+ * 崩溃后不存在「扫描已起、键未记」的窗口。
+ * @param {object} ctx
+ * @param {string} key
+ * @param {string} target
+ * @param {object} sanitized
+ * @returns {Promise<{scanId: string, reused: boolean}>}
+ */
+async function startScanWithJobStore(ctx, key, target, sanitized) {
+  const keyHash = hashIdempotencyKey(key);
+  const bound = findJobByKeyHash(keyHash);
+  if (bound && (await scanStillExists(ctx, bound.jobId))) return { scanId: bound.jobId, reused: true };
+
+  const scanId = nanoid(12);
+  const claimed = claimJobWithKey({ jobId: scanId, target, keyHash, rebind: Boolean(bound) });
+  if (!claimed.ok) return resolveClaimFailure(ctx, claimed);
+  try {
+    const started = await ctx.scanManager.start(sanitized, { scanId });
+    // 账本里登记的是这个 scanId，引擎却给了别的 —— 绑定就错了，宁可当场失败也别留一条假绑定
+    if (started !== scanId) {
+      recordJobFinish({ jobId: scanId, status: 'error', error: 'scanid-mismatch' });
+      throw new AppError(ErrorCode.UNKNOWN, `引擎返回的 scanId（${started}）与账本登记（${scanId}）不一致，已放弃本次绑定`);
+    }
+    return { scanId: started, reused: false };
+  } catch (e) {
+    // 启动失败要让这条绑定可回收，否则同一个键会被一次失败永久占住
+    recordJobFinish({ jobId: scanId, status: 'error', error: 'start-failed' });
+    throw e;
+  }
+}
+
+/** 认领失败的三类原因分别怎么答：换目标=参数错；键被占=等；锁失败=忙。 */
+async function resolveClaimFailure(ctx, claimed) {
+  if (claimed.reason === 'key-target-mismatch') {
+    throw new AppError(ErrorCode.INVALID_PARAM, 'idempotencyKey 已绑定其他目标；换目标请换键');
+  }
+  if (claimed.reason === 'key-bound') {
+    const existing = claimed.existingJobId;
+    if (existing && (await scanStillExists(ctx, existing))) return { scanId: existing, reused: true };
+    throw new AppError(ErrorCode.ENGINE_BUSY, 'idempotencyKey 仍绑定在一个刚结束的任务上，请稍后用同一个键重试');
+  }
+  throw new AppError(ErrorCode.ENGINE_BUSY, '引擎忙：任务账本认领失败，请稍后重试');
 }
 
 /**

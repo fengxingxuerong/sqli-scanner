@@ -5,7 +5,7 @@
     "frontend.tests": "vitest 用例总数（含失败）",
     "server.tests": "node:test 用例总数（含 skip/fail）"
   },
-  "generatedAt": "2026-12-25T12:43:18+00:00",
+  "generatedAt": "2026-12-25T16:18:50+00:00",
   "coverageCollected": true,
   "frontend": {
     "files": 101,
@@ -27,8 +27,8 @@
     }
   },
   "server": {
-    "tests": 4849,
-    "pass": 4843,
+    "tests": 4855,
+    "pass": 4849,
     "fail": 0,
     "skip": 6,
     "coverage": {
@@ -43,6 +43,6 @@
     }
   },
   "badge": {
-    "testsPassing": 5671
+    "testsPassing": 5677
   }
 }

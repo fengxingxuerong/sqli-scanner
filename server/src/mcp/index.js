@@ -20,12 +20,15 @@ import { ENGINE_VERSION as version } from '../core/version.js';
 
 /**
  * 运行 MCP stdio 循环（阻塞至 stdin 关闭）。
- * @param {{scanManager?: object, idempotencyStore?: {run: Function}}} [deps] 测试可注入假依赖
+ * @param {{scanManager?: object, idempotencyStore?: {run: Function}, jobStore?: any}} [deps] 测试可注入假依赖
  */
 export async function runMcpStdio(deps = {}) {
   const ctx = createToolContext({
     scanManager: deps.scanManager || new ScanManager(),
     idempotencyStore: deps.idempotencyStore || createMcpIdempotencyStore(),
+    // [D357] SQLI_JOBSTORE=1 时改走引擎侧账本：键绑定与任务创建是同一条 append，
+    // 崩溃窗口归零；否则保持 claim 文件那条补偿链路（默认关闭，双跑一个版本后再切）。
+    jobStore: deps.jobStore ?? (process.env.SQLI_JOBSTORE === '1' ? true : null),
   });
   const dispatch = buildToolDispatch(ctx);
   const server = createMcpServer({

@@ -1,8 +1,11 @@
-# D357 · 幂等键放进扫描创建的原子操作（JobStore）—— 设计稿，未实现
+# D357 · 幂等键放进扫描创建的原子操作（JobStore）
 
-> 状态：**方案，未动代码**（2026-12-25）。当前实现是 MCP 侧「claim + 台账认领 + 幽灵兜底」的补偿链路，
-> 已经把「崩溃后重复开扫」的窗口从「整段 start 过程」压到「崩溃那一瞬」。本文件描述把它**归零**的做法，
-> 以及为什么建议单独排一批做，而不是顺手改。
+> 状态：**最小版已实现（2026-12-25）**，默认关闭，`SQLI_JOBSTORE=1` 打开。
+> 实现接在 D356 的任务账本 `server/src/services/jobStore.js` 上（不是新账本）：
+> `claimJobWithKey()` 在**同一把文件锁内**完成「按键查已有任务 → 目标一致性 → 查重 → 并发额度 → 追加 start」，
+> 键的绑定与「任务已创建」是同一条 append。判据 `server/tests/jobStore.idempotencyKey.test.js`（6 例）；
+> 真 stdio 冒烟（同键两次 run_scan）在 `SQLI_JOBSTORE=1` 下 `reused=false → true`、账本里只有 keyHash。
+> 下面保留完整设计（含未做的部分：状态机改写、PID 心跳回收之外的清理策略、旧 claim 文件迁移）。
 
 ## 1. 现在还剩什么洞
 

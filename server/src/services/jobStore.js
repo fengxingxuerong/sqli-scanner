@@ -26,7 +26,7 @@
 //   · 只记目标 origin+path（剥掉 userinfo），不记凭据、不记配置。
 // ============================================================================
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withFileLock } from './fileLock.js';
@@ -38,7 +38,7 @@ const DEFAULT_LEDGER_DIR = pathResolve(HERE, '../../data/ledger');
 const BOOT_ID = `${process.pid}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** @typedef {'running'|'completed'|'error'|'stopped'|'interrupted'} JobStatus */
-/** @typedef {{jobId: string, status: JobStatus, owner: string, target: string|null, startedAt: string, updatedAt: string, heartbeatAt: string, leaseUntil?: string|null, leaseId?: string|null, paused?: boolean, endedAt: string|null, error: string|null}} Job */
+/** @typedef {{jobId: string, status: JobStatus, owner: string, target: string|null, startedAt: string, updatedAt: string, heartbeatAt: string, leaseUntil?: string|null, leaseId?: string|null, paused?: boolean, endedAt: string|null, error: string|null, keyHash?: string|null}} Job */
 
 /**
  * 共享账本目录（rateLimit 等多进程设施复用同一目录，避免各写各的）。
@@ -207,6 +207,8 @@ function applyStart(jobs, ev) {
     paused: false,
     endedAt: null,
     error: null,
+    // [D357] 幂等键只存哈希；老日志没有这个字段 ⇒ null（旧任务不参与按键复用）
+    keyHash: typeof ev.keyHash === 'string' && ev.keyHash ? ev.keyHash : null,
   });
 }
 
@@ -302,40 +304,136 @@ export function recordJobStart({ jobId, target, leaseMs }) {
  * @returns {boolean} true=认领成功（或账本关闭，仅靠进程内额度）
  */
 export function claimJob({ jobId, target, maxConcurrent, leaseMs, now }) {
-  if (!jobId) return false;
-  if (!enabled()) return true; // 账本关闭时保留纯进程内额度语义
+  return claimLocked({ jobId, target, maxConcurrent, leaseMs, now }).ok;
+}
+
+/**
+ * [D357] 带幂等键的认领：**同一把文件锁内**完成「按键查已有任务 → 目标一致性 → 查重 → 并发额度 → 追加 start」。
+ * 键的绑定与「任务已创建」是同一条 append，因此崩溃后要么看到绑定（复用），要么看不到（可安全重扫），
+ * 不存在「扫描已起、键未记」的窗口。
+ *
+ * @param {{jobId: string, target?: unknown, maxConcurrent?: number, leaseMs?: number, now?: number,
+ *          keyHash?: string, rebind?: boolean}} p
+ * @returns {{ok: boolean, existingJobId?: string|null,
+ *   reason?: 'busy'|'key-bound'|'key-target-mismatch'|'job-exists'|'locked'}}
+ */
+export function claimJobWithKey({ jobId, target, maxConcurrent, leaseMs, now, keyHash, rebind = false }) {
+  if (!jobId) return { ok: false, reason: 'locked' };
+  return claimLocked({ jobId, target, maxConcurrent, leaseMs, now, keyHash, rebind });
+}
+
+/**
+ * 认领的公共骨架：账本关闭时退化为「仅进程内」，保持旧语义。
+ * @param {{jobId: string, target?: unknown, maxConcurrent?: number, leaseMs?: number, now?: number,
+ *          keyHash?: string, rebind?: boolean}} p
+ * @returns {{ok: boolean, existingJobId?: string|null,
+ *   reason?: 'busy'|'key-bound'|'key-target-mismatch'|'job-exists'|'locked'}}
+ */
+function claimLocked({ jobId, target, maxConcurrent, leaseMs, now, keyHash, rebind }) {
+  if (!enabled()) return { ok: true };
   const file = storePath();
   const at = now || Date.now();
   try {
     mkdirSync(dirname(file), { recursive: true });
-    return withFileLock(`${file}.lock`, () => {
-      const jobs = readJobs();
-      if (jobs.has(jobId)) return false;
-      let active = 0;
-      for (const job of jobs.values()) {
-        if (job.status !== 'running') continue;
-        if (canExpire(job, at)) {
-          appendEvent({ t: 'finish', jobId: job.jobId, at: new Date(at).toISOString(), status: 'interrupted', error: 'lease-expired' });
-          continue;
-        }
-        active++;
-      }
-      if (Number.isInteger(maxConcurrent) && /** @type {number} */ (maxConcurrent) > 0 && active >= /** @type {number} */ (maxConcurrent)) {
-        return false;
-      }
-      return appendEvent({
-        t: 'start',
-        jobId,
-        at: new Date(at).toISOString(),
-        target: safeTarget(target),
-        leaseUntil: new Date(at + (leaseMs || jobLeaseMs())).toISOString(),
-        leaseId: `${currentOwner()}-${randomUUID()}`,
-      });
-    });
+    return withFileLock(`${file}.lock`, () => claimInLock(readJobs(), { jobId, target, maxConcurrent, leaseMs, at, keyHash, rebind }));
   } catch {
     // 抢锁失败时宁可拒绝启动，也不放一个无法记账的任务过去（多 Worker 下会重复执行）。
-    return false;
+    return { ok: false, reason: 'locked' };
   }
+}
+
+/**
+ * 锁内决策（纯函数 + 唯一的 append 副作用）。
+ * @param {Map<string, any>} jobs
+ * @param {{jobId: string, target?: unknown, maxConcurrent?: number, leaseMs?: number, at: number,
+ *          keyHash?: string, rebind?: boolean}} p
+ * @returns {{ok: boolean, existingJobId?: string|null, reason?: 'busy'|'key-bound'|'key-target-mismatch'|'job-exists'|'locked'}}
+ */
+function claimInLock(jobs, { jobId, target, maxConcurrent, leaseMs, at, keyHash, rebind }) {
+  if (keyHash) {
+    const blocked = checkKeyBinding(jobs, { keyHash, target, at, rebind });
+    if (blocked) return blocked;
+  }
+  if (jobs.has(jobId)) return { ok: false, reason: 'job-exists' };
+  const quota = checkQuota(jobs, { maxConcurrent, at });
+  if (quota) return quota;
+  return appendStart({ jobId, target, at, leaseMs, keyHash });
+}
+
+/**
+ * 键绑定检查：已被别的任务占用时给出结论（复用 / 换目标 / 刚结束不可抢）。
+ * @param {Map<string, any>} jobs
+ * @param {{keyHash: string, target?: unknown, at: number, rebind?: boolean}} p
+ * @returns {{ok: boolean, existingJobId?: string|null, reason?: 'key-bound'|'key-target-mismatch'} | null} null=可以继续
+ */
+function checkKeyBinding(jobs, { keyHash, target, at, rebind }) {
+  const bound = findBoundByKey(jobs, keyHash);
+  if (!bound) return null;
+  const sameTarget = !bound.target || !target || String(bound.target) === String(safeTarget(target));
+  if (!sameTarget) return { ok: false, reason: 'key-target-mismatch', existingJobId: bound.jobId };
+  // 回收只允许在旧任务确实不在跑时（终态，或租约已过期且归属进程已死）
+  const recyclable = bound.status !== 'running' || canExpire(bound, at);
+  if (!rebind || !recyclable) return { ok: false, reason: 'key-bound', existingJobId: bound.jobId };
+  return null;
+}
+
+/**
+ * 全局并发额度：顺手把过期租约收尾成 interrupted，额度不会漏。
+ * @param {Map<string, any>} jobs
+ * @param {{maxConcurrent?: number, at: number}} p
+ * @returns {{ok: boolean, reason: 'busy'} | null} null=可以继续
+ */
+function checkQuota(jobs, { maxConcurrent, at }) {
+  let active = 0;
+  for (const job of jobs.values()) {
+    if (job.status !== 'running') continue;
+    if (canExpire(job, at)) {
+      appendEvent({ t: 'finish', jobId: job.jobId, at: new Date(at).toISOString(), status: 'interrupted', error: 'lease-expired' });
+      continue;
+    }
+    active++;
+  }
+  if (Number.isInteger(maxConcurrent) && /** @type {number} */ (maxConcurrent) > 0 && active >= /** @type {number} */ (maxConcurrent)) {
+    return { ok: false, reason: 'busy' };
+  }
+  return null;
+}
+
+/** 追加 start 事件：认领成功与否以「真的写进去了」为准。
+ * @param {{jobId: string, target?: unknown, at: number, leaseMs?: number, keyHash?: string}} p
+ * @returns {{ok: boolean, reason?: 'locked'}}
+ */
+function appendStart({ jobId, target, at, leaseMs, keyHash }) {
+  const ok = appendEvent({
+    t: 'start',
+    jobId,
+    at: new Date(at).toISOString(),
+    target: safeTarget(target),
+    leaseUntil: new Date(at + (leaseMs || jobLeaseMs())).toISOString(),
+    leaseId: `${currentOwner()}-${randomUUID()}`,
+    ...(keyHash ? { keyHash } : {}),
+  });
+  return ok ? { ok: true } : { ok: false, reason: 'locked' };
+}
+
+/** @param {Map<string, any>} jobs @param {string} keyHash */
+function findBoundByKey(jobs, keyHash) {
+  let best = null;
+  for (const job of jobs.values()) {
+    if (job.keyHash !== keyHash) continue;
+    if (!best || String(job.startedAt) > String(best.startedAt)) best = job;
+  }
+  return best;
+}
+
+/**
+ * [D357] 按键查已有任务（重启后同键复用 / 幽灵判定都用它）。
+ * @param {string} keyHash
+ * @returns {{jobId: string, status: string, target: string|null, startedAt: string, owner: string} | null}
+ */
+export function findJobByKeyHash(keyHash) {
+  if (!keyHash) return null;
+  return findBoundByKey(readJobs(), keyHash);
 }
 
 /**
@@ -517,12 +615,25 @@ export function finishExpiredJob({ jobId, now, status = 'interrupted', error = '
   }
 }
 
+/**
+ * [D357] 幂等键 → 账本里只存哈希。调用方（MCP 层）与这里必须用同一个函数，
+ * 否则同一把键会算成两个哈希、幂等静默失效。
+ * @param {string} key
+ * @returns {string}
+ */
+export function hashIdempotencyKey(key) {
+  return createHash('sha256').update(String(key || '')).digest('hex');
+}
+
 export default {
   recordJobStart,
   recordJobBeat,
   recordJobPause,
   recordJobFinish,
   claimJob,
+  claimJobWithKey,
+  findJobByKeyHash,
+  hashIdempotencyKey,
   sweepOrphanJobs,
   getJob,
   listJobs,
