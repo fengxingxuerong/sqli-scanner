@@ -9,7 +9,8 @@
 // ============================================================================
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
@@ -159,4 +160,111 @@ test('[D357] 工具层跨 context 重启仍复用同一 scanId', async (t) => {
   assert.equal(starts, 1);
   assert.equal(second.reused, true);
   assert.equal(second.scanId, first.scanId);
+});
+
+// ── [2026-12-25] 两阶段记录：关掉「start 完、记录未落盘」的崩溃窗口 ────────────
+const hash = (s) => createHash('sha256').update(s).digest('hex');
+const claimPath = (dir, key) => join(dir, `${hash(key)}.json`);
+
+/** 手工造一条停在 claim 状态的记录（模拟上一个进程崩在这一步）。 */
+function writeClaim(dir, key, target, { pid, ageSec }) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(claimPath(dir, key), JSON.stringify({
+    version: 2,
+    keyHash: hash(key),
+    targetHash: hash(target),
+    state: 'starting',
+    pid,
+    startedAt: new Date(Date.now() - ageSec * 1000).toISOString(),
+  }), 'utf8');
+}
+
+test('[D357] start 抛错后不留 claim：同一个键可以立刻重来', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/boom?id=1';
+  await assert.rejects(
+    () => store.run('boom-key', target, async () => { throw new Error('engine down'); }),
+    /engine down/,
+  );
+  assert.equal(existsSync(claimPath(dir, 'boom-key')), false, '失败的那次不该留 claim 挡住重试');
+  const retry = await store.run('boom-key', target, async () => 'scan-after-boom');
+  assert.equal(retry.reused, false);
+  assert.equal(retry.scanId, 'scan-after-boom');
+});
+
+test('[D357] 归属进程还活着且未过期 ⇒ ENGINE_BUSY(retryable)，不再开第二次', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/busy?id=1';
+  writeClaim(dir, 'busy-key', target, { pid: process.pid, ageSec: 3 });
+  let starts = 0;
+  await assert.rejects(
+    () => store.run('busy-key', target, async () => { starts += 1; return 'scan-should-not'; }),
+    (e) => e.code === ErrorCode.ENGINE_BUSY && e.retryable === true && /同一个键/.test(e.message),
+  );
+  assert.equal(starts, 0, '等一等，而不是换键重扫');
+});
+
+test('[D357] 进程已死 + 台账认领命中 ⇒ 复用那次扫描，不重启', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/crash?id=1';
+  writeClaim(dir, 'crash-key', target, { pid: 999999, ageSec: 60 });
+  let starts = 0;
+  let adoptSince = null;
+  const first = await store.run('crash-key', target, async () => { starts += 1; return 'scan-should-not'; }, {
+    adopt: async (since) => { adoptSince = since; return 'scan-adopted'; },
+  });
+  assert.equal(starts, 0);
+  assert.equal(first.scanId, 'scan-adopted');
+  assert.equal(first.reused, true);
+  assert.equal(first.adopted, true);
+  assert.ok(adoptSince, '必须把 claim 的 startedAt 交给认领方');
+
+  const again = await store.run('crash-key', target, async () => { starts += 1; return 'nope'; });
+  assert.equal(again.scanId, 'scan-adopted', '认领后要补成 ready，后续直接命中');
+  assert.equal(starts, 0);
+});
+
+test('[D357] 进程已死但认领不到 ⇒ 才允许重新 start 并覆盖 claim', async (t) => {
+  const { dir, store } = tempStore(t);
+  const target = 'GET http://example.invalid/gone?id=1';
+  writeClaim(dir, 'gone-key', target, { pid: 999999, ageSec: 60 });
+  let starts = 0;
+  const r = await store.run('gone-key', target, async () => { starts += 1; return 'scan-new'; }, {
+    adopt: async () => null,
+  });
+  assert.equal(starts, 1);
+  assert.equal(r.reused, false);
+  assert.equal(r.scanId, 'scan-new');
+  const text = readFileSync(claimPath(dir, 'gone-key'), 'utf8');
+  assert.match(text, /"state":"ready"/);
+});
+
+test('[D357] 工具层：崩溃 claim 会被台账认领，不再把同一目标重扫', async (t) => {
+  const { dir } = tempStore(t);
+  const ledgerDir = mkdtempSync(join(tmpdir(), 'sqli-ledger-adopt-'));
+  const prevLedger = process.env.SQLI_LEDGER_DIR;
+  process.env.SQLI_LEDGER_DIR = ledgerDir;
+  t.after(() => {
+    rmSync(ledgerDir, { recursive: true, force: true });
+    if (prevLedger === undefined) delete process.env.SQLI_LEDGER_DIR;
+    else process.env.SQLI_LEDGER_DIR = prevLedger;
+  });
+
+  const url = 'http://example.invalid/adopt?id=1';
+  const startedAt = new Date(Date.now() - 30_000).toISOString();
+  mkdirSync(ledgerDir, { recursive: true });
+  writeFileSync(join(ledgerDir, 'index.jsonl'),
+    `${JSON.stringify({ scanId: 'scan-from-ledger', target: url, method: 'GET', startedAt })}\n`, 'utf8');
+
+  const store = createMcpIdempotencyStore({ dir, timeoutMs: 2000, staleMs: 5000 });
+  writeClaim(dir, 'tool-adopt-key', `GET ${url}`, { pid: 999999, ageSec: 30 });
+  let starts = 0;
+  const dispatch = buildToolDispatch(createToolContext({
+    scanManager: manager(async () => { starts += 1; return 'scan-should-not'; }),
+    idempotencyStore: store,
+  }));
+  const out = parse(await dispatch.callTool('run_scan', { url, idempotencyKey: 'tool-adopt-key' }));
+  assert.equal(starts, 0, '台账里已有那次扫描，就不该再开一个');
+  assert.equal(out.scanId, 'scan-from-ledger');
+  assert.equal(out.reused, true);
 });

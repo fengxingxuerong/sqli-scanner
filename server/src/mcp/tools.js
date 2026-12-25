@@ -251,7 +251,7 @@ async function runScanTool(ctx, args) {
   const key = idempotencyKeyOf(effective.idempotencyKey);
   const target = `${String(effective.method || 'GET').toUpperCase()} ${String(effective.url || '')}`;
   const sanitized = sanitizeStart({ target: buildMcpTarget(effective), config: buildScanConfig(effective) });
-  const started = await startScanOnce(ctx, key, target, sanitized);
+  const started = await startScanOnce(ctx, key, target, sanitized, effective.url);
   return text({
     scanId: started.scanId,
     status: 'started',
@@ -271,12 +271,17 @@ async function runScanTool(ctx, args) {
  * @param {string|null} key
  * @param {string} target
  * @param {object} sanitized
+ * @param {string} [url] 目标 URL，仅用于崩溃后按台账认领已启动的扫描
  * @returns {Promise<{scanId: string, reused: boolean}>}
  */
-async function startScanOnce(ctx, key, target, sanitized) {
+async function startScanOnce(ctx, key, target, sanitized, url) {
   if (!key) return { scanId: await ctx.scanManager.start(sanitized), reused: false };
   if (ctx.idempotencyStore) {
-    return ctx.idempotencyStore.run(key, target, () => ctx.scanManager.start(sanitized));
+    // [2026-12-25] 上个进程若在「start 完、记录未落」之间崩了，这里按 claim 的 startedAt
+    // 去台账认领那次扫描，别把同一目标再扫一遍。
+    return ctx.idempotencyStore.run(key, target, () => ctx.scanManager.start(sanitized), {
+      adopt: (sinceIso) => adoptRecentScan(url, sinceIso),
+    });
   }
   const prior = ctx.idempotency.get(key);
   if (prior) {
@@ -288,6 +293,26 @@ async function startScanOnce(ctx, key, target, sanitized) {
   const scanId = await ctx.scanManager.start(sanitized);
   ctx.idempotency.set(key, { scanId, target });
   return { scanId, reused: false };
+}
+
+/**
+ * [D357] 台账认领：找同 URL、且开始时间不早于崩溃 claim（留 5s 容差）的那条扫描。
+ * 只读、只认第一条；找不到就返回 null，让调用方决定是否重新 start。
+ * @param {string|undefined} url
+ * @param {string} sinceIso
+ * @returns {Promise<string|null>}
+ */
+async function adoptRecentScan(url, sinceIso) {
+  const since = Date.parse(String(sinceIso || ''));
+  if (!url || !Number.isFinite(since)) return null;
+  const rows = listScans(50) || [];
+  const hit = rows.find((r) => {
+    if (!r || typeof r.scanId !== 'string' || !r.scanId) return false;
+    if (String(r.target || '') !== String(url)) return false;
+    const at = Date.parse(String(r.startedAt || ''));
+    return Number.isFinite(at) && at >= since - 5000;
+  });
+  return hit ? hit.scanId : null;
 }
 
 /** @param {unknown} value @returns {string|null} */
