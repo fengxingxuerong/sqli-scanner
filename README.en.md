@@ -43,6 +43,21 @@ and no stable exit-code contract.
 On phones and tablets, the top bar menu contains navigation, help, language and theme settings. Wide screens keep the full top bar.
 Browser history keeps full reports in IndexedDB and shows 20 records per page. Legacy local history is removed only after migration commits. A visible retry action appears if local storage fails.
 
+### Screens
+
+<p>
+  <img src="docs/images/home.png" width="800" alt="Home: three-step onboarding and risk overview"><br>
+  <em>Home — three-step onboarding plus totals for scans / findings / high-risk / targets</em>
+</p>
+<p>
+  <img src="docs/images/scan.png" width="800" alt="Scan page: target input, authorization scope and CI exit codes"><br>
+  <em>Scan page — target URL and three intensity levels; the right rail pins the authorization boundary (explicit scope, per-hop redirect checks, layered SSRF defence) and the CI exit-code contract</em>
+</p>
+<p>
+  <img src="docs/images/scan-progress.png" width="800" alt="Scan in progress: live progress and per-phase timings"><br>
+  <em>Scan in progress — live progress with per-phase timings</em>
+</p>
+
 > Full English guide: [docs/en/quickstart.md](docs/en/quickstart.md).
 
 ### Web UI
