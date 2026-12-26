@@ -124,7 +124,7 @@
     },
     "server/bin/cli.js::main": {
       "lines": 236,
-      "complexity": 85,
+      "complexity": 83,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -154,7 +154,7 @@
     },
     "server/bin/cli/args.js::parseArgs": {
       "lines": 73,
-      "complexity": 30,
+      "complexity": 29,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -417,8 +417,8 @@
       "limitComplexity": 15
     },
     "server/src/core/requestCollectionParser.js::parseOpenApi": {
-      "lines": 53,
-      "complexity": 34,
+      "lines": 38,
+      "complexity": 17,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -681,8 +681,8 @@
       "limitComplexity": 15
     },
     "server/src/engine/detectors/BooleanBlindDetector.js::BooleanBlindDetector._probeBooleanPairs": {
-      "lines": 99,
-      "complexity": 24,
+      "lines": 96,
+      "complexity": 22,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -860,13 +860,13 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/detect.js::<arrow@432>": {
+    "server/src/engine/scan/detect.js::<arrow@494>": {
       "lines": 162,
       "complexity": 76,
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "server/src/engine/scan/detect.js::<arrow@904>": {
+    "server/src/engine/scan/detect.js::<arrow@966>": {
       "lines": 57,
       "complexity": 20,
       "limitLines": 100,
@@ -957,14 +957,14 @@
       "limitComplexity": 15
     },
     "server/src/engine/sqlmapBridge.js::SqlmapBridge.start": {
-      "lines": 104,
-      "complexity": 33,
+      "lines": 94,
+      "complexity": 19,
       "limitLines": 100,
       "limitComplexity": 15
     },
     "server/src/engine/sqlmapBridge.js::buildArgs": {
-      "lines": 179,
-      "complexity": 110,
+      "lines": 174,
+      "complexity": 108,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1101,8 +1101,8 @@
       "limitComplexity": 15
     },
     "src/components/SqlmapOptions.tsx::SqlmapOptions": {
-      "lines": 173,
-      "complexity": 37,
+      "lines": 154,
+      "complexity": 32,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1185,8 +1185,8 @@
       "limitComplexity": 15
     },
     "src/pages/ReportPage.tsx::ReportPage": {
-      "lines": 239,
-      "complexity": 45,
+      "lines": 235,
+      "complexity": 44,
       "limitLines": 100,
       "limitComplexity": 15
     },
@@ -1214,7 +1214,7 @@
       "limitLines": 100,
       "limitComplexity": 15
     },
-    "src/tests/sqlmapOptions.test.tsx::<arrow@184>": {
+    "src/tests/sqlmapOptions.test.tsx::<arrow@202>": {
       "lines": 102,
       "complexity": 3,
       "limitLines": 100,
