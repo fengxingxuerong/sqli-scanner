@@ -110,10 +110,11 @@ export async function probeSilentKeywordFilter({ httpClient, target, point, conf
   return null;
 }
 
-/** @param {{points:any[],foundByPoint:Map<string,any>,httpClient:any,target:any,config?:object,timeoutMs?:number}} options @returns {Promise<object|null>} */
-async function findSilentFilterProbe({ points, foundByPoint, httpClient, target, config, timeoutMs }) {
-  const candidates = points.filter((point) => !foundByPoint.has(point.id)).slice(0, MAX_FILTER_PROBE_POINTS);
-  for (const point of candidates) {
+/** @param {{candidates?:any[],points?:any[],foundByPoint?:Map<string,any>,httpClient:any,target:any,config?:object,timeoutMs?:number}} options @returns {Promise<object|null>} */
+async function findSilentFilterProbe({ candidates, points, foundByPoint, httpClient, target, config, timeoutMs }) {
+  // [A/B 2026-12-27] 允许直接指定候选（严格证据模式要先验 error-only 点），否则按未命中点取前 3 个。
+  const list = candidates ?? (points || []).filter((point) => !foundByPoint?.has(point.id));
+  for (const point of list.slice(0, MAX_FILTER_PROBE_POINTS)) {
     const probe = await probeSilentKeywordFilter({ httpClient, target, point, config, timeoutMs });
     if (probe) return probe;
   }
@@ -128,7 +129,7 @@ function errorOnlyCandidates(foundByPoint) {
     .map((entry) => entry.point);
 }
 
-/** @param {{enabled:boolean,fiveXx:number,points:any[],foundByPoint:Map<string,any>,httpClient:any,target:any,config?:object,timeoutMs?:number}} options @returns {Promise<object>} */
+/** @param {{enabled:boolean,fiveXx:number,points:any[],foundByPoint:Map<string,any>,httpClient:any,target:any,config?:object,timeoutMs?:number,strictEvidence?:boolean}} options @returns {Promise<object>} */
 export async function planFilterAdaptive({
   enabled,
   fiveXx,
@@ -138,12 +139,15 @@ export async function planFilterAdaptive({
   target,
   config = {},
   timeoutMs = 6000,
+  // [A/B 2026-12-27] 严格证据模式：error-only 不再单独构成触发条件，必须由静默过滤探针
+  // （原始探针 5xx + 双写真假稳定显著不同）实证。用于对比「error-only 即触发」的请求成本与误触发。
+  strictEvidence = false,
 }) {
   if (!enabled || fiveXx <= 0) {
     return { triggered: false, retryPoints: [], probePoint: null, evidence: null, errorOnlyPoints: [] };
   }
   const errorOnlyPoints = errorOnlyCandidates(foundByPoint);
-  if (errorOnlyPoints.length) {
+  if (errorOnlyPoints.length && !strictEvidence) {
     return {
       triggered: true,
       retryPoints: errorOnlyPoints,
@@ -152,11 +156,19 @@ export async function planFilterAdaptive({
       errorOnlyPoints,
     };
   }
-  const probe = await findSilentFilterProbe({ points, foundByPoint, httpClient, target, config, timeoutMs });
+  const rest = points.filter((point) => !foundByPoint.has(point.id) && !errorOnlyPoints.includes(point));
+  const probe = await findSilentFilterProbe({ candidates: [...errorOnlyPoints, ...rest], httpClient, target, config, timeoutMs });
   if (!probe) {
     return { triggered: false, retryPoints: [], probePoint: null, evidence: null, errorOnlyPoints };
   }
-  return { triggered: true, retryPoints: [probe.point], probePoint: probe.point, evidence: probe, errorOnlyPoints };
+  const viaErrorOnly = errorOnlyPoints.includes(probe.point);
+  return {
+    triggered: true,
+    retryPoints: viaErrorOnly ? errorOnlyPoints : [probe.point],
+    probePoint: probe.point,
+    evidence: viaErrorOnly ? { ...probe, mode: 'errorOnly+probe' } : probe,
+    errorOnlyPoints,
+  };
 }
 
 export default planFilterAdaptive;

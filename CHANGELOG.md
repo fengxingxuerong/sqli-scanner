@@ -5,6 +5,9 @@
 ## [Unreleased]
 
 <!-- changelog-index:start -->
+当前没有未发布批次（最近一次发版见下方版本段落）。
+<!-- changelog-index:end -->
+
 ### 2026-12-27 · MCP 幂等 JobStore 转默认
 
 - **行为变更（MCP）**：`SQLI_JOBSTORE` 不再需要手动打开 —— 不设即走 D356 账本原子创建（`claimJobWithKey`），`SQLI_JOBSTORE=0`（含 `false/off/no`）才退回旧的 claim 文件补偿链路；拼错的值仍按默认开启处理，防止静默降级。解析逻辑抽为纯函数 `resolveJobStoreEnabled()`（`server/src/mcp/index.js`）。
@@ -12,7 +15,14 @@
 - **真 stdio 双路径冒烟**：默认路径同键两次 `reused=false → true`、同一 scanId、账本 `jobs.jsonl` 1 行含 keyHash、**无 claim 文件**；`SQLI_JOBSTORE=0` 路径同样复用成功，但账本 0 行、claim 文件落盘 —— 回滚路径是可验证的，不是纸面承诺。
 - **宿主兼容**：`npm run mcp:compat` 14/14（含 cursor/2025-03-26、vscode/2025-06-18 真 `tools/call`），默认开启后无回归。
 - **文档**：`docs/D357-JobStore原子创建方案.md` 顶部状态改为「默认路径 + opt-out」；TODO 增第十批条目。
-<!-- changelog-index:end -->
+
+### 2026-12-27 · 「error-only ⇒ 静默过滤」收紧为默认严格证据
+
+- **行为变更（引擎）**：`planFilterAdaptive` 不再把「有 5xx + 存在 error-only 点」当成过滤证据 —— error-only 点必须再过一次静默过滤探针（原始 `AND 1=1-- -` 探针 5xx + 双写真假稳定显著不同）才触发链式重跑；`SQLI_FILTER_EVIDENCE=legacy` 退回旧口径。
+- **真 MariaDB A/B**（新增 `bench/filterEvidenceAb.mjs`）：无过滤、只能靠报错识别的目标上，旧口径 **230 请求**并触发 `filterBypass`，严格口径 **129 请求**且不触发，检出同为 `error`（省 44% 请求，结论不变）。
+- **过滤目标不回归**：`e2e/pentest-lab` 13 场景全 PASS（`silent_on` 仍 `on-boolean=1 on-adaptive=1 probe=1`），安全场景 0 误报。
+- **判据**：新增 `server/tests/filterProbe.evidenceMode.test.js` 4 例（无过滤不触发 / 真过滤仍触发 / 无 error-only 时两口径一致 / 开关与 5xx 为 0 时零探测）。
+- **文档**：`docs/验收门禁-判定纪律与事故记录.md` 把这条启发式从「仍待观察」改为「已修（含 A/B 数字）」；TODO 新增 2026-12-27 批次小节。
 
 ## [1.4.8] - 2026-12-22
 

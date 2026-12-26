@@ -821,7 +821,7 @@ export async function detectPhase(run) {
     const filterPlan = await planFilterAdaptive({
       enabled: adaptiveOnBlock && target.config?.wafEvasion?.filterAdaptive === true && !blockAdaptive && !userTamperConfigured,
       fiveXx, points: pointsToScan, foundByPoint,
-      httpClient: sm.getScanClient(scanId, target), target, config: target.config || {},
+      httpClient: sm.getScanClient(scanId, target), target, config: target.config || {}, strictEvidence: process.env.SQLI_FILTER_EVIDENCE !== 'legacy', // [A/B 2026-12-27] 默认严格证据；legacy 退回旧口径
     });
     const filterAdaptive = filterPlan.triggered;
     if (filterAdaptive) {
@@ -1111,3 +1111,5 @@ function shouldActiveWafProbe(cfg, wafCands, target) {
   return wafCands.length === 0 && cfg.skipWaf !== true
     && cfg.activeWafProbe === true && target.mode !== 'direct';
 }
+
+

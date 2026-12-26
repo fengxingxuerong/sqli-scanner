@@ -5,6 +5,27 @@
 
 ---
 
+## 2026-12-27 批次 · MCP 幂等转默认 + 静默过滤证据收紧
+
+**① 幂等 JobStore 转默认（`4f98289f`）**：`SQLI_JOBSTORE` 不再需要手动打开，`SQLI_JOBSTORE=0`
+退回 claim 补偿链路；解析抽成 `resolveJobStoreEnabled()`，拼错的值仍按开启处理。
+判据 4 例 + 真 stdio 双路径冒烟（默认写账本不写 claim 文件；opt-out 反之），`mcp:compat` 14/14。
+
+**② 「error-only ⇒ 静默过滤」A/B 后收紧为默认严格证据**：旧启发式只要「有 5xx + 存在 error-only 点」
+就换算子链重跑，waf=off 目标上会把「boolean 没采到」误读成「被过滤」。现在默认要求静默过滤探针
+实证（原始 `AND 1=1-- -` 5xx + 双写真假稳定显著不同）；`SQLI_FILTER_EVIDENCE=legacy` 可回退。
+
+- 真 MariaDB A/B（`bench/filterEvidenceAb.mjs`）：无过滤、只能报错识别的目标上
+  旧口径 **230 请求** / 触发 `filterBypass`，严格口径 **129 请求** / 不触发，检出同为 `error`。
+- 过滤目标不回归：`e2e/pentest-lab` 13 场景全 PASS，`silent_on` 仍 `on-boolean=1 probe=1`。
+- 判据 `server/tests/filterProbe.evidenceMode.test.js` 4 例（无过滤不触发 / 真过滤仍触发 /
+  无 error-only 时两条口径一致 / 开关与 5xx 为 0 时零探测）。
+
+**待观察**：严格口径在「error-only 真由过滤造成、但原始探针不返 5xx」的过滤实现上会漏触发；
+目前 /bl、/silent、ModSecurity 类样本都覆盖到了，遇到新过滤形态先补样本再放宽。
+
+---
+
 ## 2026-12-22 批次 D430 · 真实环境矩阵 + 规模性能基线 + 发版清理自动化（v1.4.8）
 
 - **发版清理**：`pruneOutputArchives` + `build-npm-package` 成功后自动清 `dist-npm.prev-*`；`stalePortableArtifacts` / `pruneStalePortableArtifacts` + `build-portable` 默认输出目录自动清同平台旧版本目录/zip；自定义 `--out` 不碰同级文件；清理失败不阻断构建。
