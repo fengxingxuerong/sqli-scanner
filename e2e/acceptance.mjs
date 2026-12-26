@@ -71,7 +71,35 @@ const REQUIRE_LABS = (() => {
   return a ? a.slice('--require-labs='.length).split(',').map((s) => s.trim()).filter(Boolean) : [];
 })();
 const LABS_ONLY = process.argv.includes('--labs-only');
-const PORT_BASE = 8200 + (process.pid % 200); // 避开常驻端口，支持并行跑
+// [FIX 2026-12-27 端口冲突] 原实现 `8200 + (pid % 200)`：不同进程会算出同一段 base，
+// 且残留靶站不退场时 base+1 被别人占着 —— run 51817923364 attempt 1 的 acceptance 就是
+// `list EADDRINUSE 127.0.0.1:8205` 直接死在「报告契约」套件（子进程没跑到汇总行，套件自报
+// 通过=null）。改为**启动时探测一段真正空闲的端口块**（连续 4 个），探测失败回退旧算法。
+let PORT_BASE = 8200 + (process.pid % 200);
+
+/**
+ * 找一段连续空闲的端口块（逐个 bind+close 探测）。
+ * @param {number} count 需要的连续端口数
+ * @returns {Promise<number|null>} 起始端口；找不到返回 null
+ */
+async function allocatePortBlock(count = 4) {
+  const canBind = (port) =>
+    new Promise((resolve) => {
+      const srv = net.createServer();
+      srv.once('error', () => resolve(false));
+      srv.once('listening', () => srv.close(() => resolve(true)));
+      srv.listen(port, '127.0.0.1');
+    });
+  for (let start = 8300; start <= 8999 - count; start += 1) {
+    let ok = true;
+    for (let i = 0; i < count; i++) {
+      // 必须逐个探测：并发 bind 同一段端口会互相干扰
+      if (!(await canBind(start + i))) { ok = false; break; }
+    }
+    if (ok) return start;
+  }
+  return null;
+}
 
 // ── 工具 ────────────────────────────────────────────────────────────────────
 function portOpen(port, host = '127.0.0.1', timeout = 1200) {
@@ -1197,6 +1225,17 @@ const selected = ONLY ? SUITES.filter((s) => ONLY.has(s.id)) : SUITES;
 if (ONLY && !selected.length) {
   console.error(`--only 未匹配任何套件。可用 id：${SUITES.map((s) => s.id).join(', ')}`);
   process.exit(2);
+}
+
+// [FIX 2026-12-27] 跑套件前先抢一段连续空闲端口（见文件头 allocatePortBlock 注释）
+{
+  const block = await allocatePortBlock(4);
+  if (block) {
+    PORT_BASE = block;
+    console.log(`端口段：${PORT_BASE}–${PORT_BASE + 3}（启动时实测空闲）`);
+  } else {
+    console.log(`端口段：${PORT_BASE}–${PORT_BASE + 3}（未探测到空闲块，回退 pid 取模）`);
+  }
 }
 
 for (const s of selected) {

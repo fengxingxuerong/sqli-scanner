@@ -807,22 +807,15 @@ export class BooleanBlindDetector extends Detector {
       for (let s = 0; s < effSamples; s++) reqs.push(this.buildRequest(target, point, truePayload));
       for (let s = 0; s < effSamples; s++) reqs.push(this.buildRequest(target, point, falsePayload));
       const resps = await this.sendConcurrent(httpClient, ctx, reqs, {}, concurrency);
-      // [P0-FIX 2026-09-11] 反射剥离：剥掉页面回显的 payload 自身再比对（回显页布尔漏检根治；
-      // 不回显页面为零操作。multi-engine /num 无 WAF 也 0 检出的根因即回显推离基线）
+      // [FIX 2026-12-27] 负载下单次超时会让样本变 {__error}（空串污染一致率）→ 只补发失败下标一次
+      await this._resendFailedSamples(ctx, reqs, resps, concurrency);
+      // [P0-FIX 2026-09-11] 反射剥离：剥掉回显的 payload 自身再比对（回显页布尔漏检根治，不回显为零操作）
       const tBodies = resps.slice(0, effSamples).map((r) => this._stripReflected(this._bodyOf(r), truePayload, orig));
       const fBodies = resps.slice(effSamples).map((r) => this._stripReflected(this._bodyOf(r), falsePayload, orig));
-
       // 三一致率：真≈基线 / 假≠基线 / tBody 与 fBody 有意义差异
       const trueRatio = similarityRate(tBodies, similarToBaseline, true);
       const falseRatio = similarityRate(fBodies, similarToBaseline, false);
-      let meaningfulHits = 0;
-      for (let s = 0; s < effSamples; s++) {
-        // P2-P8 CPU 比对下沉：状态码粗筛——真/假状态不同即视为有意义差异，跳过 body 精细比对
-        // content-length 短路（T3）：头长度差异超容差同样跳过 body 全文 LCP/分块比对
-        // [D206] 判据收进 _pairHasMeaningfulDiff：主轮与命中复核轮必须同口径
-        if (this._pairHasMeaningfulDiff(resps[s], resps[effSamples + s], tBodies[s], fBodies[s], meaningfulDiff)) meaningfulHits++;
-      }
-      const meaningfulRatio = meaningfulHits / effSamples;
+      const meaningfulRatio = this._meaningfulRatio(resps, tBodies, fBodies, meaningfulDiff, effSamples);
 
       // 统计显著性：false 条件偏离基线的比例，是否显著高于基线自身的自然抖动率。
       const z = twoProportionZ(falseRatio, effSamples, baselineNoiseRateVal, baselines.length);
@@ -961,6 +954,8 @@ export class BooleanBlindDetector extends Detector {
     for (let s = 0; s < effSamples; s++) reqs.push(this.buildRequest(ctx.target, ctx.point, truePayload));
     for (let s = 0; s < effSamples; s++) reqs.push(this.buildRequest(ctx.target, ctx.point, falsePayload));
     const resps = await this.sendConcurrent(ctx.httpClient, ctx, reqs, {}, concurrency);
+    // 复核轮同样补发（否则主轮靠补发命中、复核轮被同一次抖动打死，等于没修）
+    await this._resendFailedSamples(ctx, reqs, resps, concurrency);
     const tBodies = resps.slice(0, effSamples).map((r) => this._stripReflected(this._bodyOf(r), truePayload, orig));
     const fBodies = resps.slice(effSamples).map((r) => this._stripReflected(this._bodyOf(r), falsePayload, orig));
     const falseRatio = similarityRate(fBodies, similarToBaseline, false);
@@ -975,6 +970,49 @@ export class BooleanBlindDetector extends Detector {
       meaningfulRatio,
       samples: effSamples,
     };
+  }
+
+  /**
+   * [FIX 2026-12-27] 失败样本补发一次：只补发 `{__error}` / 没有 resp 的下标，
+   * 已成功的样本原样保留（同一 payload 的重复采样本身带噪声，不该把好样本换掉）。
+   * @param {object} ctx 探测上下文（httpClient 从 ctx 取）
+   * @param {object[]} reqs 与 resps 等长的请求数组
+   * @param {object[]} resps sendConcurrent 的返回（就地修补）
+   * @param {number} concurrency 并发度
+   * @returns {Promise<object[]>} 同一个 resps 引用（便于链式使用）
+   */
+  async _resendFailedSamples(ctx, reqs, resps, concurrency) {
+    const bad = [];
+    for (let i = 0; i < resps.length; i++) {
+      const r = resps[i];
+      if (!r || r.__error || !r.resp) bad.push(i);
+    }
+    if (!bad.length) return resps;
+    const retried = await this.sendConcurrent(ctx.httpClient, ctx, bad.map((i) => reqs[i]), {}, concurrency);
+    bad.forEach((idx, k) => {
+      const r = retried[k];
+      if (r && !r.__error && r.resp) resps[idx] = r;
+    });
+    return resps;
+  }
+
+  /**
+   * [2026-12-27 抽函数] 真/假配对里有意义差异的占比（主轮用）。
+   * 判据收在 `_pairHasMeaningfulDiff`：主轮与命中复核轮必须同口径。
+   * 状态码/长度粗筛在判据里做，命中后才比对正文（CPU 下沉）。
+   * @param {object[]} resps 真组在前、假组在后的响应数组
+   * @param {string[]} tBodies 真条件正文
+   * @param {string[]} fBodies 假条件正文
+   * @param {Function} meaningfulDiff 正文差异判据
+   * @param {number} effSamples 每组样本数
+   * @returns {number} 有意义差异占比（0–1）
+   */
+  _meaningfulRatio(resps, tBodies, fBodies, meaningfulDiff, effSamples) {
+    let hits = 0;
+    for (let s = 0; s < effSamples; s++) {
+      if (this._pairHasMeaningfulDiff(resps[s], resps[effSamples + s], tBodies[s], fBodies[s], meaningfulDiff)) hits++;
+    }
+    return hits / effSamples;
   }
 
   _bodyOf(r) { return bodyOf(r); }
