@@ -1,10 +1,13 @@
 # D357 · 幂等键放进扫描创建的原子操作（JobStore）
 
-> 状态：**最小版已实现（2026-12-25）**，默认关闭，`SQLI_JOBSTORE=1` 打开。
+> 状态：**默认路径（2026-12-27 起）** —— `SQLI_JOBSTORE` 不设即走账本，`SQLI_JOBSTORE=0` 退回
+> claim 文件补偿链路（旧链路保留为 opt-out，回滚一个变量即可）。
 > 实现接在 D356 的任务账本 `server/src/services/jobStore.js` 上（不是新账本）：
 > `claimJobWithKey()` 在**同一把文件锁内**完成「按键查已有任务 → 目标一致性 → 查重 → 并发额度 → 追加 start」，
-> 键的绑定与「任务已创建」是同一条 append。判据 `server/tests/jobStore.idempotencyKey.test.js`（6 例）；
-> 真 stdio 冒烟（同键两次 run_scan）在 `SQLI_JOBSTORE=1` 下 `reused=false → true`、账本里只有 keyHash。
+> 键的绑定与「任务已创建」是同一条 append。判据 `server/tests/jobStore.idempotencyKey.test.js`（6 例）+
+> `server/tests/mcp.jobStoreDefault.test.js`（4 例，开关默认值/否值解析）。
+> 真 stdio 两条冒烟（2026-12-27）：默认路径 `reused=false → true`、账本只有 keyHash、**不写 claim 文件**；
+> `SQLI_JOBSTORE=0` 路径 `reused=false → true`、账本 0 行、claim 文件落盘（两条都验，回滚不是纸面承诺）。
 > 下面保留完整设计（含未做的部分：状态机改写、PID 心跳回收之外的清理策略、旧 claim 文件迁移）。
 
 ## 1. 现在还剩什么洞

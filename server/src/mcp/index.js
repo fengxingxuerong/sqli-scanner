@@ -19,6 +19,19 @@ import { createMcpIdempotencyStore } from './mcpIdempotency.js';
 import { ENGINE_VERSION as version } from '../core/version.js';
 
 /**
+ * [D357 2026-12-27] JobStore 开关解析：**默认开启**，`SQLI_JOBSTORE=0`（或 false/off）退回
+ * claim 文件链路。为什么现在切默认：幂等两阶段、幽灵兜底、stdout 纯净性三条判据已双跑一版
+ * 且 CI 全绿；账本路径把「键绑定 + 任务创建」压成同一条 append，崩溃窗口归零，比补偿链路更简单。
+ * 旧链路不删，留作 opt-out（回滚只需一个环境变量）。
+ * @param {NodeJS.ProcessEnv} [env] 环境变量（测试注入）
+ * @returns {boolean} 是否启用账本路径
+ */
+export function resolveJobStoreEnabled(env = process.env) {
+  const raw = String(env.SQLI_JOBSTORE ?? '').trim().toLowerCase();
+  return !['0', 'false', 'off', 'no'].includes(raw);
+}
+
+/**
  * 运行 MCP stdio 循环（阻塞至 stdin 关闭）。
  * @param {{scanManager?: object, idempotencyStore?: {run: Function}, jobStore?: any}} [deps] 测试可注入假依赖
  */
@@ -26,9 +39,9 @@ export async function runMcpStdio(deps = {}) {
   const ctx = createToolContext({
     scanManager: deps.scanManager || new ScanManager(),
     idempotencyStore: deps.idempotencyStore || createMcpIdempotencyStore(),
-    // [D357] SQLI_JOBSTORE=1 时改走引擎侧账本：键绑定与任务创建是同一条 append，
-    // 崩溃窗口归零；否则保持 claim 文件那条补偿链路（默认关闭，双跑一个版本后再切）。
-    jobStore: deps.jobStore ?? (process.env.SQLI_JOBSTORE === '1' ? true : null),
+    // [D357] 默认走引擎侧账本：键绑定与任务创建是同一条 append，崩溃窗口归零；
+    // SQLI_JOBSTORE=0 时退回 claim 文件补偿链路（双跑期保留，便于一键回滚）。
+    jobStore: deps.jobStore ?? (resolveJobStoreEnabled() ? true : null),
   });
   const dispatch = buildToolDispatch(ctx);
   const server = createMcpServer({

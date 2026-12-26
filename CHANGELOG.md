@@ -5,7 +5,13 @@
 ## [Unreleased]
 
 <!-- changelog-index:start -->
-当前没有未发布批次（最近一次发版见下方版本段落）。
+### 2026-12-27 · MCP 幂等 JobStore 转默认
+
+- **行为变更（MCP）**：`SQLI_JOBSTORE` 不再需要手动打开 —— 不设即走 D356 账本原子创建（`claimJobWithKey`），`SQLI_JOBSTORE=0`（含 `false/off/no`）才退回旧的 claim 文件补偿链路；拼错的值仍按默认开启处理，防止静默降级。解析逻辑抽为纯函数 `resolveJobStoreEnabled()`（`server/src/mcp/index.js`）。
+- **判据**：新增 `server/tests/mcp.jobStoreDefault.test.js` 4 例（默认/空值/显式开/否值/拼错）；连带 `jobStore.idempotencyKey`、`mcp.idempotency.d357`、`mcp.stdoutPurity` 共 24 例全绿。
+- **真 stdio 双路径冒烟**：默认路径同键两次 `reused=false → true`、同一 scanId、账本 `jobs.jsonl` 1 行含 keyHash、**无 claim 文件**；`SQLI_JOBSTORE=0` 路径同样复用成功，但账本 0 行、claim 文件落盘 —— 回滚路径是可验证的，不是纸面承诺。
+- **宿主兼容**：`npm run mcp:compat` 14/14（含 cursor/2025-03-26、vscode/2025-06-18 真 `tools/call`），默认开启后无回归。
+- **文档**：`docs/D357-JobStore原子创建方案.md` 顶部状态改为「默认路径 + opt-out」；TODO 增第十批条目。
 <!-- changelog-index:end -->
 
 ## [1.4.8] - 2026-12-22

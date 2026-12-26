@@ -767,7 +767,7 @@ Worker 模式默认关闭、MCP 未接、按 scanId 利用不继承扫描会话�
   查不到**且**记录老过 10 分钟才重扫，避免把「另一个 MCP 进程刚 start、尚未归档」误判成幽灵。
   台账读失败时保守当作存在（宁可让调用方看到一次 SCAN_NOT_FOUND，也不重复扫）。
 
-**已完成（第九批 · 2026-12-25）：幂等键接进 D356 任务账本（JobStore），`SQLI_JOBSTORE=1` 启用**：
+**已完成（第九批 · 2026-12-25）：幂等键接进 D356 任务账本（JobStore）**：
 
 - `jobStore.claimJobWithKey()`：在**同一把文件锁内**完成「按键查已有任务 → 目标一致性 → 查重 →
   并发额度 → 追加 start」，键绑定与任务创建是同一条 append —— 「扫描已起、键未记」的窗口为 0。
@@ -780,7 +780,17 @@ Worker 模式默认关闭、MCP 未接、按 scanId 利用不继承扫描会话�
   终态可回收 / 只存哈希 / 工具层同键只 start 一次且不碰 claim）；job 相关既有 33 例全绿。
   真 stdio 冒烟（`SQLI_JOBSTORE=1`）：同键两次 `reused=false → true`、同一 scanId、账本含 keyHash。
 
-**待办**：旧 claim 文件迁移（双跑一个版本后删）、账本清理策略（旧 job 记录何时压缩）。
+**第十批 · 2026-12-27：JobStore 转默认**：
+
+- `resolveJobStoreEnabled()`（`server/src/mcp/index.js`）：不设 `SQLI_JOBSTORE` 即走账本；
+  `0/false/off/no`（大小写与空格容错）才退回 claim 链路，拼错的值不会静默降级。
+- 判据 `server/tests/mcp.jobStoreDefault.test.js` 4 例；两条真 stdio 冒烟都跑过：
+  默认路径账本 1 行含 keyHash、**无 claim 文件**；`SQLI_JOBSTORE=0` 账本 0 行、claim 文件落盘，
+  两条都 `reused=false → true` 且同一 scanId。
+- 文档：`docs/D357-JobStore原子创建方案.md` 顶部状态改为「默认路径 + opt-out」。
+
+**待办**：旧 claim 文件迁移（opt-out 链路仍在，删之前要确认没有部署在用 `SQLI_JOBSTORE=0`）、
+账本清理策略（旧 job 记录何时压缩）。
 设计稿见 [docs/D357-JobStore原子创建方案.md](docs/D357-JobStore原子创建方案.md)。
 
 **边界**：同机文件锁只覆盖共享文件系统；认领依赖台账行已落盘（归档有延迟时可能认不回，
