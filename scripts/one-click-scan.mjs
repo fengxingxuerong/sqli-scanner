@@ -40,9 +40,10 @@ import { scanExitCode, scanExecutionError, scanIncompleteReason, scanInconclusiv
 // [D42 2026-10-11 对标 sqlmap --dump-format] 拖库数据独立产物格式化（27 条既有单测钉行为）
 import { formatDumpData } from '../server/src/engine/dumpFormat.js';
 // [D45 2026-10-11] diff-aware CI 门禁：diff 计算与 REST /api/scan/:id/diff 同源（scanDiff），
-// 基线解析与退出码裁决在 diffGate（纯函数，单测钉死三种出口）
-import { diffReports } from '../server/src/engine/scanDiff.js';
-import { findBaselineScanId, resolveBaselineReport, decideDiffExit, parseFailSeverities } from '../server/src/services/diffGate.js';
+// 基线解析与退出码裁决在 diffGate（纯函数，单测钉死三种出口）；[D431] 执行抽到 lib 供 sqlmap 共用
+import { parseFailSeverities } from '../server/src/services/diffGate.js';
+import { runDiffGate } from './lib/diffGateRun.mjs';
+import { diffManifest } from './lib/manifestFields.mjs';
 import { cvssFor } from '../server/src/services/reportDelivery.js';
 import { VULN_TAXONOMY } from '../server/src/services/vulnTaxonomy.js';
 import { parseScope } from '../server/src/core/scopeGuard.js';
@@ -174,8 +175,9 @@ function printHelp() {
 本脚本专属选项:
   -F, --formats <list>   输出格式，逗号分隔（默认 html,json,markdown；可选 sarif,csv）
       --engine <name>    扫描引擎：local（默认，内置引擎）| sqlmap（深度检测，一键出同构报告）。
-                         sqlmap 模式只支持 html/json/markdown 与单目标 -u/-r，不支持
-                         --diff-base/--fix-prompt/--repro-check/--tamper/-d（会显式拒绝）
+                         sqlmap 模式只支持 html/json/markdown 与单目标 -u/-r；结果默认写台账，
+                         可用 --diff-base 做「只对新增注入点判红」，但 --fix-prompt/--repro-check/
+                         --tamper/-d 会显式拒绝（sqlmap 报告无本地 PoC/tamper 结构）
       --sqlmap-args <s>  --engine sqlmap 时透传给 sqlmap 的原始参数（如 "--dbs --tables"）
       --diff-base <id|auto>  diff 门禁（[D45] semgrep 语义：只对新增发现判红）。与基线扫描
                              比对（auto=台账中最近一次同目标扫描），新增发现 → exit 2；
@@ -325,41 +327,6 @@ function printReportBrief(report, files, outDir) {
 // ---------------------------------------------------------------------------
 // 主流程
 // ---------------------------------------------------------------------------
-// ---------------------------------------------------------------------------
-// diff 门禁执行（[D45] 建线/比对 + [D152] 口径透传）：找基线 → 读基线 → diff → 裁决 → 落盘。
-// 失败路径直接 exit 1（拒绝认证，不假绿）；成功返回 diffInfo 供 manifest 与退出码消费。
-// ---------------------------------------------------------------------------
-function runDiffGate({ opts, report, target, outDir, files }) {
-  const rows = scanLedger.listScans(500);
-  const curTarget = report.target?.url || report.target?.baseUrl || target;
-  const baseScanId = findBaselineScanId({
-    diffBase: opts.diffBase,
-    currentScanId: report.scanId,
-    currentTarget: curTarget,
-    rows,
-  });
-  if (!baseScanId) {
-    console.error(
-      `[diff-gate] 找不到基线扫描（--diff-base ${opts.diffBase}` +
-      `${opts.diffBase === 'auto' ? '：台账中无同目标历史扫描' : ''}）。` +
-      '\n  门禁拒绝在无基线时认证「无新增」——先跑一次建立基线（同一目标 URL），或显式给出基线 scanId。'
-    );
-    process.exit(1);
-  }
-  const baseReport = resolveBaselineReport({ baseScanId, scanManager: null });
-  if (!baseReport) {
-    console.error(`[diff-gate] 基线扫描 ${baseScanId} 的报告不可读（台账缺失/损坏）——门禁拒绝认证`);
-    process.exit(1);
-  }
-  const diff = diffReports(baseReport, report);
-  // [D152] 显式判红口径透传：不传时 decideDiffExit 维持 [D45] 原语义（新增即红）
-  const decision = decideDiffExit({ diff, newReport: report, failSeverities: opts.failSeverities });
-  const diffInfo = { baseScanId, diff, decision };
-  writeFileSync(join(outDir, 'diff.json'), JSON.stringify(diff, null, 2), 'utf-8');
-  files.push('diff.json');
-  return diffInfo;
-}
-
 // [D152] 普通模式退出码：显式口径 → 聚合等级**或任一漏洞**命中即红（Medium-only 的发现集
 // 也能被显式口径抓住）；不传 → 维持原语义（聚合风险 Critical/High 才红）。
 // [D329] 判码统一走 scanExit.js 唯一真源：未完成始终 1，结论不可信默认 1（可显式放行）；
@@ -609,17 +576,7 @@ async function main() {
     })),
     files: files.map((f) => join(outDir, f)),
     // [D45] diff 门禁结果（--diff-base 给出时）：机器消费的「新增计数 + 裁决原因」
-    diff: diffInfo
-      ? {
-          baseScanId: diffInfo.baseScanId,
-          baselineVulns: diffInfo.diff.base.vulnCount,
-          added: diffInfo.diff.new.length,
-          fixed: diffInfo.diff.fixed.length,
-          remaining: diffInfo.diff.remaining.length,
-          summary: diffInfo.diff.summary,
-          decision: { code: diffInfo.decision.code, reason: diffInfo.decision.reason },
-        }
-      : null,
+    diff: diffManifest(diffInfo),
     // [D152] 本次门禁的判红口径（机器消费）：null = 各模式默认（普通模式 Critical/High；
     // diff 模式新增即红）；数组 = --fail-severities 显式口径
     gate: { failSeverities: opts.failSeverities || null },

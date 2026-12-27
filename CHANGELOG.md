@@ -8,10 +8,22 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+### 2026-12-28 · sqlmap 结果进台账，`--diff-base` 对 sqlmap 生效（D431）
+
+- **行为变更（CLI 交付层）**：`one-click-scan --engine sqlmap` 默认把结果写入扫描台账（`--no-ledger` 可关），并支持 `--diff-base <scanId|auto>`：只对新增注入点/新技术通道判红。此前 sqlmap 模式无法参与 diff 门禁。
+- **报告适配**（`sqlmapReportToLedger`，纯函数）：把 `param/location/technique/titles` 单向映射为标准报告形态；一条 sqlmap 命中的多技术（`boolean / error / UNION`）**拆成多条漏洞**，与内置引擎「一条漏洞 = 一个技术通道」同形 —— 否则技术集扩张会被 diff 误判成「旧发现已修复 + 新发现」。
+- **风险口径**：sqlmap 不给 CVSS，确认注入统一记为 `High`（命中即按高危门禁，与 CLI 退出码 2 一致）；`completed` 才写台账并参与 diff，其它状态拒绝认证。
+- **代码收敛**：`--diff-base` 执行从 `one-click-scan.mjs` 提取到 `scripts/lib/diffGateRun.mjs`，内置引擎与 sqlmap 共用同一份基线解析/裁决/落盘。
+- **真机验证**（专属靶场 8140，同一 URL）：
+  - `--technique boolean` 建基线（1 条）→ 全技术复扫（3 条）：`修复 0 / 新增 2 / 仍存在 1`，exit 2，原因列出 `GET:id:error-based`、`GET:id:UNION query`；
+  - 同配置复扫：`新增 0 / 仍存在 1`，exit 0；
+  - `manifest.json` 带 `diff.{baseScanId,added,fixed,remaining,decision}`，台账 `ledger list` 可见三次 sqlmap 扫描。
+- **判据**：`server/tests/oneClickSqlmap.test.js` 扩到 8 例（新增适配器映射、技术拆分、diff 增/存量语义）。
+
 ### 2026-12-27 · 一键 sqlmap 报告出口统一（D429/D430）
 
 - **新增 `scripts/one-click-scan.mjs --engine sqlmap`**（`scripts/lib/oneClickSqlmap.mjs`）：同一条命令产出与内置引擎**同构**的 `report.html` / `report.json` / `report.md` / `manifest.json`，不再需要「先用 CLI 出单文件报告、再自己拼目录」。复用同一 `SqlmapBridge` 与 SSRF/scope 守卫，不另起一套 sqlmap 调用。
-- **边界显式拒绝**：`sarif`/`csv`（内置引擎渲染器）、`--diff-base`（依赖本地台账）、`--fix-prompt`/`--repro-check`（依赖内置引擎报告结构）、`--tamper`（提示改用 `--sqlmap-args "--tamper=..."`）、`-d` 直连均早退 exit 1，不静默跳过。
+- **边界显式拒绝**：`sarif`/`csv`（内置引擎渲染器）、`--fix-prompt`/`--repro-check`（依赖内置引擎报告结构）、`--tamper`（提示改用 `--sqlmap-args "--tamper=..."`）、`-d` 直连均早退 exit 1，不静默跳过。（`--diff-base` 已在 D431 支持）
 - **npm CLI 缺失引导**：`server/bin/cli.js --engine sqlmap` 启动前预检运行时，缺失时打印三条可执行路径（便携包 / `npm run tools:prepare` / `SQLMAP_PATH`），不再只抛「未找到脚本」。
 - **真机对账**（专属靶场 8140）：`--engine sqlmap` 报告 1 个注入点（`id` GET，boolean/error/UNION 三技术），与原始 sqlmap 输出的参数、位置、类型、3 条细分标题**四项完全一致**，exit 2；安全对照 `/safe/product?id=1` 为 0 命中、exit 0。对账脚本固化在 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
 - **判据**：新增 `server/tests/oneClickSqlmap.test.js` 5 例（引擎识别 / 默认放行 / 格式早拒 / 依赖内置结构开关早拒 / tamper 与直连早拒）。

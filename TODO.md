@@ -5,6 +5,21 @@
 
 ---
 
+## 2026-12-28 批次 · sqlmap 结果进台账 + diff 门禁（D431）
+
+**目标**：让 sqlmap 模式也能用 CI 的「只对新增判红」语义，而不是每次全量报红。
+
+- `sqlmapReportToLedger` 单向适配：一条 sqlmap 命中的多技术拆成多条漏洞（一条漏洞 = 一个技术通道），
+  避免技术集扩张被 diff 误判成「修复 + 新增」；确认注入统一 High，completed 才进台账/参与 diff。
+- `one-click-scan --engine sqlmap` 默认写台账（`--no-ledger` 可关），支持 `--diff-base <scanId|auto>`；
+  `manifest.json` 增 `diff` 与 `gate.failSeverities`。
+- `--diff-base` 执行提取到 `scripts/lib/diffGateRun.mjs`，内置引擎与 sqlmap 共用同一裁决与 `diff.json`。
+- 真机（8140，同 URL）：boolean 基线 → 全技术复扫 = 修复 0 / 新增 2 / 仍存在 1 → exit 2；
+  同配置复扫 = 新增 0 / 仍存在 1 → exit 0。
+- 判据：`server/tests/oneClickSqlmap.test.js` 8 例。
+
+---
+
 ## 2026-12-27 批次（二）· 一键 sqlmap 报告出口统一（D429/D430）
 
 **目标**：把「给一个目标 → 交给 sqlmap → 一键扫描 → 一键出报告」在 CLI 交付层补成一条命令，
@@ -18,8 +33,7 @@
   exit 2；safe 对照 0 命中 exit 0；脚本 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
 - 判据：`server/tests/oneClickSqlmap.test.js` 5 例。
 
-**未做（下一批候选）**：sqlmap 模式写扫描台账供 --diff-base 使用；`--fix-prompt` 按 sqlmap
-报告结构生成修复提示词；GUI 增加「一键下载整套报告」。
+**未做（下一批候选）**：`--fix-prompt` 按 sqlmap 报告结构生成修复提示词；GUI 增加「一键下载整套报告」。
 
 ---
 

@@ -27,6 +27,9 @@ import { buildSqlmapInput } from '../../server/bin/cli/sqlmapMode.js';
 import { resolveSqlmapArtifactPath } from '../../server/src/services/sqlmapReportStore.js';
 import { assertSafeHttpTarget } from '../../server/src/core/httpClient.js';
 import { parseScope, assertInScope } from '../../server/src/core/scopeGuard.js';
+import * as scanLedger from '../../server/src/services/scanLedger.js';
+import { runDiffGate } from './diffGateRun.mjs';
+import { diffManifest } from './manifestFields.mjs';
 
 const SQLMAP_FORMATS = ['html', 'json', 'markdown'];
 const AUTHORIZATION_NOTE =
@@ -46,7 +49,6 @@ export function assertSqlmapOneClickSupported({ args, opts }) {
   if (args.tamper) {
     throw new Error('--tamper 是内置引擎的插件链；sqlmap 模式请用 --sqlmap-args "--tamper=space2comment" 透传');
   }
-  if (opts.diffBase) throw new Error('--diff-base 依赖内置引擎扫描台账，sqlmap 模式不支持；需要 diff 请用内置引擎');
   if (args.fixPrompt) throw new Error('--fix-prompt 基于内置引擎报告结构，sqlmap 模式不支持；可先看 report.md 的修复建议');
   if (args.reproCheck) throw new Error('--repro-check 基于内置引擎 PoC 结构，sqlmap 模式不支持');
   const bad = (opts.formats || []).filter((f) => !SQLMAP_FORMATS.includes(f));
@@ -175,7 +177,7 @@ async function scanWithBridge(bridge, input, args) {
   return { scanId, report };
 }
 
-function buildManifest({ scanId, report, input, files, outDir, durationMs }) {
+function buildManifest({ scanId, report, input, files, outDir, durationMs, diffInfo, opts }) {
   return {
     tool: 'sqli-scanner',
     generator: 'scripts/one-click-scan.mjs',
@@ -190,6 +192,8 @@ function buildManifest({ scanId, report, input, files, outDir, durationMs }) {
     summary: { totalVulns: (report.vulns || []).length },
     findings: (report.vulns || []).map(findingOf),
     files: files.map((f) => join(outDir, f)),
+    diff: diffManifest(diffInfo),
+    gate: { failSeverities: opts.failSeverities || null },
     authorization: AUTHORIZATION_NOTE,
   };
 }
@@ -200,6 +204,100 @@ function sqlmapExitCode(report) {
     return 1;
   }
   return (report.vulns || []).length > 0 ? 2 : 0;
+}
+
+function toPoint(v, i) {
+  return { id: `sqlmap-${i + 1}`, location: v.location || 'GET', param: v.param || null };
+}
+
+function splitTechniques(v) {
+  const list = String(v.technique || 'sqlmap').split('/').map((s) => s.trim()).filter(Boolean);
+  return list.length ? list : ['sqlmap'];
+}
+
+function toVuln(v, pointId, tech, id) {
+  return {
+    id,
+    pointId,
+    param: v.param || null,
+    location: v.location || 'GET',
+    technique: tech,
+    riskLevel: 'High',
+    vulnType: { key: 'sql_injection', nameZh: 'SQL 注入（sqlmap 确认）', cwe: 'CWE-89' },
+    description: Array.isArray(v.titles) ? v.titles.join('；') : '',
+    payloads: [],
+    poc: v.raw ? { raw: v.raw } : null,
+  };
+}
+
+function buildSummary(points, vulns) {
+  return {
+    totalPoints: points.length,
+    totalVulns: vulns.length,
+    byRisk: vulns.length ? { High: vulns.length } : {},
+    verdict: vulns.length ? 'vulnerability_detected' : 'no_vulnerability_detected',
+    validity: { status: 'reliable', reliable: true },
+  };
+}
+
+function buildMeta(report, scanId, durationMs) {
+  const url = report?.target?.url || '';
+  return {
+    scanId,
+    engine: 'sqlmap',
+    target: { url, baseUrl: url, method: report?.target?.method || 'GET' },
+    startedAt: report?.startedAt || null,
+    finishedAt: report?.finishedAt || null,
+    durationMs,
+    dbms: report?.result?.dbms || null,
+  };
+}
+
+/**
+ * [D431] sqlmap 报告 → 扫描台账/ diff 门禁使用的标准报告形态。
+ *
+ * sqlmap 报告只有 param/location/technique/titles，没有本地引擎的 points/vulns 分级。
+ * 这里做**单向适配**（不改 sqlmap 原始报告）：
+ *   · points 与注入点一一对应，pointId 固定为 `sqlmap-N`（同一次报告内稳定）；
+ *   · 一条 sqlmap 命中的多技术（"boolean / error / UNION"）拆成多条漏洞，与内置引擎
+ *     「一条漏洞 = 一个技术通道」同形 —— 否则技术集扩张会被 diff 误判成
+ *     「旧发现已修复 + 新发现」，把「同一注入点仍在」说成修好了；
+ *   · 风险统一记为 High：sqlmap 只确认「存在注入」，不给 CVSS；命中即按高危门禁处理，
+ *     与 CLI `--engine sqlmap` 的退出码口径一致；
+ *   · completed 视为结论可信（validity.reliable=true），其它状态不写台账。
+ * @param {{report: any, scanId: string, durationMs?: number}} p
+ * @returns {object}
+ */
+export function sqlmapReportToLedger({ report, scanId, durationMs = null }) {
+  const src = Array.isArray(report?.vulns) ? report.vulns : [];
+  const points = src.map(toPoint);
+  const vulns = [];
+  src.forEach((v, i) => {
+    for (const tech of splitTechniques(v)) {
+      vulns.push(toVuln(v, points[i].id, tech, `sqlmap-v${i + 1}-${vulns.length + 1}`));
+    }
+  });
+  return {
+    ...buildMeta(report, scanId, durationMs),
+    riskLevel: vulns.length ? 'High' : 'Safe',
+    points,
+    vulns,
+    summary: buildSummary(points, vulns),
+  };
+}
+
+/** 写台账（失败只 warn，不影响报告已落盘）；返回是否写入成功。 */
+function recordLedger(ledgerReport, report) {
+  try {
+    scanLedger.recordScan(ledgerReport, {
+      html: renderSqlmapHtml(report),
+      markdown: renderSqlmapMarkdown(report),
+    });
+    return true;
+  } catch (e) {
+    console.error(`[one-click] sqlmap 台账登记失败（不影响报告）：${e?.message || e}`);
+    return false;
+  }
 }
 
 /**
@@ -250,10 +348,32 @@ export async function runOneClickSqlmap({ args, opts, baseDir }) {
   const files = writeReports(report, opts.formats, outDir);
   exportArtifacts(scanId, report, outDir, files);
 
-  const manifest = buildManifest({ scanId, report, input, files, outDir, durationMs: Date.now() - t0 });
+  // [D431] 台账 + diff 门禁：只有 completed 的 sqlmap 报告才配当基线/参与认证
+  const ledgerReport = report.status === 'completed'
+    ? sqlmapReportToLedger({ report, scanId, durationMs: Date.now() - t0 })
+    : null;
+  if (opts.ledger && ledgerReport) recordLedger(ledgerReport, report);
+  let diffInfo = null;
+  if (opts.diffBase) {
+    if (!ledgerReport) {
+      console.error(`[one-click] sqlmap 状态=${report.status}，结论不可信，拒绝执行 diff 门禁 → exit 1`);
+      return 1;
+    }
+    diffInfo = runDiffGate({ opts, report: ledgerReport, target: input.target.url, outDir, files });
+  }
+
+  const manifest = buildManifest({ scanId, report, input, files, outDir, durationMs: Date.now() - t0, diffInfo, opts });
   writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
   files.push('manifest.json');
 
   printSqlmapBrief(report, files, outDir);
+  if (diffInfo) {
+    console.log('');
+    console.log('  diff 门禁（--diff-base）：');
+    console.log(`  基线扫描 : ${diffInfo.baseScanId}`);
+    console.log(`  ${diffInfo.diff.summary}`);
+    console.log(`  裁决     : exit ${diffInfo.decision.code} —— ${diffInfo.decision.reason}`);
+    return diffInfo.decision.code;
+  }
   return sqlmapExitCode(report);
 }
