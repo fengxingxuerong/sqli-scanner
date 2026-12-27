@@ -37,6 +37,13 @@
 - **边界**：过期任务的 `keyHash` 绑定随任务一起消失（同键重扫会重新起任务），属保留期语义；运行中任务只保留 start/pause/最后一拍 beat。
 - **判据**：新增 `server/tests/jobStore.compact.test.js` 4 例（过期丢弃 / 心跳压缩后重放状态一致 / 坏行计数 / 保留期为 0）。
 
+### 2026-12-27 · 版本与交付（v1.4.9）
+
+- **版本号**：1.4.9（`version:fix` 同步 10 处，`version:check` 通过）。
+- **Windows 便携包**：`sqli-v1.4.9-portable-win32-x64.zip`（**57,529,214 B** / 54.9 MB，SHA256 `43993BD6…20C1C5`）。`dist:portable:smoke` 干净解压后壳拉起 sidecar，`/api/health` 返回 `version=1.4.9`、`authEnabled=true`、内置 sqlmap `available:true`；构建时自动清理旧 v1.4.8 便携目录与 zip。
+- **npm CLI 包**：`sqli-scanner-1.4.9.tgz`（**1,525,624 B**，552 文件，SHA256 `DB50EF2D…D6D37D`）。独立 prefix 安装成功，`bin/sqli-scanner.mjs --help` 正常输出用法；构建时自动清理旧备份。
+- **环境备注**：本机 Rust 是「解包工具链」布局（`D:\tools\rust\rustup\toolchains` + VS2022 BuildTools），不在 PATH 默认可见；打包需临时设 `RUSTUP_HOME/CARGO_HOME` 并 `call vcvars64.bat`，否则报 `can't find crate for std` / `link.exe not found`。流程未改，仅记录复现方式。
+
 ## [1.4.8] - 2026-12-22
 
 > 本节自 v1.4.7（12-21，D429）起累计 **D430 共 1 个批次**。主线：补齐「发版清理自动化 + 规模性能基线 + 真实 DBMS 验证矩阵 + 基准脚本内置 sqlmap 运行时解析」，在不新增收口门禁项数的前提下把工程可信度再抬一档。
