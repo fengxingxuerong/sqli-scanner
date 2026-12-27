@@ -8,6 +8,12 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+## [1.4.9] - 2026-12-27
+
+> 本节自 v1.4.8（12-22，D430）起累计 **3 个批次**。主线：MCP 幂等默认走账本（崩溃窗口归零）、
+> 静默过滤启发式收紧为「必须探针实证」（真 MariaDB A/B 省 44% 请求）、补任务账本离线压缩工具。
+> 均以「默认行为变化 + 可一键回退」的方式落地，不新增收口门禁项数。
+
 ### 2026-12-27 · MCP 幂等 JobStore 转默认
 
 - **行为变更（MCP）**：`SQLI_JOBSTORE` 不再需要手动打开 —— 不设即走 D356 账本原子创建（`claimJobWithKey`），`SQLI_JOBSTORE=0`（含 `false/off/no`）才退回旧的 claim 文件补偿链路；拼错的值仍按默认开启处理，防止静默降级。解析逻辑抽为纯函数 `resolveJobStoreEnabled()`（`server/src/mcp/index.js`）。
