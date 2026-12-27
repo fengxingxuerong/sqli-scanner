@@ -41,7 +41,7 @@ beforeEach(() => {
 describe('ReportExport · 无 scanId', () => {
   it('[D418] 整份导出按钮禁用；无拖库数据时整组拖库控件隐藏（不再留一排禁用按钮+灰提示）', () => {
     render(<ReportExport />);
-    for (const label of ['JSON', 'HTML', 'CSV', 'Markdown', 'SARIF']) {
+    for (const label of ['整套报告 (ZIP)', 'JSON', 'HTML', 'CSV', 'Markdown', 'SARIF']) {
       expect((screen.getByRole('button', { name: label }) as HTMLButtonElement).disabled).toBe(true);
     }
     for (const label of ['拖库 CSV', '拖库 JSON', '拖库 db-json']) {
@@ -61,6 +61,14 @@ describe('ReportExport · 有 scanId', () => {
     render(<ReportExport />);
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
     expect(exportReportMock).toHaveBeenCalledWith('s1', 'json');
+  });
+
+  // [D433] 「整套报告」不是一种单格式，前端必须以 bundle 伪格式走打包端点
+  it('点击整套报告走 exportReport(scanId, bundle)', () => {
+    exportReportMock.mockResolvedValue(undefined);
+    render(<ReportExport />);
+    fireEvent.click(screen.getByRole('button', { name: '整套报告 (ZIP)' }));
+    expect(exportReportMock).toHaveBeenCalledWith('s1', 'bundle');
   });
 
   // 暴露链回归：后端 ReportGenerator.toSARIF / scanRoutes 早已支持 sarif，

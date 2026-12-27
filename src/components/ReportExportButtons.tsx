@@ -11,17 +11,29 @@ interface ReportExportButtonsProps {
   /** [D409] sqlmap 报告只支持 JSON / HTML / Markdown，且没有内置引擎的拖库/提取数据概念 */
   sqlmap?: boolean;
   onExport: (format: ExportFormat) => void;
+  /** [D433] 整套报告（ZIP）：HTML/JSON/Markdown(+CSV/SARIF) + manifest 一次打齐 */
+  onBundle: () => void;
   onDumpExport: (format: 'csv' | 'json') => void;
 }
 
 export default function ReportExportButtons({
-  scanId, canExportDump, busy, sqlmap = false, onExport, onDumpExport,
+  scanId, canExportDump, busy, sqlmap = false, onExport, onBundle, onDumpExport,
 }: ReportExportButtonsProps) {
   const { t } = useTranslation();
   const disabled = busy !== null;
   return (
     <Box className="flex gap-2 flex-wrap" sx={{ alignItems: 'center' }}>
-      <Button variant="contained" size="small" disabled={!scanId || disabled} loading={busy === 'json'} onClick={() => onExport('json')}>
+      <Button
+        variant="contained"
+        size="small"
+        disabled={!scanId || disabled}
+        loading={busy === 'bundle'}
+        title={t('reportExport.bundleHint')}
+        onClick={onBundle}
+      >
+        {t('reportExport.bundle')}
+      </Button>
+      <Button variant="outlined" size="small" disabled={!scanId || disabled} loading={busy === 'json'} onClick={() => onExport('json')}>
         JSON
       </Button>
       <Button variant="outlined" size="small" disabled={!scanId || disabled} loading={busy === 'html'} onClick={() => onExport('html')}>

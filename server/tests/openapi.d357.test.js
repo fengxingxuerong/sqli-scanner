@@ -18,7 +18,8 @@ test('[D357] OpenAPI 3.1：路径来自真实路由表，双前缀用 servers �
   // 端点总数：新增/删除 REST 端点时**必须**同步这里（清单由真实路由表生成，条数即契约）。
   // [D419] 43 → 44：路由表实有 44 条（D418 后漏同步，本批按真实路由表校准）。
   // [D426] 44 → 45：新增 GET /sqlmap/{id}/artifacts/{name}（SQLite 产物下载）。
-  assert.equal(Object.keys(doc.paths).length, 45);
+  // [D433] 45 → 47：新增整套报告 ZIP 端点（内置 /scan/{id}/report/bundle、sqlmap /sqlmap/{id}/report/bundle）。
+  assert.equal(Object.keys(doc.paths).length, 47);
   for (const path of ['/health', '/mcp/tools', '/openapi.json', '/scan/start', '/scan/{id}/status', '/scan/{id}/report/export', '/settings/llm', '/collection/parse']) {
     assert.ok(doc.paths[path], `缺少路径 ${path}`);
   }
@@ -74,8 +75,10 @@ test('[D357] OpenAPI：/api/openapi.json 与 /openapi.json 均公开可达且是
       assert.match(res.headers.get('content-type') || '', /application\/json/);
       const body = await res.json();
       assert.equal(body.openapi, '3.1.0');
-      assert.equal(Object.keys(body.paths).length, 45);
+      assert.equal(Object.keys(body.paths).length, 47);
       assert.ok(body.paths['/sqlmap/{id}/artifacts/{name}'].get, 'SQLite 产物下载端点应进入 OpenAPI');
+      assert.ok(body.paths['/scan/{id}/report/bundle'].get, '内置引擎整套报告 ZIP 端点应进入 OpenAPI');
+      assert.ok(body.paths['/sqlmap/{id}/report/bundle'].get, 'sqlmap 整套报告 ZIP 端点应进入 OpenAPI');
       assert.ok(body.paths['/scan/start'].post);
       assert.ok(body.paths['/settings/llm'].put);
     }

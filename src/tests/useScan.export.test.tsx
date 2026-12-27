@@ -25,7 +25,11 @@ vi.mock('../shared/apiClient', () => ({
   getApiToken: vi.fn(() => 'tok123'),
 }));
 vi.mock('../shared/tauriBridge', () => ({
-  tauriBridge: { saveFile: vi.fn().mockResolvedValue(undefined), isTauri: false },
+  tauriBridge: {
+    saveFile: vi.fn().mockResolvedValue(undefined),
+    saveBinaryFile: vi.fn().mockResolvedValue(undefined),
+    isTauri: false,
+  },
 }));
 
 const CSV = 'url,param,technique\nhttp://t/?id=1,id,union\n';
@@ -38,13 +42,30 @@ const resp = (init: { status?: number; headers?: Record<string, string>; body?: 
   text: async () => init.body ?? '',
 }) as unknown as Response;
 
-describe('useScan.exportReport', () => {
-  beforeEach(() => {
-    fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
-    vi.mocked(tauriBridge.saveFile).mockClear();
-  });
-  afterEach(() => vi.unstubAllGlobals());
+/** [D433] ZIP 响应：只实现 bundle 分支用到的 arrayBuffer + 文件名头。 */
+const zipResp = (filename: string) => ({
+  ok: true,
+  status: 200,
+  headers: new Headers({
+    'content-disposition': `attachment; filename="${filename}"`,
+    'content-type': 'application/zip',
+  }),
+  text: async () => '不应走文本分支',
+  arrayBuffer: async () => new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer,
+}) as unknown as Response;
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal('fetch', fetchMock);
+  vi.mocked(tauriBridge.saveFile).mockClear();
+  vi.mocked(tauriBridge.saveBinaryFile).mockClear();
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  useScanStore.setState({ scanId: null, scanEngine: null, engine: 'builtin' });
+});
+
+describe('useScan.exportReport · 文本导出', () => {
 
   it('带 x-api-token 请求，并把响应体按格式存盘', async () => {
     fetchMock.mockResolvedValue(
@@ -120,5 +141,35 @@ describe('useScan.exportReport', () => {
     } finally {
       useScanStore.setState({ scanId: null, scanEngine: null, engine: 'builtin' });
     }
+  });
+});
+
+describe('useScan.exportReport · bundle（D433）', () => {
+  it('内置引擎：请求 /report/bundle，并按后端文件名保存二进制 ZIP', async () => {
+    fetchMock.mockResolvedValue(zipResp('sqli-report-s1.zip'));
+    const { result } = renderHook(() => useScan());
+    await result.current.exportReport('s1', 'bundle');
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('http://test/api/scan/s1/report/bundle');
+    expect(tauriBridge.saveBinaryFile).toHaveBeenCalledWith(
+      'sqli-report-s1.zip',
+      expect.any(Uint8Array),
+      'application/zip'
+    );
+    expect(tauriBridge.saveFile).not.toHaveBeenCalled();
+  });
+
+  it('sqlmap 引擎：走 /sqlmap/:id/report/bundle（不再 404）', async () => {
+    useScanStore.setState({ scanId: 'sm1', scanEngine: 'sqlmap', engine: 'builtin' });
+    fetchMock.mockResolvedValue(zipResp('sqlmap-report-sm1.zip'));
+    const { result } = renderHook(() => useScan());
+    await result.current.exportReport('sm1', 'bundle');
+
+    expect(String(fetchMock.mock.calls[0][0])).toBe('http://test/api/sqlmap/sm1/report/bundle');
+    expect(tauriBridge.saveBinaryFile).toHaveBeenCalledWith(
+      'sqlmap-report-sm1.zip',
+      expect.any(Uint8Array),
+      'application/zip'
+    );
   });
 });

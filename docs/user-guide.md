@@ -243,6 +243,7 @@ npm run acceptance:soak      # 长稳采样（默认 8 小时，每 30s 采样�
 | CSV | 漏洞表 + 拖库数据（Excel 不乱码） |
 | Markdown | 适合贴工单 / 报告 |
 | DB JSON | 仅拖库数据部分 |
+| 整套报告 (ZIP) | 一次打包本次扫描的全部格式 + `manifest.json`（内置引擎含 CSV/SARIF；sqlmap 含 JSON/HTML/Markdown），解压即可归档 |
 | 单表 CSV / JSON | 拖库树表节点上的「导出该表」按钮，仅导出当前表（含列头，正确转义逗号/引号/换行） |
 
 历史记录存 localStorage（最多 100 条），认证 / 代理凭据已脱敏。

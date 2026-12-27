@@ -8,6 +8,22 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+### 2026-12-28 · GUI 一键下载整套报告（D433）
+
+- **新按钮**：报告页导出工具条最前增加「整套报告 (ZIP)」，一次拿到全部可读产物，不再逐格式点选。
+- **新端点**：`GET /api/scan/:id/report/bundle`（内置引擎：HTML/JSON/Markdown/CSV/SARIF）与
+  `GET /api/sqlmap/:id/report/bundle`（sqlmap：JSON/HTML/Markdown），均返回 `application/zip`；
+  包内 `manifest.json` 记录 scanId、引擎、生成时间与每个文件的字节数/MIME，解压即可归档。
+- **零依赖打包**：新增 `server/src/services/zipStore.js`（store 模式 + CRC32），拒绝 `..`、绝对路径
+  与反斜杠逃逸；报告文件与 manifest 由 `reportBundle.js` 统一组装。
+- **前端二进制保存**：ZIP 走 `tauriBridge.saveBinaryFile`，按文本保存会把包写坏；下载中与其它导出
+  按钮互斥（沿用单飞守卫）。
+- **真机验证**：8140 靶场内置引擎 3 漏洞包 70,202 B / 6 文件、sqlmap 1 漏洞包 21,527 B / 4 文件，
+  Windows `Expand-Archive` 解压通过；headless Chrome 在报告页点击按钮真实落盘
+  `sqli-report-7p-wW3ZSsBQB.zip`。
+- **判据**：服务端新增 `zipStore.test.js`（4）、`reportBundleRoutes.test.js`（2）、`sqlmapRoutes.test.js`（2）；
+  前端 `useScan.export.test.tsx`（2）、`reportExport.test.tsx`（2）覆盖 bundle 端点与按钮。
+
 ### 2026-12-28 · sqlmap 模式支持 `--fix-prompt`（D432）
 
 - **功能**：`one-click-scan --engine sqlmap --fix-prompt [dir]` 现在可用：按注入点/技术通道逐条生成修复提示词（Markdown），默认落 `<outDir>/fix-prompts/`，显式给目录则直接写入；`manifest.json` 的 `files` 同步登记（外部目录记绝对路径）。

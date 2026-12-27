@@ -6,7 +6,7 @@ import { hasDumpData, dumpToCsv, dumpToJson } from '../shared/dumpExport';
 import type { ReportModel } from '../shared/types';
 import type { ExportFormat } from '../shared/reportExportFormat';
 
-type ExportFn = (scanId: string, format: ExportFormat) => Promise<void>;
+type ExportFn = (scanId: string, format: ExportFormat | 'bundle') => Promise<void>;
 
 export function useReportExportActions(scanId: string | null, report: ReportModel | null, exportReport: ExportFn) {
   const { t } = useTranslation();
@@ -16,7 +16,7 @@ export function useReportExportActions(scanId: string | null, report: ReportMode
   const dumpData = report?.data ?? null;
   const canExportDump = hasDumpData(dumpData);
 
-  const handleExport = useCallback(async (format: ExportFormat) => {
+  const handleExport = useCallback(async (format: ExportFormat | 'bundle') => {
     if (!scanId || busyRef.current) return;
     busyRef.current = format;
     setBusy(format);

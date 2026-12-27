@@ -42,9 +42,9 @@
 
 一旦设置了 `SCAN_API_TOKEN`，以下端点**必须携带 token**，否则返回 `401`：
 
-- `GET /scan/:id/report`、`GET /scan/:id/report/export`
+- `GET /scan/:id/report`、`GET /scan/:id/report/export`、`GET /scan/:id/report/bundle`
 - `PATCH /scan/:id/findings/:findingId/triage`
-- `GET /sqlmap/:id/report`
+- `GET /sqlmap/:id/report`、`GET /sqlmap/:id/report/bundle`
 - `GET /scan/:id/events`、`GET /sqlmap/:id/events`（SSE）
 - 所有 `POST` 端点（start / stop / exploit/*）
 
@@ -131,7 +131,7 @@ curl http://127.0.0.1:4567/api/health
 
 [D357] REST API 的 OpenAPI 3.1 清单（公开只读）。`servers` 给出 `/api` 与 `/` 两个前缀，
 `paths` 只保留一份规范路径（例如 `/scan/{id}/status`），不会把 Tauri 别名重复成两份 operationId。
-清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 42 条路径。
+清单从真实 Express 路由表生成（`server/src/api/openApi.js`），路由增删会同步反映；当前 47 条路径。
 请求/响应字段仍以本文档为准，OpenAPI 只承诺方法、路径、路径参数、鉴权与响应类型，不编造字段级 schema。
 
 #### `GET /scans?limit=50&offset=0`
@@ -588,6 +588,13 @@ last-write-wins：同一 finding 被两人同时改，后写的生效。
 }
 ```
 
+#### `GET /scan/:id/report/bundle`
+
+整套报告 ZIP（`application/zip`，带 `Content-Disposition` 与 `Content-Length`）。包根目录
+`sqli-report-<id>/`，固定含 `report.html`、`report.json`、`report.md`、`report.csv`、`report.sarif`
+与 `manifest.json`（记录 scanId / engine / generatedAt / 每文件字节数与 MIME）。
+与单格式导出共用同一渲染器；扫描不存在返回 `404`。
+
 #### `GET /scan/:id/report/export?format=json|html|csv|markdown|md|db-json|sarif`
 
 导出报告，返回**裸内容**（非 `{code,data,message}` 包装），`Content-Disposition` 附带文件名。
@@ -797,6 +804,12 @@ role/model/status/finish_reason/ms（不含 prompt 与 key）。`finish_reason=l
 #### `GET /sqlmap/:id/artifacts/:name`
 
 [D426] 下载该次扫描落盘的 SQLite 拖库产物（`Content-Type: application/vnd.sqlite3`、`Content-Disposition: attachment; filename="…"`，流式返回）。`:name` 用报告 `artifacts[].id`；重名产物在落盘时已自动加 `-2`/`-3` 后缀。产物不存在或名字非法（路径穿越/不在报告登记清单）返回 `404` JSON，不泄露服务端路径。鉴权与其它 `/api/sqlmap/*` 接口一致。
+
+#### `GET /sqlmap/:id/report/bundle`
+
+sqlmap 整套报告 ZIP：包根目录 `sqlmap-report-<id>/`，含 `report.json`、`report.html`、`report.md`
+与 `manifest.json`（engine=`sqlmap`）。桥没有 CSV/SARIF 渲染器，包内不出现这两类文件；
+扫描不存在返回 `404`（下载端点不用 200 表达失败）。
 
 #### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 

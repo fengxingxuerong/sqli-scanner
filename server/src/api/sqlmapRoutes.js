@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import fs from 'node:fs';
 import { SqlmapBridge, diffSqlmapVulns, renderSqlmapMarkdown, renderSqlmapHtml } from '../engine/sqlmapBridge.js';
 import { resolveSqlmapArtifactPath } from '../services/sqlmapReportStore.js';
+import { REPORT_MIME, buildReportBundle, sendBundle } from '../services/reportBundle.js';
 import * as eventBus from '../core/eventBus.js';
 import { ErrorCode, AppError } from '../core/errors.js';
 import { logger } from '../core/logger.js';
@@ -251,5 +252,34 @@ sqlmapRoutes.get(
     res.setHeader('content-type', 'text/markdown; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="sqlmap-${safeId}.md"`);
     res.send(renderSqlmapMarkdown(report));
+  }
+);
+
+// [D433] GET /sqlmap/:id/report/bundle —— 整套报告 ZIP（JSON/HTML/Markdown + manifest）
+//   与内置引擎 /scan/:id/report/bundle 同构；sqlmap 桥没有 csv/sarif 渲染器，不假装支持。
+sqlmapRoutes.get(
+  '/:id/report/bundle',
+  requireReport,
+  /** @param {import('express').Request} req @param {import('express').Response} res @returns {void} */
+  (req, res) => {
+    const report = bridge.getReport(req.params.id);
+    if (!report) {
+      return res.status(404).json({ code: ErrorCode.SCAN_NOT_FOUND, data: null, message: '扫描不存在或已结束' });
+    }
+    try {
+      const files = [
+        { name: 'report.json', content: JSON.stringify(report), mime: REPORT_MIME.json },
+        { name: 'report.html', content: renderSqlmapHtml(report), mime: REPORT_MIME.html },
+        { name: 'report.md', content: renderSqlmapMarkdown(report), mime: REPORT_MIME.markdown },
+      ];
+      return sendBundle(res, buildReportBundle({
+        scanId: req.params.id,
+        engine: 'sqlmap',
+        files,
+      }));
+    } catch (e) {
+      logger.warn(`sqlmap 报告打包失败（${req.params.id}）：${e?.message || e}`);
+      return res.status(500).json({ code: ErrorCode.UNKNOWN, data: null, message: '报告打包失败' });
+    }
   }
 );

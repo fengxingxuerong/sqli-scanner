@@ -158,6 +158,35 @@ test('export：未知 id ⇒ SCAN_NOT_FOUND', async () => {
   assert.equal(r.json.code, 2001);
 });
 
+test('★[D433] bundle：sqlmap 整套报告 = JSON/HTML/Markdown + manifest，且不带 CSV/SARIF', async () => {
+  seed('f2-bundle', [{ param: 'id', technique: 'boolean-based blind', raw: 'x' }]);
+  try {
+    const server2 = await listenAppSafe(buildApp());
+    const { port } = server2.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/sqlmap/f2-bundle/report/bundle`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'application/zip');
+      assert.match(String(res.headers.get('content-disposition')), /filename="sqlmap-report-f2-bundle\.zip"/);
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert.equal(buf.readUInt32LE(0), 0x04034b50, '必须是 ZIP 本地头');
+      const text = buf.toString('utf8');
+      assert.match(text, /sqlmap-report-f2-bundle\/report\.html/);
+      assert.match(text, /sqlmap-report-f2-bundle\/manifest\.json/);
+      assert.match(text, /"engine": "sqlmap"/);
+      assert.ok(!text.includes('report.csv'), 'sqlmap 桥没有 CSV 渲染器，不得假造');
+    } finally {
+      await new Promise((r) => server2.close(r));
+    }
+  } finally { unseed('f2-bundle'); }
+});
+
+test('bundle：未知 id ⇒ 404（下载端点不得 200 返回错误信封）', async () => {
+  const r = await req(buildApp(), 'GET', '/sqlmap/no-such/report/bundle');
+  assert.equal(r.status, 404);
+  assert.equal(r.json.code, 2001);
+});
+
 test('★export markdown：真实报告渲染（attachment 头 + 发现计数 + 单元格转义）', async () => {
   seed('f2-md', [
     { param: 'id', technique: 'boolean', raw: 'x' },

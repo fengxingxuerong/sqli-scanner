@@ -5,6 +5,25 @@
 
 ---
 
+## 2026-12-28 批次（三）· GUI 一键下载整套报告（D433）
+
+**目标**：报告页不再让用户逐格式点四下再自己拼目录；一次下载拿到整套可交付产物。
+
+- 新端点：`GET /api/scan/:id/report/bundle` 与 `GET /api/sqlmap/:id/report/bundle`，返回
+  `application/zip`；内置引擎含 HTML/JSON/Markdown/CSV/SARIF，sqlmap 含 JSON/HTML/Markdown。
+- 包内固定 `manifest.json`（scanId / engine / generatedAt / 每文件字节数与 MIME），包根目录
+  `sqli-report-<id>` / `sqlmap-report-<id>`，解压即可归档。
+- ZIP 写入器 `server/src/services/zipStore.js`：store 模式 + CRC32，无第三方依赖；拒绝 `..`、
+  绝对路径与反斜杠逃逸。
+- 前端报告页「整套报告 (ZIP)」按钮走 `saveBinaryFile`（按文本写会把包写坏），busy 期间与其它
+  导出按钮互斥。
+- 真机：内置引擎 3 漏洞报告 70,202 B（6 文件）、sqlmap 1 漏洞报告 21,527 B（4 文件），
+  Windows `Expand-Archive` 均解压通过；headless Chrome 点击按钮真实落盘 `sqli-report-*.zip`。
+- 判据：`server/tests/zipStore.test.js` 4 例、`server/tests/reportBundleRoutes.test.js` 2 例、
+  `sqlmapRoutes.test.js` 2 例、前端 `useScan.export.test.tsx` 2 例 / `reportExport.test.tsx` 2 例。
+
+---
+
 ## 2026-12-28 批次（二）· sqlmap 模式支持 --fix-prompt（D432）
 
 - `--fix-prompt [dir]`：按注入点/技术通道生成修复提示词，默认 `<outDir>/fix-prompts/`，
@@ -43,8 +62,6 @@
 - 真机对账：专属靶场 query-num 上报告与 sqlmap 原始输出（参数/位置/类型/3 条细分标题）四项一致，
   exit 2；safe 对照 0 命中 exit 0；脚本 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
 - 判据：`server/tests/oneClickSqlmap.test.js` 5 例。
-
-**未做（下一批候选）**：GUI 增加「一键下载整套报告」。
 
 ---
 

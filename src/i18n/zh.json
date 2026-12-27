@@ -1034,6 +1034,8 @@
   },
   "reportExport": {
     "title": "导出报告",
+    "bundle": "整套报告 (ZIP)",
+    "bundleHint": "一次打包全部格式（HTML/JSON/Markdown/CSV/SARIF + manifest.json），解压即可交付",
     "dumpTitle": "导出拖库数据",
     "dumpCsv": "拖库 CSV",
     "dumpJson": "拖库 JSON",

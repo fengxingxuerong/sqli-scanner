@@ -84,7 +84,44 @@ async function cachedReport(scanId: string, force?: boolean): Promise<ReportMode
 // 导致 sqlmap 报告点导出 404/SCAN_NOT_FOUND）。抽成纯函数，避免 useScan 函数体继续长高。
 function exportUrl(scanId: string, format: string): string {
   const engine = reportEngine(useScanStore.getState(), scanId);
-  return `${getApiBase()}${engineBase(engine)}/${scanId}/report/export?format=${format}`;
+  const base = `${getApiBase()}${engineBase(engine)}/${scanId}`;
+  // [D433] 整套报告不是一种「格式」，走独立打包端点；其余格式仍走单格式导出。
+  return format === 'bundle' ? `${base}/report/bundle` : `${base}/report/export?format=${format}`;
+}
+
+/** 从 Content-Disposition 取后端定的包名（缺省回退到稳定命名，避免存成匿名附件）。 */
+function bundleName(disposition: string | null, scanId: string): string {
+  const m = /filename="([^"]+)"/i.exec(disposition || '');
+  return m?.[1] || `sqli-report-${scanId}.zip`;
+}
+
+type ExportKind = 'json' | 'html' | 'csv' | 'markdown' | 'db-json' | 'sarif' | 'bundle';
+
+const MIME_BY_FORMAT = {
+  html: 'text/html; charset=utf-8',
+  csv: 'text/csv; charset=utf-8',
+  markdown: 'text/markdown; charset=utf-8',
+  json: 'application/json; charset=utf-8',
+  'db-json': 'application/json; charset=utf-8',
+  // SARIF 2.1.0：与后端 scanRoutes.js 的 content-type 保持一致（application/sarif+json），
+  // 否则「另存为」在部分环境会把 .sarif 当匿名二进制，下游平台导入时认不出。
+  sarif: 'application/sarif+json; charset=utf-8',
+} as const;
+
+/**
+ * 把导出响应落到盘：ZIP 走二进制，其它格式走文本 + 对应 MIME。
+ * 抽到模块级是为了让 useScan 本体不因新增分支顶破复杂度/行数基线。
+ */
+async function persistExport(format: ExportKind, res: Response, scanId: string): Promise<void> {
+  if (format === 'bundle') {
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    await tauriBridge.saveBinaryFile(bundleName(res.headers.get('content-disposition'), scanId), bytes, 'application/zip');
+    return;
+  }
+  const content = await res.text();
+  const mime = MIME_BY_FORMAT[format];
+  const fileExt = format === 'db-json' ? 'db.json' : format;
+  await tauriBridge.saveFile(`report_${scanId}.${fileExt}`, content, mime);
 }
 
 export function useScan() {
@@ -193,7 +230,7 @@ export function useScan() {
   // db-json：仅拖库数据部分（report.data），对标 sqlmap --dump 产物。
   const exportReport = useCallback(async (
     scanId: string,
-    format: 'json' | 'html' | 'csv' | 'markdown' | 'db-json' | 'sarif'
+    format: ExportKind
   ): Promise<void> => {
     // [桌面版断链修复] 同 SSE：这里是绕开 apiClient 的那一处 fetch，base 也必须取运行期值，
     // 否则随机端口下导出永远 404（而界面其它部分看起来一切正常）。
@@ -222,20 +259,8 @@ export function useScan() {
       }
       throw new Error(`${i18n.t('common.exportFailed', { status: res.status })}: ${reason}`);
     }
-    const content = await res.text();
-    const mimeMap = {
-      html: 'text/html; charset=utf-8',
-      csv: 'text/csv; charset=utf-8',
-      markdown: 'text/markdown; charset=utf-8',
-      json: 'application/json; charset=utf-8',
-      'db-json': 'application/json; charset=utf-8',
-      // SARIF 2.1.0：与后端 scanRoutes.js 的 content-type 保持一致（application/sarif+json），
-      // 否则「另存为」在部分环境会把 .sarif 当匿名二进制，下游平台导入时认不出。
-      sarif: 'application/sarif+json; charset=utf-8',
-    } as const;
-    const mime = mimeMap[format];
-    const fileExt = format === 'db-json' ? 'db.json' : format;
-    await tauriBridge.saveFile(`report_${scanId}.${fileExt}`, content, mime);
+    // [D433] ZIP 与文本格式的落盘差异统一收在 persistExport（含二进制保存）。
+    await persistExport(format, res, scanId);
   }, []);
 
   return { startScan, stopScan, pauseScan, resumeScan, getReport, exportReport };

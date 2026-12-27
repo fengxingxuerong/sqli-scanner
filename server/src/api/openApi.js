@@ -27,6 +27,7 @@ const SUMMARY = new Map([
   ['get /scan/{id}/events', 'SSE 实时事件流'],
   ['get /scan/{id}/report', '按节读取报告'],
   ['get /scan/{id}/report/export', '导出报告'],
+  ['get /scan/{id}/report/bundle', '整套报告 ZIP'],
   ['get /scan/{id}/diff', '对比两次扫描'],
   ['patch /scan/{id}/findings/{findingId}/triage', '更新漏洞裁决'],
   ['post /scan/{id}/stop', '停止扫描'],
@@ -43,6 +44,7 @@ const SUMMARY = new Map([
   ['get /sqlmap/{id}/events', 'sqlmap SSE 事件流'],
   ['get /sqlmap/{id}/report', 'sqlmap 报告'],
   ['get /sqlmap/{id}/report/export', '导出 sqlmap 报告'],
+    ['get /sqlmap/{id}/report/bundle', 'sqlmap 整套报告 ZIP'],
     ['get /sqlmap/{id}/artifacts/{name}', '下载 sqlmap SQLite 拖库产物'],
   ['get /sqlmap/{id}/diff', '对比 sqlmap 扫描'],
   ['get /settings/llm', '读取 LLM API 设置（Key 只回掩码）'],
@@ -258,6 +260,17 @@ function responses(path) {
     return {
       '200': { description: 'SSE 事件流', content: { 'text/event-stream': { schema: { type: 'string' } } } },
       '401': errorResponse('需要 API Token'),
+      '500': errorResponse('服务端错误'),
+    };
+  }
+  if (path.endsWith('/report/bundle')) {
+    return {
+      '200': {
+        description: '整套报告 ZIP（含 report.html/json/md + manifest.json）',
+        content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } },
+      },
+      '401': errorResponse('需要 API Token'),
+      '404': errorResponse('扫描不存在'),
       '500': errorResponse('服务端错误'),
     };
   }

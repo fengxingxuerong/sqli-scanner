@@ -48,6 +48,7 @@ export default function ReportExport() {
           busy={busy}
           sqlmap={report?.engine === 'sqlmap'}
           onExport={(format) => void handleExport(format)}
+          onBundle={() => void handleExport('bundle')}
           onDumpExport={(format) => void handleDumpExport(format)}
         />
       </Stack>

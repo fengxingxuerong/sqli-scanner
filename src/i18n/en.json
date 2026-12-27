@@ -1034,6 +1034,8 @@
   },
   "reportExport": {
     "title": "Export Report",
+    "bundle": "Full report (ZIP)",
+    "bundleHint": "Package every format at once (HTML/JSON/Markdown/CSV/SARIF + manifest.json)",
     "dumpTitle": "Export Dump Data",
     "dumpCsv": "Dump CSV",
     "dumpJson": "Dump JSON",

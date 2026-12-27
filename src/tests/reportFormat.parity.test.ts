@@ -59,7 +59,7 @@ const USE_SCAN = read('../hooks/useScan.ts');
 
 const backendFormats = objectKeys(SCAN_ROUTES, 'FORMAT_EXT = {', '};');
 const uiFormats = unionMembers(REPORT_EXPORT, 'export type ExportFormat =');
-const mimeKeys = objectKeys(USE_SCAN, 'const mimeMap = {', '} as const;');
+const mimeKeys = objectKeys(USE_SCAN, 'const MIME_BY_FORMAT = {', '} as const;');
 
 describe('导出格式契约：UI ↔ useScan ↔ 后端白名单', () => {
   it('自证：提取器非空且对源文本敏感（删/注释掉一处即抽不到），防解析空转假绿', () => {
@@ -75,7 +75,7 @@ describe('导出格式契约：UI ↔ useScan ↔ 后端白名单', () => {
     // 若不剥注释，`// sarif: '...'` 会被当成键存在，断言全线假绿。
     const commented = USE_SCAN.replace(/\n\s*sarif:\s*'[^']*',/, "\n  // sarif: 'application/sarif+json; charset=utf-8',");
     expect(commented).not.toBe(USE_SCAN);
-    expect(objectKeys(commented, 'const mimeMap = {', '} as const;')).not.toContain('sarif');
+    expect(objectKeys(commented, 'const MIME_BY_FORMAT = {', '} as const;')).not.toContain('sarif');
     // 且不得张冠李戴：抽出来的必须真的是格式名，不是 value
     expect(backendFormats).not.toContain('db.json'); // 那是 value，不是 key
   });

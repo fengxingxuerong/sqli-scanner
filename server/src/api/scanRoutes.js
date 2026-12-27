@@ -49,9 +49,10 @@ import { listJobs, getJob, claimJob, recordJobFinish } from '../services/jobStor
 import { attachTriage, setFindingTriage } from '../services/findingTriage.js';
 // [D355] 导出分块写出（详见 reportStream.js 头注释：生成仍是整串，只把"写出去"切段）
 import { streamText } from './reportStream.js';
+// [D433] GUI「整套报告」ZIP：全部格式 + manifest，与单格式导出共用 renderReportExport
+import { scanBundleHandler } from './reportBundleRoutes.js';
 // 抽到守卫模块后仍从本文件 re-export，保住既有引用路径（与 acquireScanSlot 同一做法）
 export { sanitizeExtractScope } from './scanConfigGuard.js';
-
 export { acquireScanSlot, _scanGovernance };
 
 // [大文件拆分 2026-09-21] clamp 家族（clampInt / clampNum / boolOf / clampStr /
@@ -456,21 +457,22 @@ function triageErrorOf(e) {
 }
 
 /**
- * [D356] 注册任务账本路由：重启后仍能回答「上次跑到哪 / 哪些被中断」。
+ * [D356] 注册只读/下载尾段路由：任务账本 + [D433] 整套报告 ZIP。
  *
  * 抽成模块级函数的原因同 D354 的 registerStatusRoute：`createRoutes` 的 295 行/133 复杂度
  * 是存量基线（只许持平），两条路由直接内联会把它顶破。
  * @param {object} router Express Router
- * @param {Function} requireReport 鉴权守卫（任务含目标，属扫描数据，必须带 token）
+ * @param {{requireReport: Function, reportWithFallback: Function, sm: object}} deps 鉴权守卫 / 报告读取 / 扫描管理器
  * @returns {void}
  */
-function registerJobRoutes(router, requireReport) {
+function registerAuxRoutes(router, deps) {
+  const { requireReport } = deps;
+  router.get('/scan/:id/report/bundle', requireReport, scanBundleHandler(deps)); // [D433] 整套报告 ZIP
   /** GET /jobs —— 任务列表（含 interrupted）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   router.get('/jobs', requireReport, (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 200);
     res.json({ code: 0, data: { jobs: listJobs({ limit }) }, message: 'ok' });
   });
-
   /** GET /jobs/:id —— 单个任务状态（不存在 404）。@param {import('express').Request} req @param {import('express').Response} res @returns {void} */
   router.get('/jobs/:id', requireReport, (req, res) => {
     const job = getJob(req.params.id);
@@ -1127,7 +1129,7 @@ export function createRoutes({ scanManager, eventBus: bus = eventBus, reportToke
     return respondExport(res, out, req.params.id, format);
   });
 
-  registerJobRoutes(router, requireReport); // [D356] 任务账本：重启后仍可查
+  registerAuxRoutes(router, { requireReport, reportWithFallback, sm }); // [D356] 任务账本 + [D433] 整套报告 ZIP
   // GET /api/scans —— 历史与在途扫描清单（台账 + 内存合并，服务端才是事实源）
   // 为什么必须有这条：Web/桌面端此前**没有**任何服务端历史可读 —— 上下文 30s 回收后
   // 报告就取不到，History 页显示的是浏览器 localStorage（换机器/清缓存/服务重启即丢）。
