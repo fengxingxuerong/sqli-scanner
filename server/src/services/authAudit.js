@@ -18,6 +18,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const LEDGER_DIR = path.resolve(HERE, '../../data/ledger');
 const AUTH_AUDIT_PATH = path.join(LEDGER_DIR, 'auth.jsonl');
 
+/** @returns {'lenient'|'strict'} 审计落盘失败时的处置模式 */
 function failMode() {
   return process.env.AUDIT_SINK_FAIL_MODE === 'lenient' ? 'lenient' : 'strict';
 }

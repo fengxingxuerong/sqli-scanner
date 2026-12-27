@@ -20,6 +20,7 @@
     "gate:close": "node scripts/gate-close.mjs",
     "gate:fast": "node scripts/gate-fast.mjs",
     "quality:ledger": "node scripts/quality-ledger.mjs",
+    "jobs:compact": "node scripts/jobs-compact.mjs",
     "arch:baseline": "node scripts/arch-guard.mjs --update",
     "arch:guard": "node scripts/arch-guard.mjs",
     "e2e:wiring": "node scripts/e2e-wiring-check.mjs",

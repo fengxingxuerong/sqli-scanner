@@ -24,6 +24,13 @@
 - **判据**：新增 `server/tests/filterProbe.evidenceMode.test.js` 4 例（无过滤不触发 / 真过滤仍触发 / 无 error-only 时两口径一致 / 开关与 5xx 为 0 时零探测）。
 - **文档**：`docs/验收门禁-判定纪律与事故记录.md` 把这条启发式从「仍待观察」改为「已修（含 A/B 数字）」；TODO 新增 2026-12-27 批次小节。
 
+### 2026-12-27 · 任务账本离线压缩工具
+
+- **新增 `npm run jobs:compact`**（`scripts/jobs-compact.mjs` + `server/src/services/jobLedgerCompact.js`）：把 `jobs.jsonl` 里终态且超过保留期（默认 7 天）的任务整段丢掉，其余任务的心跳压到最后一拍；与服务端共用 `jobs.jsonl.lock`，锁内重读后再 `rename`，避免覆盖并发追加。`--dry-run` / `--max-age-days=N` / `--file=` 可调。
+- **实测**（真账本副本）：1895 行 → 399 行、310,465 B → 74,034 B（-76%）；第二次运行报「没有可压缩内容」，幂等。
+- **边界**：过期任务的 `keyHash` 绑定随任务一起消失（同键重扫会重新起任务），属保留期语义；运行中任务只保留 start/pause/最后一拍 beat。
+- **判据**：新增 `server/tests/jobStore.compact.test.js` 4 例（过期丢弃 / 心跳压缩后重放状态一致 / 坏行计数 / 保留期为 0）。
+
 ## [1.4.8] - 2026-12-22
 
 > 本节自 v1.4.7（12-21，D429）起累计 **D430 共 1 个批次**。主线：补齐「发版清理自动化 + 规模性能基线 + 真实 DBMS 验证矩阵 + 基准脚本内置 sqlmap 运行时解析」，在不新增收口门禁项数的前提下把工程可信度再抬一档。

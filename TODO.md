@@ -24,6 +24,13 @@
 **待观察**：严格口径在「error-only 真由过滤造成、但原始探针不返 5xx」的过滤实现上会漏触发；
 目前 /bl、/silent、ModSecurity 类样本都覆盖到了，遇到新过滤形态先补样本再放宽。
 
+**③ 任务账本清理策略（本轮补上工具，未自动跑）**：`npm run jobs:compact`（`scripts/jobs-compact.mjs`）
+按「终态任务保留 7 天 + 心跳只留最后一拍」重写 `jobs.jsonl`，与服务端共用 `jobs.jsonl.lock`，
+锁内重读后再 `rename`；`--dry-run` / `--max-age-days=N` / `--file=` 可调。真账本副本实测
+1895 行 → 399 行、310KB → 74KB（-76%），第二次运行报「没有可压缩内容」（幂等）。
+注意：过期任务的 `keyHash` 绑定会随之消失（同键重扫会重新起任务）——这是保留期语义，不是缺陷。
+判据 `server/tests/jobStore.compact.test.js` 4 例（含「压缩后重放状态与原文一致」）。
+
 ---
 
 ## 2026-12-22 批次 D430 · 真实环境矩阵 + 规模性能基线 + 发版清理自动化（v1.4.8）
