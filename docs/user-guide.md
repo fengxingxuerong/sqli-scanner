@@ -77,6 +77,14 @@ node server/bin/cli.js --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" \
 echo $?   # 2=sqlmap 确认注入点；0=无命中；1=失败/超时
 ```
 
+想要「一条命令出整套报告」（`report.html` / `report.json` / `report.md` / `manifest.json`），用一键入口：
+
+```bash
+node scripts/one-click-scan.mjs --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" -o reports/sqlmap-demo
+# 退出码同上：2=确认注入点；0=无命中；1=失败/超时/参数组合不支持
+# 边界：sqlmap 模式仅单目标与 html/json/markdown；--diff-base/--fix-prompt/--repro-check/--tamper 会显式拒绝
+```
+
 MCP 侧对应的工具是 `sqlmap_scan`（同步等待终态；只开放检测型参数，破坏性操作走 GUI/REST 并显式确认）。
 
 退出码：`0`=完成且结论可信（无 Critical/High）、`2`=发现 Critical/High 漏洞、

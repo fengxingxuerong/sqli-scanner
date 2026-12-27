@@ -5,6 +5,24 @@
 
 ---
 
+## 2026-12-27 批次（二）· 一键 sqlmap 报告出口统一（D429/D430）
+
+**目标**：把「给一个目标 → 交给 sqlmap → 一键扫描 → 一键出报告」在 CLI 交付层补成一条命令，
+不再要求用户记住「sqlmap 模式用 bin/cli.js、全套报告用 one-click-scan」两套入口。
+
+- `scripts/one-click-scan.mjs --engine sqlmap`：同构目录（report.html/json/md + manifest.json），
+  复用同一 SqlmapBridge、SSRF/scope 守卫与授权声明；退出码 2/0/1 与 CLI 同源。
+- 无法兑现的组合显式拒绝：sarif/csv、--diff-base、--fix-prompt、--repro-check、--tamper、-d。
+- npm CLI 缺 sqlmap 时给三条可执行引导（便携包 / tools:prepare / SQLMAP_PATH），不再只抛原始错误。
+- 真机对账：专属靶场 query-num 上报告与 sqlmap 原始输出（参数/位置/类型/3 条细分标题）四项一致，
+  exit 2；safe 对照 0 命中 exit 0；脚本 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
+- 判据：`server/tests/oneClickSqlmap.test.js` 5 例。
+
+**未做（下一批候选）**：sqlmap 模式写扫描台账供 --diff-base 使用；`--fix-prompt` 按 sqlmap
+报告结构生成修复提示词；GUI 增加「一键下载整套报告」。
+
+---
+
 ## 2026-12-27 批次 · MCP 幂等转默认 + 静默过滤证据收紧
 
 **① 幂等 JobStore 转默认（`4f98289f`）**：`SQLI_JOBSTORE` 不再需要手动打开，`SQLI_JOBSTORE=0`

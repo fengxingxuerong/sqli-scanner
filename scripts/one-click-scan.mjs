@@ -57,6 +57,8 @@ import { parseArgs, applyRequestFile, resolveTamperPlugins, unknownFlagError } f
 // 防两入口口径分叉 —— one-click 是 CI 入口，静默忽略 --config 比报错危险。
 import { presetFromArgv, saveConfigFile } from '../server/bin/cli/configFile.js';
 import { runSingleScan } from '../server/bin/cli.js';
+// [D429] --engine sqlmap：同一份「一键出报告」目录结构，引擎换成 sqlmap 深度检测
+import { runOneClickSqlmap } from './lib/oneClickSqlmap.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -171,6 +173,10 @@ function printHelp() {
 
 本脚本专属选项:
   -F, --formats <list>   输出格式，逗号分隔（默认 html,json,markdown；可选 sarif,csv）
+      --engine <name>    扫描引擎：local（默认，内置引擎）| sqlmap（深度检测，一键出同构报告）。
+                         sqlmap 模式只支持 html/json/markdown 与单目标 -u/-r，不支持
+                         --diff-base/--fix-prompt/--repro-check/--tamper/-d（会显式拒绝）
+      --sqlmap-args <s>  --engine sqlmap 时透传给 sqlmap 的原始参数（如 "--dbs --tables"）
       --diff-base <id|auto>  diff 门禁（[D45] semgrep 语义：只对新增发现判红）。与基线扫描
                              比对（auto=台账中最近一次同目标扫描），新增发现 → exit 2；
                              存量仍在 → exit 0（不阻塞无关 PR）；本次结论不可信或无基线可认
@@ -425,6 +431,40 @@ function loadPresetAndParseArgs(rest) {
   return args;
 }
 
+// [D429] --engine sqlmap 走独立入口：main（内置引擎）函数体/分支数已贴复杂度基线，
+// 不在这里加分支；分派放在文件底部，与批量转交同一层。
+function hasSqlmapEngineArgv(argv) {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--engine' && String(argv[i + 1] || '').toLowerCase() === 'sqlmap') return true;
+    if (/^--engine=sqlmap$/i.test(a)) return true;
+  }
+  return false;
+}
+
+async function runSqlmapEntry(argv) {
+  const { opts, rest, error } = splitOwnArgs(argv);
+  if (error) { console.error(error); process.exit(1); }
+  if (rest.includes('-h') || rest.includes('--help')) { printHelp(); process.exit(0); }
+  const args = loadPresetAndParseArgs(rest);
+  if (args.saveConfigFile) {
+    try {
+      const n = saveConfigFile(args.saveConfigFile, args, parseArgs);
+      console.log(`  [save-config] 已写 ${args.saveConfigFile}（${n} 个非默认参数）。`);
+    } catch (e) {
+      console.error(`  [save-config] 写入失败：${args.saveConfigFile}（${e?.message || e}）`);
+      process.exit(2);
+    }
+  }
+  if (args.requestFile && !applyRequestFile(args)) { console.error('请求文件解析失败'); process.exit(1); }
+  if (!args.url && !args.direct) {
+    console.error('缺少目标：请用 -u <url>（或用 -r/-d）。\n');
+    printHelp();
+    process.exit(1);
+  }
+  process.exit(await runOneClickSqlmap({ args, opts, baseDir: outputBase() }));
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const { opts, rest, error } = splitOwnArgs(argv);
@@ -613,6 +653,12 @@ async function main() {
 
 if (isBatchDelegatedArgv(process.argv.slice(2))) {
   delegateBatchArgv(process.argv.slice(2));
+} else if (hasSqlmapEngineArgv(process.argv.slice(2))) {
+  runSqlmapEntry(process.argv.slice(2)).catch((e) => {
+    console.error(`sqlmap 一键扫描失败：${e?.message || e}`);
+    if (process.env.DEBUG) console.error(e?.stack || '');
+    process.exit(1);
+  });
 } else {
   main().catch((e) => {
     console.error(`一键扫描失败：${e?.message || e}`);

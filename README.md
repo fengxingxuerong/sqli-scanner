@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5692%20passing-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-5697%20passing-brightgreen)](#测试)
 [![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
@@ -107,6 +107,9 @@ docker compose up -d
 ```bash
 node scripts/one-click-scan.mjs -u "http://target/page?id=1"
 # 等价：npm run scan -- -u "http://target/page?id=1"
+
+# 一键 sqlmap 深度检测：同一套报告目录（html/json/markdown + manifest.json）
+node scripts/one-click-scan.mjs -u "http://target/page?id=1" --engine sqlmap
 ```
 
 产出到 `reports/<主机名>-<时间戳>/`：
@@ -129,7 +132,7 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1"
     --repro-check [dir]                      # 复现检查：PoC 重放 2 次判「已复现/单次命中」，产出 repro-*.sh + expect.json
     --scope <域名/CIDR,...>                  # 授权范围（留空不启用额外 scope 白名单；SSRF 防护仍生效）
     --level 1-5 --risk 1-3 --technique union,error,... --tamper <链>
-    --engine builtin|sqlmap                # 引擎选择（默认 builtin）；sqlmap 用内置运行时（便携包自带 sqlmap 1.10.12 + Python 3.9.13，无需另装），单目标，报告 json|markdown|md|html
+    --engine local|sqlmap                  # 一键扫描引擎（默认 local）；sqlmap 仅单目标，同目录产出 html/json/markdown + manifest.json（sarif/csv 仅内置引擎），不支持 --diff-base/--fix-prompt/--repro-check
     --sqlmap-args "<args>"                 # [--engine sqlmap] 附加原始 sqlmap 参数（全量 274 组/283 旗标目录校验 + 分级门控；如 --dbs --tables / --proxy-file proxies.txt）
     --out <file>                           # 报告输出路径；sqlmap 拖库产物同步导出到 <file>.artifacts/（.sqlite3）
     --timeout <ms> --quiet --no-ledger
@@ -427,7 +430,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（828 个用例）
 npm test
 
-# 服务端测试（4870 个用例）
+# 服务端测试（4875 个用例）
 cd server && npm test
 
 # 全部测试
@@ -440,7 +443,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 828/828 通过（覆盖率门禁 stmts 89.59 / branch 80.87 / func 87.41，阈值 88/77/67）
-- 服务端测试: 4870 用例（4864 pass / 0 fail / 6 skip，并发口径 2026-12-27 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
+- 服务端测试: 4875 用例（4869 pass / 0 fail / 6 skip，并发口径 2026-12-27 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

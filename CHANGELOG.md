@@ -8,6 +8,15 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+### 2026-12-27 · 一键 sqlmap 报告出口统一（D429/D430）
+
+- **新增 `scripts/one-click-scan.mjs --engine sqlmap`**（`scripts/lib/oneClickSqlmap.mjs`）：同一条命令产出与内置引擎**同构**的 `report.html` / `report.json` / `report.md` / `manifest.json`，不再需要「先用 CLI 出单文件报告、再自己拼目录」。复用同一 `SqlmapBridge` 与 SSRF/scope 守卫，不另起一套 sqlmap 调用。
+- **边界显式拒绝**：`sarif`/`csv`（内置引擎渲染器）、`--diff-base`（依赖本地台账）、`--fix-prompt`/`--repro-check`（依赖内置引擎报告结构）、`--tamper`（提示改用 `--sqlmap-args "--tamper=..."`）、`-d` 直连均早退 exit 1，不静默跳过。
+- **npm CLI 缺失引导**：`server/bin/cli.js --engine sqlmap` 启动前预检运行时，缺失时打印三条可执行路径（便携包 / `npm run tools:prepare` / `SQLMAP_PATH`），不再只抛「未找到脚本」。
+- **真机对账**（专属靶场 8140）：`--engine sqlmap` 报告 1 个注入点（`id` GET，boolean/error/UNION 三技术），与原始 sqlmap 输出的参数、位置、类型、3 条细分标题**四项完全一致**，exit 2；安全对照 `/safe/product?id=1` 为 0 命中、exit 0。对账脚本固化在 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
+- **判据**：新增 `server/tests/oneClickSqlmap.test.js` 5 例（引擎识别 / 默认放行 / 格式早拒 / 依赖内置结构开关早拒 / tamper 与直连早拒）。
+- **文档**：README 一键扫描段与 `docs/user-guide.md` 补 sqlmap 引擎用法、产出与边界。
+
 ## [1.4.9] - 2026-12-27
 
 > 本节自 v1.4.8（12-22，D430）起累计 **3 个批次**。主线：MCP 幂等默认走账本（崩溃窗口归零）、

@@ -130,6 +130,16 @@ function emitSqlmapReport(report, fmt, out) {
 }
 
 /**
+ * [D430] npm CLI 包不含内置 sqlmap：缺失时不能只抛「未找到脚本」，要给可执行的解决路径。
+ */
+function printSqlmapInstallGuide() {
+  console.error('[cli] 未找到 sqlmap 运行时，无法执行 --engine sqlmap。三种解决方式（任选其一）：');
+  console.error('  1) 用带内置 sqlmap 的便携包/桌面端（dist-portable 产物已内置 Python + sqlmap）');
+  console.error('  2) 在仓库根执行 npm run tools:prepare（下载内置 sqlmap 到 server/tools/）');
+  console.error('  3) 自装 sqlmap 并设置 SQLMAP_PATH 指向 sqlmap.py（或 SQLMAP_BIN 指向可执行文件）');
+}
+
+/**
  * 运行 `--engine sqlmap` 模式；返回进程退出码（调用方 process.exit）。
  * @param {any} args parseArgs 结果
  * @returns {Promise<number>}
@@ -138,6 +148,11 @@ export async function runSqlmapMode(args) {
   try {
     const { fmt, input } = await prepareSqlmapMode(args);
     const bridge = new SqlmapBridge();
+    // [D430] 可用性预检：与 GUI 同口径，缺失时直接给安装引导并以 1 退出
+    if (!bridge.status().available) {
+      printSqlmapInstallGuide();
+      return 1;
+    }
     // 启动失败（没装 sqlmap / 并发满 / 参数非法）必须是非零退出，不能落到"看起来正常"的 0 洞报告
     const scanId = bridge.start(input);
     const limitMs = Number(args.timeoutMs) > 0 ? Number(args.timeoutMs) : 30 * 60 * 1000;

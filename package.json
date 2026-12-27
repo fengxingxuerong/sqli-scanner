@@ -86,6 +86,7 @@
     "lab:dedicated": "node e2e/dedicated-lab/server.mjs",
     "lab:dedicated:verify": "node e2e/dedicated-lab/verify.mjs",
     "lab:dedicated:compare": "node e2e/dedicated-lab/sqlmap-compare.mjs",
+    "lab:dedicated:sqlmap-parity": "node e2e/dedicated-lab/oneclick-sqlmap-parity.mjs",
     "lab:redteam": "node e2e/redteam-lab/env.mjs",
     "lab:surface": "node e2e/detect-surface-lab/run.mjs",
     "labs:check": "node scripts/labs.mjs",
