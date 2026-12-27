@@ -36,6 +36,10 @@ test('guidanceFor：9 条通道都有「为什么 + 怎么改」，未知通道�
     assert.ok(g.why.length > 10, `${t} 缺 why`);
     assert.ok(g.rewrite.length >= 2, `${t} 的改法应至少两条`);
   }
+  // sqlmap 技术名必须映射到同一套修复要点，否则提示词会退化成「未收录通道」
+  for (const t of ['boolean-based blind', 'error-based', 'UNION query', 'time-based blind', 'stacked queries', 'inline query']) {
+    assert.equal(guidanceFor(t).known, true, `${t} 应映射到已收录通道`);
+  }
   const unknown = guidanceFor('made-up');
   assert.equal(unknown.known, false);
   assert.ok(unknown.rewrite.length >= 2);
@@ -70,6 +74,25 @@ test('buildFixPrompt：结论不可信时先声明口径，并拒绝把「未测
   assert.match(md, /inconclusive/);
   assert.match(md, /HTTP 请求头 2\/2/);
   assert.match(md, /不能.*当作修复已验证/);
+});
+
+test('buildRetestCommand：sqlmap 模式走一键入口，技术名映射成 --technique，参数用 -p 收窄', () => {
+  const v = { param: 'id', location: 'GET', technique: 'boolean-based blind', poc: { raw: 'Parameter: id (GET)' } };
+  const cmd = buildRetestCommand(v, { url: VULN.url, engine: 'sqlmap' });
+  assert.match(cmd, /node scripts\/one-click-scan\.mjs/);
+  assert.match(cmd, /--engine sqlmap/);
+  assert.match(cmd, /--technique boolean/);
+  assert.match(cmd, /--sqlmap-args "-p id"/);
+  assert.ok(!cmd.includes('server/bin/cli.js'), 'sqlmap 模式不应给内置引擎命令');
+});
+
+test('buildFixPrompt：sqlmap 无 curl 时照实给原始命中行，不合成假请求', () => {
+  const v = { param: 'id', location: 'GET', technique: 'UNION query', poc: { raw: 'Parameter: id (GET)\nType: UNION query' } };
+  const md = buildFixPrompt(v, { url: VULN.url, engine: 'sqlmap' });
+  assert.match(md, /## 证据（扫描器原始命中行）/);
+  assert.match(md, /Type: UNION query/);
+  assert.ok(!md.includes('curl '), '不得凭空生成 curl 证据');
+  assert.match(md, /--engine sqlmap/);
 });
 
 test('renderFixPrompts：一条命中一份文件，怪异参数名不逃出目录', () => {

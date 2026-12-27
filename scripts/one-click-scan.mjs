@@ -176,8 +176,8 @@ function printHelp() {
   -F, --formats <list>   输出格式，逗号分隔（默认 html,json,markdown；可选 sarif,csv）
       --engine <name>    扫描引擎：local（默认，内置引擎）| sqlmap（深度检测，一键出同构报告）。
                          sqlmap 模式只支持 html/json/markdown 与单目标 -u/-r；结果默认写台账，
-                         可用 --diff-base 做「只对新增注入点判红」，但 --fix-prompt/--repro-check/
-                         --tamper/-d 会显式拒绝（sqlmap 报告无本地 PoC/tamper 结构）
+                         可用 --diff-base 做「只对新增注入点判红」、--fix-prompt 逐条生成修复
+                         提示词；--repro-check/--tamper/-d 会显式拒绝（无本地 PoC/tamper 结构）
       --sqlmap-args <s>  --engine sqlmap 时透传给 sqlmap 的原始参数（如 "--dbs --tables"）
       --diff-base <id|auto>  diff 门禁（[D45] semgrep 语义：只对新增发现判红）。与基线扫描
                              比对（auto=台账中最近一次同目标扫描），新增发现 → exit 2；

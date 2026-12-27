@@ -5,6 +5,17 @@
 
 ---
 
+## 2026-12-28 批次（二）· sqlmap 模式支持 --fix-prompt（D432）
+
+- `--fix-prompt [dir]`：按注入点/技术通道生成修复提示词，默认 `<outDir>/fix-prompts/`，
+  显式目录直接写入；`manifest.files` 登记。
+- 复测命令走 sqlmap 入口：技术名 → `--technique` 取值映射，`--sqlmap-args "-p <param>"` 收窄参数。
+- 证据只给 sqlmap 原始命中行；`guidanceFor` 接受 sqlmap 技术名，不再退化成「未收录通道」。
+- 真机：3 技术 → 3 份提示词，boolean/error/UNION 各自对应改法；外部目录与 manifest 路径验证通过。
+- 判据：`fixPrompt.test.js` + `oneClickSqlmap.test.js` 共 17 例。
+
+---
+
 ## 2026-12-28 批次 · sqlmap 结果进台账 + diff 门禁（D431）
 
 **目标**：让 sqlmap 模式也能用 CI 的「只对新增判红」语义，而不是每次全量报红。
@@ -33,7 +44,7 @@
   exit 2；safe 对照 0 命中 exit 0；脚本 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
 - 判据：`server/tests/oneClickSqlmap.test.js` 5 例。
 
-**未做（下一批候选）**：`--fix-prompt` 按 sqlmap 报告结构生成修复提示词；GUI 增加「一键下载整套报告」。
+**未做（下一批候选）**：GUI 增加「一键下载整套报告」。
 
 ---
 

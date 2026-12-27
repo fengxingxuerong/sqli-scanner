@@ -8,6 +8,15 @@
 当前没有未发布批次（最近一次发版见下方版本段落）。
 <!-- changelog-index:end -->
 
+### 2026-12-28 · sqlmap 模式支持 `--fix-prompt`（D432）
+
+- **功能**：`one-click-scan --engine sqlmap --fix-prompt [dir]` 现在可用：按注入点/技术通道逐条生成修复提示词（Markdown），默认落 `<outDir>/fix-prompts/`，显式给目录则直接写入；`manifest.json` 的 `files` 同步登记（外部目录记绝对路径）。
+- **提示词内容**：目标、受影响参数与位置、通道、风险、为什么能注入、该怎么改、改完怎么验；证据只用 sqlmap **原始命中行**（没有 curl 就不合成假请求）。
+- **复测命令走 sqlmap 入口**：`--technique` 把 `boolean-based blind / error-based / UNION query / time-based blind / stacked queries / inline query` 映射成本项目取值，并用 `--sqlmap-args "-p <param>"` 收窄到该参数；不再误用内置引擎命令。
+- **通道识别**：`guidanceFor` 接受 sqlmap 技术名，映射到既有 9 条通道；此前会全部退化成「未收录通道，按通用改法处理」。
+- **真机验证**（8140，`id` 三种技术）：生成 3 份提示词，boolean/error/UNION 各自命中对应改法；`--fix-prompt reports\custom-prompts` 写外部目录并在 manifest 记绝对路径。
+- **判据**：`server/tests/fixPrompt.test.js` + `server/tests/oneClickSqlmap.test.js` 共 17 例通过（含 sqlmap 复测命令、原始证据、通道映射）。
+
 ### 2026-12-28 · sqlmap 结果进台账，`--diff-base` 对 sqlmap 生效（D431）
 
 - **行为变更（CLI 交付层）**：`one-click-scan --engine sqlmap` 默认把结果写入扫描台账（`--no-ledger` 可关），并支持 `--diff-base <scanId|auto>`：只对新增注入点/新技术通道判红。此前 sqlmap 模式无法参与 diff 门禁。

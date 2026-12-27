@@ -16,7 +16,7 @@
 //     （sqlmap 报告无 CVSS 分级，命中即按高危门禁处理，与 CLI 同源）。
 // ============================================================================
 import { writeFileSync, mkdirSync, copyFileSync } from 'node:fs';
-import { join, resolve, basename } from 'node:path';
+import { join, resolve, basename, isAbsolute } from 'node:path';
 import {
   SqlmapBridge,
   waitForSqlmapReport,
@@ -30,6 +30,7 @@ import { parseScope, assertInScope } from '../../server/src/core/scopeGuard.js';
 import * as scanLedger from '../../server/src/services/scanLedger.js';
 import { runDiffGate } from './diffGateRun.mjs';
 import { diffManifest } from './manifestFields.mjs';
+import { renderFixPrompts } from '../../server/src/services/fixPrompt.js';
 
 const SQLMAP_FORMATS = ['html', 'json', 'markdown'];
 const AUTHORIZATION_NOTE =
@@ -49,7 +50,6 @@ export function assertSqlmapOneClickSupported({ args, opts }) {
   if (args.tamper) {
     throw new Error('--tamper 是内置引擎的插件链；sqlmap 模式请用 --sqlmap-args "--tamper=space2comment" 透传');
   }
-  if (args.fixPrompt) throw new Error('--fix-prompt 基于内置引擎报告结构，sqlmap 模式不支持；可先看 report.md 的修复建议');
   if (args.reproCheck) throw new Error('--repro-check 基于内置引擎 PoC 结构，sqlmap 模式不支持');
   const bad = (opts.formats || []).filter((f) => !SQLMAP_FORMATS.includes(f));
   if (bad.length) {
@@ -191,11 +191,38 @@ function buildManifest({ scanId, report, input, files, outDir, durationMs, diffI
     durationMs,
     summary: { totalVulns: (report.vulns || []).length },
     findings: (report.vulns || []).map(findingOf),
-    files: files.map((f) => join(outDir, f)),
+    files: files.map((f) => (isAbsolute(f) ? f : join(outDir, f))),
     diff: diffManifest(diffInfo),
     gate: { failSeverities: opts.failSeverities || null },
     authorization: AUTHORIZATION_NOTE,
   };
+}
+
+/**
+ * [D432] `--fix-prompt`：按台账形态的漏洞逐条生成修复提示词。
+ * 默认落 `<outDir>/fix-prompts/`；显式给出目录时直接写该目录（与内置引擎同语义）。
+ * 返回写入目录与份数；未启用时返回 null。
+ * @param {object} ledgerReport
+ * @param {any} args
+ * @param {string} outDir
+ * @param {string[]} files 相对/绝对路径清单（外部目录用绝对路径）
+ */
+function writeFixPrompts(ledgerReport, args, outDir, files) {
+  if (!args.fixPrompt) return null;
+  const explicit = typeof args.fixPrompt === 'string' && args.fixPrompt.trim() ? args.fixPrompt : null;
+  const defaultDir = join(outDir, 'fix-prompts');
+  const dir = explicit ? resolve(explicit) : defaultDir;
+  const { index, items } = renderFixPrompts(ledgerReport, {
+    url: ledgerReport.target.url,
+    engine: 'sqlmap',
+    verdict: ledgerReport.summary.verdict,
+  });
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'README.md'), index, 'utf-8');
+  for (const it of items) writeFileSync(join(dir, it.file), it.content, 'utf-8');
+  const labels = [join(dir, 'README.md'), ...items.map((it) => join(dir, it.file))];
+  for (const p of labels) files.push(dir === defaultDir ? join('fix-prompts', basename(p)) : p);
+  return { dir, count: items.length };
 }
 
 function sqlmapExitCode(report) {
@@ -300,6 +327,27 @@ function recordLedger(ledgerReport, report) {
   }
 }
 
+function writePromptsIfRequested(args, ledgerReport, report, outDir, files) {
+  if (!args.fixPrompt) return null;
+  if (!ledgerReport) {
+    console.error(`[one-click] sqlmap 状态=${report.status}，结论不可信，跳过 --fix-prompt`);
+    return null;
+  }
+  return writeFixPrompts(ledgerReport, args, outDir, files);
+}
+
+/** 台账 / 修复提示词 / diff 门禁三件副作用；返回 prompts、diffInfo 或提前退出码。 */
+function emitSideEffects({ args, opts, ledgerReport, report, input, outDir, files }) {
+  if (opts.ledger && ledgerReport) recordLedger(ledgerReport, report);
+  const prompts = writePromptsIfRequested(args, ledgerReport, report, outDir, files);
+  if (!opts.diffBase) return { prompts, diffInfo: null, code: null };
+  if (!ledgerReport) {
+    console.error(`[one-click] sqlmap 状态=${report.status}，结论不可信，拒绝执行 diff 门禁 → exit 1`);
+    return { prompts, diffInfo: null, code: 1 };
+  }
+  return { prompts, diffInfo: runDiffGate({ opts, report: ledgerReport, target: input.target.url, outDir, files }), code: null };
+}
+
 /**
  * 执行 sqlmap 一键扫描并落盘同构报告；返回进程退出码。
  * @param {{args: any, opts: any, baseDir: string}} p
@@ -352,21 +400,16 @@ export async function runOneClickSqlmap({ args, opts, baseDir }) {
   const ledgerReport = report.status === 'completed'
     ? sqlmapReportToLedger({ report, scanId, durationMs: Date.now() - t0 })
     : null;
-  if (opts.ledger && ledgerReport) recordLedger(ledgerReport, report);
-  let diffInfo = null;
-  if (opts.diffBase) {
-    if (!ledgerReport) {
-      console.error(`[one-click] sqlmap 状态=${report.status}，结论不可信，拒绝执行 diff 门禁 → exit 1`);
-      return 1;
-    }
-    diffInfo = runDiffGate({ opts, report: ledgerReport, target: input.target.url, outDir, files });
-  }
+  const side = emitSideEffects({ args, opts, ledgerReport, report, input, outDir, files });
+  if (side.code) return side.code;
+  const { prompts, diffInfo } = side;
 
   const manifest = buildManifest({ scanId, report, input, files, outDir, durationMs: Date.now() - t0, diffInfo, opts });
   writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
   files.push('manifest.json');
 
   printSqlmapBrief(report, files, outDir);
+  if (prompts) console.log(`  修复提示词: ${prompts.count} 份 → ${prompts.dir}`);
   if (diffInfo) {
     console.log('');
     console.log('  diff 门禁（--diff-base）：');

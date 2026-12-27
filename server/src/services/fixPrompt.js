@@ -105,13 +105,25 @@ const FALLBACK = {
   ],
 };
 
+/** sqlmap 技术名（小写）→ 本项目 guidance 通道；只用于取修复要点，不改报告字段。 */
+const SQLMAP_TECH_TO_KEY = {
+  'boolean-based blind': 'boolean',
+  'error-based': 'error',
+  'union query': 'union',
+  'time-based blind': 'time',
+  'stacked queries': 'stacked',
+  'inline query': 'inline',
+};
+
 /**
  * 取某通道的修复要点；未收录通道回落到通用改法。
- * @param {string} [technique] 检测通道（union/error/…）
+ * @param {string} [technique] 检测通道（union/error/…，也接受 sqlmap 技术名）
  * @returns {FixGuidance & {known: boolean}} 修复要点；`known=false` 表示通道未收录
  */
 export function guidanceFor(technique) {
-  const g = GUIDANCE[String(technique || '')];
+  const raw = String(technique || '');
+  const key = SQLMAP_TECH_TO_KEY[raw.toLowerCase()] || raw;
+  const g = GUIDANCE[key];
   return g ? { ...g, known: true } : { ...FALLBACK, known: false };
 }
 
@@ -125,14 +137,42 @@ function urlOf(vuln, ctx) {
   return String(vuln?.url || ctx?.url || '');
 }
 
+/** sqlmap 技术名（小写）→ 本项目 `--technique` 取值；用于 sqlmap 模式的复测命令。 */
+const SQLMAP_TECH_TO_CLI = {
+  'boolean-based blind': 'boolean',
+  'error-based': 'error',
+  'union query': 'union',
+  'time-based blind': 'time',
+  'stacked queries': 'stacked',
+  'inline query': 'inline',
+};
+
+/**
+ * sqlmap 模式的复测命令：同一入口、只测这个参数与通道（对标 sqlmap `-p`）。
+ * 与内置引擎命令分开：sqlmap 技术名（boolean-based blind）不能直接喂给 `--technique`。
+ * @param {object} vuln
+ * @param {string} url
+ * @returns {string}
+ */
+function buildSqlmapRetestCommand(vuln, url) {
+  const param = String(vuln?.param || vuln?.affectedParam || '');
+  const rawTech = String(vuln?.technique || '').trim().toLowerCase();
+  const cliTech = SQLMAP_TECH_TO_CLI[rawTech];
+  const parts = ['node scripts/one-click-scan.mjs', `-u "${url}"`, '--engine sqlmap'];
+  if (cliTech) parts.push(`--technique ${cliTech}`);
+  if (param) parts.push(`--sqlmap-args "-p ${param}"`);
+  return parts.join(' ');
+}
+
 /**
  * 复测命令：只测这个参数、只测这个通道，期望 0 条 finding。
  * @param {object} vuln 漏洞条目
- * @param {object} [ctx] 报告级上下文
+ * @param {object} [ctx] 报告级上下文（`{ url, engine }`）
  * @returns {string} 可直接复制执行的命令
  */
 export function buildRetestCommand(vuln, ctx) {
   const url = urlOf(vuln, ctx);
+  if (ctx?.engine === 'sqlmap') return buildSqlmapRetestCommand(vuln, url);
   const param = String(vuln?.param || vuln?.affectedParam || '');
   const technique = String(vuln?.technique || '');
   const parts = ['node server/bin/cli.js', `-u "${url}"`];
@@ -142,13 +182,13 @@ export function buildRetestCommand(vuln, ctx) {
 }
 
 /**
- * 生成单条 finding 的修复提示词（Markdown，可直接交给编码代理）。
- * @param {object} vuln 漏洞条目（含 vulnType/param/location/technique/poc）
- * @param {object} [ctx] 报告级上下文：`{ url, verdict, unverifiedSurfaces }`
- * @returns {string} Markdown 正文
+ * 标题与元信息行（目标/参数/通道/风险）。
+ * @param {object} vuln 漏洞条目
+ * @param {object} ctx 报告级上下文
+ * @param {FixGuidance & {known: boolean}} g 通道修复要点
+ * @returns {string[]} Markdown 行
  */
-export function buildFixPrompt(vuln, ctx = {}) {
-  const g = guidanceFor(vuln?.technique);
+function promptHeader(vuln, ctx, g) {
   const type = vuln?.vulnType || {};
   const title = type.nameZh || type.nameEn || 'SQL 注入';
   const lines = [
@@ -159,13 +199,61 @@ export function buildFixPrompt(vuln, ctx = {}) {
     `- 检测通道：\`${vuln?.technique || '未标注'}\`${g.known ? '' : '（**未收录通道，按通用改法处理**）'}`,
   ];
   if (vuln?.riskLevel) lines.push(`- 风险等级：${vuln.riskLevel}`);
-  lines.push('', '## 为什么能注入', '', g.why, '');
+  return lines;
+}
+
+/**
+ * 证据段：有 curl 用 curl；sqlmap 只有原始命中行时照实给，不合成假请求。
+ * @param {object} vuln 漏洞条目
+ * @returns {string[]} Markdown 行（无证据时为空数组）
+ */
+function evidenceLines(vuln) {
   if (vuln?.poc?.curl) {
-    lines.push('## 证据（PoC，可直接重放）', '', '```bash', String(vuln.poc.curl), '```', '');
+    return ['## 证据（PoC，可直接重放）', '', '```bash', String(vuln.poc.curl), '```', ''];
   }
-  lines.push('## 该怎么改', '');
-  for (const r of g.rewrite) lines.push(`- ${r}`);
-  lines.push(
+  if (vuln?.poc?.raw) {
+    return ['## 证据（扫描器原始命中行）', '', '```text', String(vuln.poc.raw), '```', ''];
+  }
+  return [];
+}
+
+/**
+ * 结论口径段：只在 verdict / 未验证面存在时追加。
+ * @param {object} ctx 报告级上下文
+ * @returns {string[]} Markdown 行（无需声明时为空数组）
+ */
+function conclusionLines(ctx) {
+  if (!ctx.verdict && !(ctx.unverifiedSurfaces && ctx.unverifiedSurfaces.length)) return [];
+  return [
+    '## 结论口径（不要忽略）',
+    '',
+    `- 本次扫描 verdict：\`${ctx.verdict || '未标注'}\``,
+    `- 未验证面：\`${(ctx.unverifiedSurfaces || []).join('; ') || '(无)'}\``,
+    '',
+    '上述未验证面里的「未检出」**不能**当作修复已验证的依据。',
+    '',
+  ];
+}
+
+/**
+ * 生成单条 finding 的修复提示词（Markdown，可直接交给编码代理）。
+ * @param {object} vuln 漏洞条目（含 vulnType/param/location/technique/poc）
+ * @param {object} [ctx] 报告级上下文：`{ url, engine, verdict, unverifiedSurfaces }`
+ * @returns {string} Markdown 正文
+ */
+export function buildFixPrompt(vuln, ctx = {}) {
+  const g = guidanceFor(vuln?.technique);
+  const lines = [
+    ...promptHeader(vuln, ctx, g),
+    '',
+    '## 为什么能注入',
+    '',
+    g.why,
+    '',
+    ...evidenceLines(vuln),
+    '## 该怎么改',
+    '',
+    ...g.rewrite.map((r) => `- ${r}`),
     '',
     '## 改完怎么验（复制即用）',
     '',
@@ -177,18 +265,8 @@ export function buildFixPrompt(vuln, ctx = {}) {
     '若仍命中：先看 `verdict` 是否为 `inconclusive` / `session_expired`——那是**没测成**，不是没修好；',
     '修好但结论为 `unverifiedSurfaces` 时同样不能算通过。',
     '',
-  );
-  if (ctx.verdict || (ctx.unverifiedSurfaces && ctx.unverifiedSurfaces.length)) {
-    lines.push(
-      '## 结论口径（不要忽略）',
-      '',
-      `- 本次扫描 verdict：\`${ctx.verdict || '未标注'}\``,
-      `- 未验证面：\`${(ctx.unverifiedSurfaces || []).join('; ') || '(无)'}\``,
-      '',
-      '上述未验证面里的「未检出」**不能**当作修复已验证的依据。',
-      '',
-    );
-  }
+    ...conclusionLines(ctx),
+  ];
   return lines.join('\n');
 }
 
@@ -224,6 +302,7 @@ export function renderFixPrompts(report, ctx = {}) {
       file,
       content: buildFixPrompt(v, {
         url: urlOf(v, ctx),
+        engine: ctx.engine,
         verdict: summary.verdict,
         unverifiedSurfaces: summary.unverifiedSurfaces,
       }),
