@@ -5,6 +5,22 @@
 
 ---
 
+## 2026-12-28 批次（五）· sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物（D435）
+
+**目标**：GUI「整套报告 (ZIP)」在 sqlmap 模式也要真的「整套」——报告 + 拖出来的数据一起归档，不再分两次下载。
+
+- 端点：`GET /api/sqlmap/:id/report/bundle` 在原有 `report.json/html.md + manifest.json` 基础上，
+  把报告 `artifacts[]` 登记的 SQLite 文件按 `artifacts/<name>` 收进包；`manifest.json` 逐文件登记
+  字节数与 MIME（`application/vnd.sqlite3`）。
+- 安全：只认报告登记且 `resolveSqlmapArtifactPath` 校验通过的 id（与 `/artifacts/:name` 同一条路径防护）；
+  artifact 重名时按 `-2`/`-3` 去重，不让同名条目顶掉 ZIP 条目。
+- 容错：产物文件已过期/读取失败只跳过该文件并 warn，仍返回 200 出包；无拖库产物的扫描包内仍是四件。
+- 判据：`server/tests/d426.sqlmapArtifacts.test.js` 新增 2 例（产物进包 + manifest 登记 + 原始 SQLite 字节；
+  缺文件跳过且 manifest 不登记）。
+- 文档：README / `docs/api.md` / `docs/user-guide.md` 的「整套报告」口径同步补 `artifacts/*.sqlite3`。
+
+---
+
 ## 2026-12-28 批次（四）· 发版冒烟修复：npm 包补回 scripts/lib 运行时依赖（D434）
 
 - **问题**：全局安装 1.5.0 后 `sqli-scanner --help` 报 `ERR_MODULE_NOT_FOUND`（缺 `scripts/lib/diffGateRun.mjs`）—— D429/D431 把 sqlmap 一键入口与 diff 门禁抽进 `scripts/lib/` 后，npm 包构建脚本仍只拷 `one-click-scan.mjs` 单文件。

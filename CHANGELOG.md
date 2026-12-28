@@ -5,8 +5,22 @@
 ## [Unreleased]
 
 <!-- changelog-index:start -->
-当前没有未发布批次（最近一次发版见下方版本段落）。
+**本段覆盖 1 个批次（D435–D435，2026-12-28 → 2026-12-28）**。正文按时间倒序排列；
+下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
+（被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
+`node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
+
+| 批次 | 日期 | 主题 |
+|---|---|---|
+| D435 | 12-28 | sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物 |
 <!-- changelog-index:end -->
+
+### 2026-12-28 批次 D435 · sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物
+
+- **问题**：GUI「整套报告 (ZIP)」在 sqlmap 模式只打 JSON/HTML/Markdown（D433），`--dbs`/`--tables`/`--dump` 拖出来的 `.sqlite3` 还得再点单文件下载——「整套」名不副实。
+- **改动**：`GET /api/sqlmap/:id/report/bundle` 把报告 `artifacts[]` 登记的 SQLite 文件按 `artifacts/<name>` 收进 ZIP，`manifest.json` 逐文件登记字节数与 MIME（`application/vnd.sqlite3`）；只认报告登记且 `resolveSqlmapArtifactPath` 校验通过的 id（与 `/artifacts/:name` 同一条路径防护）。
+- **容错**：产物文件已过期/读取失败只跳过该文件并 warn，仍返回 200 出包；无拖库产物的扫描包内仍是四件（与 D433 一致）。
+- **判据**：`server/tests/d426.sqlmapArtifacts.test.js` 新增 2 例（产物进包 + manifest 登记 + 原始 SQLite 字节；缺文件跳过且不登记）。
 
 ## [1.5.0] - 2026-12-28
 

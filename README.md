@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5714%20passing-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-5716%20passing-brightgreen)](#测试)
 [![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
@@ -124,8 +124,8 @@ node scripts/one-click-scan.mjs -u "http://target/page?id=1" --engine sqlmap
 | `manifest.json` | 本次扫描结构化清单（元信息 + 漏洞索引 + 文件清单 + 授权声明） |
 
 GUI 报告页顶部的 **「整套报告 (ZIP)」** 等价于把同次扫描的全部格式一次打包（内置引擎含
-HTML/JSON/Markdown/CSV/SARIF，sqlmap 模式含 JSON/HTML/Markdown），包内同样带 `manifest.json`，
-下载后解压即可归档或发工单。
+HTML/JSON/Markdown/CSV/SARIF，sqlmap 模式含 JSON/HTML/Markdown；本轮有拖库产物时还带
+`artifacts/*.sqlite3`），包内同样带 `manifest.json`，下载后解压即可归档或发工单。
 
 常用选项（其余与 `server/bin/cli.js` 完全一致）：
 
@@ -355,7 +355,7 @@ npm run quality:all         # 全量质量校验
 | `/api/sqlmap/:id/events` | GET | sqlmap 扫描 SSE 事件流 |
 | `/api/sqlmap/:id/report` | GET | 取 sqlmap 扫描报告 |
 | `/api/sqlmap/:id/report/export` | GET | 导出 sqlmap 报告（`?format=json\|markdown\|md\|html`；[D426] JSON/Markdown/HTML 均带结构化 `result` 与 SQLite `artifacts` 清单；csv/sarif 属内置引擎渲染器，桥侧显式 400 而非静默降级） |
-| `/api/sqlmap/:id/report/bundle` | GET | [D433] sqlmap 整套报告 ZIP：JSON/HTML/Markdown + `manifest.json`（不假造 csv/sarif） |
+| `/api/sqlmap/:id/report/bundle` | GET | [D433] sqlmap 整套报告 ZIP：JSON/HTML/Markdown + `manifest.json`（不假造 csv/sarif）；[D435] 本轮有拖库产物时 `artifacts/*.sqlite3` 一并进包并记入 manifest（文件已过期则跳过该文件仍出包） |
 | `/api/sqlmap/:id/artifacts/:name` | GET | [D426] 下载该次扫描落盘的 SQLite 拖库产物（`Content-Disposition: attachment`；重名文件自动去重；不存在/非法路径 404） |
 | `/api/sqlmap/:id/diff` | GET | 与基线扫描比差异（`?base=<scanId>` → `added`/`removed`/`unchanged`；缺 base 或任一侧不存在 ⇒ 显式错误码，不返回空 diff） |
 | `/api/sqlmap/:id/stop` | POST | 停止 sqlmap 扫描 |
@@ -436,7 +436,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（831 个用例）
 npm test
 
-# 服务端测试（4889 个用例）
+# 服务端测试（4891 个用例）
 cd server && npm test
 
 # 全部测试
@@ -449,7 +449,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 831/831 通过（覆盖率门禁 stmts 89.59 / branch 80.87 / func 87.41，阈值 88/77/67）
-- 服务端测试: 4889 用例（4883 pass / 0 fail / 6 skip，并发口径 2026-12-28 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
+- 服务端测试: 4891 用例（4885 pass / 0 fail / 6 skip，并发口径 2026-12-28 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

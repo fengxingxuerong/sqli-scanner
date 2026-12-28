@@ -255,8 +255,45 @@ sqlmapRoutes.get(
   }
 );
 
+// [D435] 拖库产物进包：报告里登记的 SQLite 文件按 artifacts/<name> 收进「整套报告」。
+//   只认报告 artifacts[] 里登记且 resolveSqlmapArtifactPath 校验通过的 id（与下载端点同一条
+//   路径防护）；文件已过期/读取失败只跳过该文件并 warn，不让一个坏产物拖垮整个打包。
+/**
+ * 收集本次扫描的 SQLite 拖库产物（ZIP 条目）。
+ * @param {string} scanId 扫描 id
+ * @param {object} report sqlmap 报告
+ * @returns {{name:string, content:Buffer, mime:string}[]}
+ */
+function bundleArtifactFiles(scanId, report) {
+  const list = Array.isArray(report?.artifacts) ? report.artifacts : [];
+  const used = new Set();
+  const files = [];
+  for (const a of list) {
+    if (!a) continue;
+    const artifactId = a.id || a.name;
+    const file = resolveSqlmapArtifactPath(scanId, artifactId);
+    if (!file) {
+      logger.warn(`sqlmap 拖库产物不存在，打包时跳过：${scanId} / ${artifactId || '(空)'}`);
+      continue;
+    }
+    let content;
+    try { content = fs.readFileSync(file); } catch (e) {
+      logger.warn(`sqlmap 拖库产物读取失败，打包时跳过：${scanId} / ${artifactId}（${e?.message ?? e}）`);
+      continue;
+    }
+    if (!content || content.length === 0) continue;
+    const base = String(a.name || a.id).replace(/[^A-Za-z0-9._-]/g, '_').replace(/^\.+/, '') || 'dump.sqlite3';
+    let name = base;
+    for (let i = 2; used.has(name); i += 1) name = base.replace(/\.sqlite3$/i, `-${i}.sqlite3`);
+    used.add(name);
+    files.push({ name: `artifacts/${name}`, content, mime: 'application/vnd.sqlite3' });
+  }
+  return files;
+}
+
 // [D433] GET /sqlmap/:id/report/bundle —— 整套报告 ZIP（JSON/HTML/Markdown + manifest）
 //   与内置引擎 /scan/:id/report/bundle 同构；sqlmap 桥没有 csv/sarif 渲染器，不假装支持。
+//   [D435] 本轮若有拖库产物（--dbs/--dump 等），SQLite 文件一并进 artifacts/ 并记入 manifest。
 sqlmapRoutes.get(
   '/:id/report/bundle',
   requireReport,
@@ -271,6 +308,7 @@ sqlmapRoutes.get(
         { name: 'report.json', content: JSON.stringify(report), mime: REPORT_MIME.json },
         { name: 'report.html', content: renderSqlmapHtml(report), mime: REPORT_MIME.html },
         { name: 'report.md', content: renderSqlmapMarkdown(report), mime: REPORT_MIME.markdown },
+        ...bundleArtifactFiles(req.params.id, report),
       ];
       return sendBundle(res, buildReportBundle({
         scanId: req.params.id,

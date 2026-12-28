@@ -811,6 +811,12 @@ sqlmap 整套报告 ZIP：包根目录 `sqlmap-report-<id>/`，含 `report.json`
 与 `manifest.json`（engine=`sqlmap`）。桥没有 CSV/SARIF 渲染器，包内不出现这两类文件；
 扫描不存在返回 `404`（下载端点不用 200 表达失败）。
 
+[D435] 本轮有拖库产物（`--dbs`/`--tables`/`--columns`/`--dump` 等）时，报告 `artifacts[]` 登记的 SQLite
+文件按 `artifacts/<name>` 一并进包，`manifest.json` 逐文件登记字节数与 MIME（`application/vnd.sqlite3`）。
+只认报告登记且 `resolveSqlmapArtifactPath` 校验通过的 id（与 `/artifacts/:name` 同一条路径防护）；
+产物文件已过期/读取失败只跳过该文件并 warn，不拖垮打包（仍返回 200）。无拖库产物的扫描包内仍是
+`report.json` / `report.html` / `report.md` / `manifest.json` 四件。
+
 #### `GET /sqlmap/:id/report/export?format=json|markdown|md|html`
 
 导出为附件（`content-disposition`）。格式**白名单是 json / markdown / md / html** ——

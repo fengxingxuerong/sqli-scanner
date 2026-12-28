@@ -136,6 +136,73 @@ test('[D426] 路由：产物下载返回二进制 + attachment；JSON/MD/HTML �
   });
 });
 
+// [D435] 整套报告 ZIP 纳入拖库 SQLite 产物：报告 + 拖出来的数据一起归档，不再分两次下载。
+test('★[D435] bundle：sqlmap 整套报告 ZIP 纳入拖库 SQLite 产物（artifacts/ + manifest 登记）', async () => {
+  await withStoreAsync(async () => {
+    const out = fakeOutDir();
+    const id = 'd435bundle';
+    const artifacts = captureSqlmapArtifacts(id, out, { artifacts: [{ file: 'appdb.sqlite3', database: 'appdb', tables: ['users'] }] });
+    bridge.scans.set(id, {
+      logs: [], vulns: [], state: 'completed', startedAt: Date.now(), artifacts,
+      target: { url: 'http://target.local/a?id=1', method: 'GET' },
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/sqlmap', sqlmapRoutes);
+    const server = await listenAppSafe(app);
+    const { port } = server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/sqlmap/${id}/report/bundle`);
+      assert.equal(res.status, 200);
+      assert.equal(res.headers.get('content-type'), 'application/zip');
+      const buf = Buffer.from(await res.arrayBuffer());
+      const text = buf.toString('utf8');
+      assert.ok(text.includes(`sqlmap-report-${id}/report.json`), '报告 JSON 仍在包内');
+      assert.ok(text.includes(`sqlmap-report-${id}/report.html`), '报告 HTML 仍在包内');
+      assert.ok(text.includes(`sqlmap-report-${id}/report.md`), '报告 Markdown 仍在包内');
+      assert.ok(text.includes(`sqlmap-report-${id}/manifest.json`), 'manifest 仍在包内');
+      assert.ok(text.includes(`sqlmap-report-${id}/artifacts/appdb.sqlite3`), '拖库 SQLite 产物必须进包');
+      assert.match(text, /"name": "artifacts\/appdb\.sqlite3",\s*"bytes": \d+,\s*"mime": "application\/vnd\.sqlite3"/, 'manifest 逐文件登记产物字节数与 MIME');
+      assert.ok(buf.includes(Buffer.from('SQLite format 3\0dummy', 'latin1')), '包内产物必须是原始 SQLite 字节（不是文本化后的内容）');
+    } finally {
+      bridge.scans.delete(id);
+      await new Promise((r) => server.close(r));
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+});
+
+test('★[D435] bundle：产物文件已不在磁盘 ⇒ 跳过该文件仍出包（200），manifest 不登记缺失产物', async () => {
+  await withStoreAsync(async () => {
+    const out = fakeOutDir();
+    const id = 'd435missing';
+    const artifacts = captureSqlmapArtifacts(id, out, {});
+    const stored = resolveSqlmapArtifactPath(id, 'appdb.sqlite3');
+    assert.ok(stored, '测试前置：产物应已落盘');
+    rmSync(stored, { force: true });
+    bridge.scans.set(id, {
+      logs: [], vulns: [], state: 'completed', startedAt: Date.now(), artifacts,
+      target: { url: 'http://target.local/a?id=1', method: 'GET' },
+    });
+    const app = express();
+    app.use(express.json());
+    app.use('/sqlmap', sqlmapRoutes);
+    const server = await listenAppSafe(app);
+    const { port } = server.address();
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/sqlmap/${id}/report/bundle`);
+      assert.equal(res.status, 200, '缺一个过期产物不能让整套报告下载失败');
+      const text = Buffer.from(await res.arrayBuffer()).toString('utf8');
+      assert.ok(text.includes(`sqlmap-report-${id}/report.md`), '报告本体仍在包内');
+      assert.ok(!text.includes('artifacts/appdb.sqlite3'), '缺失产物不得作为 ZIP 条目或 manifest 文件出现');
+    } finally {
+      bridge.scans.delete(id);
+      await new Promise((r) => server.close(r));
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+});
+
 async function withStoreAsync(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'sqlmap-d426-route-'));
   const prev = process.env.SQLI_SQLMAP_REPORT_DIR;
