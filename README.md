@@ -1,6 +1,6 @@
 # sqli-scanner
 
-[![Tests](https://img.shields.io/badge/tests-5713%20passing-brightgreen)](#测试)
+[![Tests](https://img.shields.io/badge/tests-5714%20passing-brightgreen)](#测试)
 [![CI](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml/badge.svg)](https://github.com/fengxingxuerong/sqli-scanner/actions/workflows/ci.yml)
 [![Dependencies](https://img.shields.io/badge/prod%20deps-0%20known%20vulns-brightgreen)](SECURITY.md)
 
@@ -436,7 +436,7 @@ NTLMv1 三步握手 + 自实现 DES（`core/desEcb.js`，不需要 `--openssl-le
 # 前端测试（831 个用例）
 npm test
 
-# 服务端测试（4888 个用例）
+# 服务端测试（4889 个用例）
 cd server && npm test
 
 # 全部测试
@@ -449,7 +449,7 @@ npm run test:all
 
 - TypeScript: 零错误
 - 前端测试: 831/831 通过（覆盖率门禁 stmts 89.59 / branch 80.87 / func 87.41，阈值 88/77/67）
-- 服务端测试: 4888 用例（4882 pass / 0 fail / 6 skip，并发口径 2026-12-28 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
+- 服务端测试: 4889 用例（4883 pass / 0 fail / 6 skip，并发口径 2026-12-28 复测；6 skip 为环境依赖显式跳过。覆盖率 lines 95.60 / branch 81.92 / func 90.96，阈值 85/74/77）
 - 一键扫描: `npm run scan -- -u <url>`（报告 + manifest，退出码可直接进 CI 门禁）
 - Tamper 插件: 234 个（名字覆盖官方 84/84；上游示例 100/115 字面一致，15 条差异已登记，非行为等价声明）
 - WAF 识别: 62 家厂商 / 156 条 matcher；真实商业云 WAF 命中率仍未验证

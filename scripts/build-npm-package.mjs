@@ -41,10 +41,23 @@ export function buildManifest(root, engine) {
     license: 'MIT',
     engines: root.engines,
     bin: { 'sqli-scanner': 'bin/sqli-scanner.mjs' },
-    files: ['bin', 'scripts/one-click-scan.mjs', 'server/src', 'server/bin', 'server/package.json', 'README.md', 'LICENSE'],
+    files: ['bin', 'scripts/one-click-scan.mjs', 'scripts/lib', 'server/src', 'server/bin', 'server/package.json', 'README.md', 'LICENSE'],
     dependencies: { ...engine.dependencies },
   };
 }
+
+/**
+ * D434 修：one-click-scan 运行时从 scripts/lib/ 引用的文件（相对 scripts/ 的路径）。
+ * D429/D431 把 sqlmap 一键入口与 diff 门禁抽进 scripts/lib 后，构建脚本只拷了
+ * one-click-scan.mjs 单文件 ⇒ 全局安装 `--help` 直接报 ERR_MODULE_NOT_FOUND。
+ * 由 server/tests/npmPackage.guard.test.js ⑥ 递归追踪相对 import 盯住，新增依赖漏拷会判红。
+ */
+export const RUNTIME_SCRIPTS = [
+  'one-click-scan.mjs',
+  'lib/diffGateRun.mjs',
+  'lib/manifestFields.mjs',
+  'lib/oneClickSqlmap.mjs',
+];
 
 /** D427：构建目录里混入了宿主标记、测试日志与临时脚本；这些不能进 npm 交付包。 */
 const IGNORED_PACKAGE_FILE = [
@@ -98,7 +111,11 @@ function main() {
   writeFileSync(join(OUT, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   writeFileSync(join(OUT, 'bin', 'sqli-scanner.mjs'), SHIM, { mode: 0o755 });
 
-  cpSync(join(ROOT, 'scripts/one-click-scan.mjs'), join(OUT, 'scripts/one-click-scan.mjs'));
+  for (const rel of RUNTIME_SCRIPTS) {
+    const dest = join(OUT, 'scripts', rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(join(ROOT, 'scripts', rel), dest);
+  }
   for (const [from, to] of [
     ['server/src', 'server/src'],
     ['server/bin', 'server/bin'],

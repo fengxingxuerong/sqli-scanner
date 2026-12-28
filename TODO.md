@@ -5,6 +5,15 @@
 
 ---
 
+## 2026-12-28 批次（四）· 发版冒烟修复：npm 包补回 scripts/lib 运行时依赖（D434）
+
+- **问题**：全局安装 1.5.0 后 `sqli-scanner --help` 报 `ERR_MODULE_NOT_FOUND`（缺 `scripts/lib/diffGateRun.mjs`）—— D429/D431 把 sqlmap 一键入口与 diff 门禁抽进 `scripts/lib/` 后，npm 包构建脚本仍只拷 `one-click-scan.mjs` 单文件。
+- **修复**：`scripts/build-npm-package.mjs` 新增 `RUNTIME_SCRIPTS` 清单（`one-click-scan.mjs` + `lib/diffGateRun.mjs` + `lib/manifestFields.mjs` + `lib/oneClickSqlmap.mjs`），按清单逐个拷入 `dist-npm/scripts/`；`files` 增 `scripts/lib`。
+- **判据**：`server/tests/npmPackage.guard.test.js` 新增 ⑥ —— 递归追踪 `one-click-scan.mjs` 在 `scripts/` 内的相对 import，未列入 `RUNTIME_SCRIPTS` 即判红（6/6 通过）。
+- **真机**：重打 `sqli-scanner-1.5.0.tgz`（558 文件 / 1,537,628 B / SHA256 `D75B9028…C439B3AE`），独立 prefix 安装 207 依赖后 `--help` 正常；包内 `scripts/lib/` 三件套齐。
+
+---
+
 ## 2026-12-28 批次（三）· GUI 一键下载整套报告（D433）
 
 **目标**：报告页不再让用户逐格式点四下再自己拼目录；一次下载拿到整套可交付产物。

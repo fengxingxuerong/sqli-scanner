@@ -10,7 +10,14 @@
 
 ## [1.5.0] - 2026-12-28
 
-> 本节自 v1.4.9（12-27）起累计 **5 个批次**（D429–D433）。主线：把「给一个目标 → 交给 sqlmap → 一键扫描 → 一键出报告」在 CLI 与 GUI 两端补成一条完整的一键链路 —— `one-click-scan --engine sqlmap` 产出与内置引擎同构的报告，并接上台账 / `--diff-base` 门禁 / `--fix-prompt`；GUI 报告页新增「整套报告 (ZIP)」，一次下载全部格式 + `manifest.json`（内置与 sqlmap 双端点）。
+> 本节自 v1.4.9（12-27）起累计 **6 个批次**（D429–D434）。主线：把「给一个目标 → 交给 sqlmap → 一键扫描 → 一键出报告」在 CLI 与 GUI 两端补成一条完整的一键链路 —— `one-click-scan --engine sqlmap` 产出与内置引擎同构的报告，并接上台账 / `--diff-base` 门禁 / `--fix-prompt`；GUI 报告页新增「整套报告 (ZIP)」，一次下载全部格式 + `manifest.json`（内置与 sqlmap 双端点）；发版冒烟顺带修掉 npm 包漏装 `scripts/lib/` 的回归（D434）。
+
+### 2026-12-28 · 发版冒烟修复：npm 包补回 `scripts/lib` 运行时依赖（D434）
+
+- **问题**：`npm i -g sqli-scanner@1.5.0` 后 `sqli-scanner --help` 直接 `ERR_MODULE_NOT_FOUND`（缺 `scripts/lib/diffGateRun.mjs`）—— D429/D431 把 sqlmap 一键入口与 diff 门禁抽进 `scripts/lib/` 后，npm 包构建脚本仍只拷 `one-click-scan.mjs` 单文件。
+- **修复**：`build-npm-package.mjs` 新增 `RUNTIME_SCRIPTS` 清单（`one-click-scan.mjs` + `lib/diffGateRun.mjs` + `lib/manifestFields.mjs` + `lib/oneClickSqlmap.mjs`），按清单逐个拷入 `dist-npm/scripts/`；交付清单 `files` 增加 `scripts/lib`。
+- **判据**：`npmPackage.guard.test.js` 新增 ⑥ —— 递归追踪 `one-click-scan.mjs` 在 `scripts/` 内的相对 import，任何未列入 `RUNTIME_SCRIPTS` 的文件判红（6/6 通过）。
+- **真机**：重打 `sqli-scanner-1.5.0.tgz`（558 文件 / 1,537,628 B / SHA256 `D75B9028…C439B3AE`），独立 prefix 安装 207 依赖后 `sqli-scanner --help` 正常输出用法；包内 `scripts/lib/` 三件套齐（`diffGateRun` / `manifestFields` / `oneClickSqlmap`）。
 
 ### 2026-12-28 · GUI 一键下载整套报告（D433）
 
@@ -57,6 +64,13 @@
 - **真机对账**（专属靶场 8140）：`--engine sqlmap` 报告 1 个注入点（`id` GET，boolean/error/UNION 三技术），与原始 sqlmap 输出的参数、位置、类型、3 条细分标题**四项完全一致**，exit 2；安全对照 `/safe/product?id=1` 为 0 命中、exit 0。对账脚本固化在 `e2e/dedicated-lab/oneclick-sqlmap-parity.mjs`。
 - **判据**：新增 `server/tests/oneClickSqlmap.test.js` 5 例（引擎识别 / 默认放行 / 格式早拒 / 依赖内置结构开关早拒 / tamper 与直连早拒）。
 - **文档**：README 一键扫描段与 `docs/user-guide.md` 补 sqlmap 引擎用法、产出与边界。
+
+### 2026-12-28 · 版本与交付（v1.5.0）
+
+- **版本号**：1.5.0（`version:fix` 同步 10 处，`version:check` 通过）。
+- **Windows 便携包**：`sqli-v1.5.0-portable-win32-x64.zip`（**57,530,976 B** / 54.9 MB，SHA256 `BB4661C8…E3A9701D`）。`dist:portable:smoke` 干净解压后壳拉起 sidecar，`/api/health` 返回 `version=1.5.0`、`authEnabled=true`、内置 sqlmap `available:true`；构建时自动清理旧 v1.4.9 便携目录与 zip。
+- **npm CLI 包**：`sqli-scanner-1.5.0.tgz`（**1,537,628 B**，558 文件，SHA256 `D75B9028…C439B3AE`）。独立 prefix 安装 207 依赖后 `bin/sqli-scanner.mjs --help` 正常输出用法；含 D434 修复（`scripts/lib/` 三件套随包）。构建时自动清理旧备份。
+- **环境备注**：本机 Rust 解包工具链布局下，PATH 里的 `D:\tools\rust\actual-bin\rustc.exe` 会把 sysroot 推断成 `D:\tools\rust`（报 `can't find crate for std`）；打包需把 `D:\tools\rust\rustup\toolchains\1.98.1-x86_64-pc-windows-msvc\bin` 前置到 PATH（再 `call vcvars64.bat`），否则 `tauri build` 失败。
 
 ## [1.4.9] - 2026-12-27
 

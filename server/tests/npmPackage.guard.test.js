@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel) => readFileSync(path.join(REPO, rel), 'utf8');
-const { auditRootManifest, buildManifest, isIgnoredPackagePath, SHIM } = await import(new URL('../../scripts/build-npm-package.mjs', import.meta.url).href);
+const { auditRootManifest, buildManifest, isIgnoredPackagePath, SHIM, RUNTIME_SCRIPTS } = await import(new URL('../../scripts/build-npm-package.mjs', import.meta.url).href);
 
 test('① 根包 private、交付清单取 server 依赖真源，且不含 devDependencies', () => {
   const root = JSON.parse(read('package.json'));
@@ -72,4 +72,26 @@ test('⑤ 宿主标记 / 测试日志 / 临时脚本不得进 npm 交付包', ()
   ]) {
     assert.equal(isIgnoredPackagePath(rel), false, `不应过滤：${rel}`);
   }
+});
+
+test('⑥ one-click-scan 在 scripts/ 内的相对 import 必须全部被交付包收录（D434 回归）', () => {
+  // 递归追踪 scripts/one-click-scan.mjs 的相对 import（scripts/ 内）；
+  // 任何漏拷的文件都会让全局安装后的 `sqli-scanner --help` 直接 ERR_MODULE_NOT_FOUND
+  // （D431 把 diff 门禁抽进 scripts/lib/diffGateRun.mjs 后，D433 发版冒烟实测踩中）。
+  const seen = new Set();
+  const queue = ['scripts/one-click-scan.mjs'];
+  while (queue.length) {
+    const rel = queue.pop();
+    if (seen.has(rel)) continue;
+    seen.add(rel);
+    const src = read(rel);
+    for (const m of src.matchAll(/from\s+['"](\.[^'"]+)['"]/g)) {
+      const target = path.posix.normalize(path.posix.join(path.posix.dirname(rel), m[1]));
+      if (target.startsWith('scripts/')) queue.push(target);
+    }
+  }
+  const shipped = new Set(RUNTIME_SCRIPTS.map((rel) => `scripts/${rel}`));
+  const missing = [...seen].filter((rel) => !shipped.has(rel));
+  assert.deepEqual(missing, [], `交付包遗漏 scripts 运行时依赖：${missing.join('、')}`);
+  assert.ok(RUNTIME_SCRIPTS.includes('lib/diffGateRun.mjs'), 'D431 抽出的 diffGateRun 必须在交付清单内');
 });
