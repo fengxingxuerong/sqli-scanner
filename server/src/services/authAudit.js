@@ -110,8 +110,3 @@ export function findAuthEvents(where = {}) {
   if (!keys.length) return all;
   return all.filter((e) => keys.every((k) => e && e[k] === where[k]));
 }
-
-/** 清空审计日志（仅测试用） */
-export function _clearForTest() {
-  try { fs.writeFileSync(AUTH_AUDIT_PATH, '', 'utf8'); } catch { /* noop */ }
-}

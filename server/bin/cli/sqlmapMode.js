@@ -31,6 +31,34 @@ function resolveIgnoreCode(raw) {
 }
 
 /**
+ * [D436] 结构头对象 → sqlmap `--headers` 可接受的单行串（字面量 \n 分隔）。
+ * 来源：`-r` 请求文件解析出的 headerObj、批量集合条目的 headers。
+ * sqlmap 认字面量 `\n` 作分隔（option.py：`if "\\n" in conf.headers: split("\\n")`），
+ * 桥侧拒绝真实 CR/LF（防请求头注入）⇒ 用字面量 \n 拼，两端都满足；头值里的真实换行压成空格。
+ * @param {Record<string, any>|null|undefined} headerObj
+ * @returns {string|undefined}
+ */
+export function sqlmapHeadersFromObj(headerObj) {
+  if (!headerObj || typeof headerObj !== 'object') return undefined;
+  const lines = Object.entries(headerObj)
+    .filter(([k, v]) => k && v !== undefined && v !== null)
+    .map(([k, v]) => `${k}: ${String(v).replace(/[\r\n]+/g, ' ')}`);
+  return lines.length ? lines.join('\\n') : undefined;
+}
+
+/**
+ * [D436] 目标头来源优先级：显式 --header 原文 > -r/批量集合解析出的结构头 headerObj。
+ * 抽成独立函数：buildSqlmapInput 的圈复杂度贴软上限，不往主函数里堆分支。
+ * @param {any} args CLI args
+ * @returns {string|undefined}
+ */
+export function resolveSqlmapHeaders(args) {
+  if (args.headers) return String(args.headers);
+  if (args.headerObj) return sqlmapHeadersFromObj(args.headerObj);
+  return undefined;
+}
+
+/**
  * 由 CLI args 构造 SqlmapBridge.start 的输入（纯函数，便于单测）。
  * @param {any} args
  * @returns {{target: object, config: {sqlmap: object}}}
@@ -57,7 +85,8 @@ export function buildSqlmapInput(args) {
   if (args.method) target.method = String(args.method).toUpperCase();
   if (args.body) target.data = String(args.body);
   if (args.cookie) target.cookie = String(args.cookie);
-  if (args.headers) target.headers = String(args.headers);
+  const headers = resolveSqlmapHeaders(args);
+  if (headers) target.headers = headers;
   return { target, config: { sqlmap: cfg } };
 }
 
@@ -74,8 +103,8 @@ function renderSqlmapReport(report, fmt) {
  * @returns {Promise<{fmt: string, input: object}>}
  */
 async function prepareSqlmapMode(args) {
-  if (args.batch || args.logFile || args.direct) {
-    throw new Error('--engine sqlmap 仅支持单目标（-u 或 -r 请求文件）；批量 -m/-l 与直连 -d 请用内置引擎');
+  if (args.batch || args.logFile || args.direct || args.openapi) {
+    throw new Error('--engine sqlmap 仅支持单目标（-u 或 -r 请求文件）；批量 -m/-l/--openapi 与直连 -d 请用内置引擎；sqlmap 批量请用 node scripts/one-click-scan.mjs --engine sqlmap --openapi <规范> 或 -m <清单>');
   }
   const fmt = String(args.format || 'json').toLowerCase();
   if (!['json', 'markdown', 'md', 'html'].includes(fmt)) {

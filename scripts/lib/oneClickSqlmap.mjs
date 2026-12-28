@@ -42,6 +42,15 @@ export function isSqlmapEngine(args) {
 }
 
 /**
+ * [D436] 批量目标源：`--openapi <规范>` 或 `-m <URL 列表/请求集合>`。
+ * @param {any} args
+ * @returns {boolean}
+ */
+export function isSqlmapBatch(args) {
+  return Boolean(args?.openapi || args?.batch);
+}
+
+/**
  * sqlmap 分支的启动前硬拒：参数组合若无法兑现就早退，绝不静默跳过。
  * @param {{args: any, opts: any}} p
  */
@@ -51,10 +60,56 @@ export function assertSqlmapOneClickSupported({ args, opts }) {
     throw new Error('--tamper 是内置引擎的插件链；sqlmap 模式请用 --sqlmap-args "--tamper=space2comment" 透传');
   }
   if (args.reproCheck) throw new Error('--repro-check 基于内置引擎 PoC 结构，sqlmap 模式不支持');
+  if (isSqlmapBatch(args)) {
+    if (opts?.diffBase) throw new Error('批量 sqlmap 暂不支持 --diff-base（逐目标比对请用单目标 -u）');
+    if (args.fixPrompt) throw new Error('批量 sqlmap 暂不支持 --fix-prompt（逐目标生成请用单目标 -u）');
+  }
   const bad = (opts.formats || []).filter((f) => !SQLMAP_FORMATS.includes(f));
   if (bad.length) {
     throw new Error(`--engine sqlmap 不支持格式 ${bad.join(', ')}（可用：${SQLMAP_FORMATS.join('|')}；sarif/csv 是内置引擎渲染器）`);
   }
+}
+
+/**
+ * [D436] sqlmap 批量退出码（纯函数）——与单目标口径对齐：
+ * 任一目标未完成/失败 → 1（整批不认证为通过，优先级高于命中）；
+ * 全部 completed 且有命中 → 2；全部 completed 且 0 命中 → 0。
+ * @param {{total?:number, failed?:number, withVulns?:number}} summary
+ * @returns {number}
+ */
+export function sqlmapBatchExitCode(summary) {
+  if ((Number(summary?.total) || 0) === 0) return 1;
+  if ((Number(summary?.failed) || 0) > 0) return 1;
+  return (Number(summary?.withVulns) || 0) > 0 ? 2 : 0;
+}
+
+/**
+ * [D436] 批量结果汇总（纯函数）：totals + exitCode。
+ * 只统计 completed 目标的命中数；未完成目标一律记 failed（不按「未检出」认证）。
+ * @param {Array<{status?:string, vulns?:number}>} entries
+ */
+export function summarizeSqlmapBatch(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const completed = list.filter((e) => e?.status === 'completed');
+  const withVulns = completed.filter((e) => (Number(e?.vulns) || 0) > 0);
+  const summary = {
+    total: list.length,
+    completed: completed.length,
+    withVulns: withVulns.length,
+    vulns: completed.reduce((n, e) => n + (Number(e?.vulns) || 0), 0),
+    failed: list.length - completed.length,
+  };
+  return { ...summary, exitCode: sqlmapBatchExitCode(summary) };
+}
+
+/**
+ * [D436] 批量里单个目标的报告目录名：序号保证唯一（同主机多端点不会互相覆盖）。
+ * @param {number} index 1 起的序号
+ * @param {string} url 目标 URL
+ * @returns {string}
+ */
+export function sqlmapBatchTargetDir(index, url) {
+  return `${String(index).padStart(2, '0')}-${hostOf(url)}`;
 }
 
 function printInstallGuide() {
@@ -349,6 +404,159 @@ function emitSideEffects({ args, opts, ledgerReport, report, input, outDir, file
 }
 
 /**
+ * [D436] 批量里单个目标的参数：摘掉批量源旗标；集合条目走与内置批量同一套
+ * scanArgsFromRequest 映射（method/body/cookie/headers）。
+ * @param {any} args 全局参数
+ * @param {any} item 展开后的条目（URL 字符串或集合请求对象）
+ * @param {'urls'|'collection'} kind 目标源形态
+ * @param {(a:any, item:any)=>any} scanArgsFromRequest 集合条目 → 扫描参数（bin/cli/batchTargets.js）
+ * @returns {any}
+ */
+function deriveBatchItemArgs(args, item, kind, scanArgsFromRequest) {
+  const base = { ...args };
+  delete base.openapi;
+  delete base.openapiBase;
+  delete base.openapiTags;
+  delete base.batch;
+  if (kind === 'collection' && item && typeof item === 'object') return scanArgsFromRequest(base, item);
+  return { ...base, url: typeof item === 'string' ? item : String(item?.url || '') };
+}
+
+/**
+ * [D436] 跑批量里的一个目标：目标校验 → sqlmap → 落盘同构报告目录（report.* + manifest + artifacts）。
+ * 失败不抛出（故障隔离）：记进 entry.error，由汇总点名，不影响其它目标。
+ * @param {object} p
+ * @returns {Promise<object>} 汇总条目
+ */
+async function runSqlmapBatchItem({ bridge, args, item, index, outDir, opts, kind, scanArgsFromRequest, t0 }) {
+  const itemArgs = deriveBatchItemArgs(args, item, kind, scanArgsFromRequest);
+  const url = String(itemArgs.url || '');
+  const entry = {
+    index, url,
+    method: String(itemArgs.method || 'GET').toUpperCase(),
+    status: 'failed', scanId: null, vulns: 0, dir: null, error: null,
+  };
+  let input;
+  try {
+    input = await prepareTarget(itemArgs);
+  } catch (e) {
+    entry.error = String(e?.message || e);
+    return entry;
+  }
+  const run = await scanWithBridge(bridge, input, args);
+  if (run.code) {
+    entry.error = 'sqlmap 未产出可用报告（启动失败/超时/报告丢失）';
+    return entry;
+  }
+  const { scanId, report } = run;
+  entry.scanId = scanId;
+  entry.status = report.status;
+  entry.vulns = (report.vulns || []).length;
+
+  const dirName = sqlmapBatchTargetDir(index, url);
+  const targetDir = join(outDir, dirName);
+  mkdirSync(targetDir, { recursive: true });
+  const files = writeReports(report, opts.formats, targetDir);
+  exportArtifacts(scanId, report, targetDir, files);
+  const durationMs = Date.now() - t0;
+  const manifest = buildManifest({ scanId, report, input, files, outDir: targetDir, durationMs, diffInfo: null, opts });
+  writeFileSync(join(targetDir, 'manifest.json'), JSON.stringify(manifest, null, 2), 'utf-8');
+  entry.dir = dirName;
+
+  if (report.status === 'completed' && opts.ledger) {
+    recordLedger(sqlmapReportToLedger({ report, scanId, durationMs }), report);
+  }
+  return entry;
+}
+
+function printSqlmapBatchBrief(doc, outDir) {
+  console.log('');
+  console.log('═══════════════════════════════════════════════════════════════');
+  console.log('  批量扫描结果（引擎：sqlmap）');
+  console.log('═══════════════════════════════════════════════════════════════');
+  console.log(`  目标总数  : ${doc.totals.total}    完成: ${doc.totals.completed}    失败/未完成: ${doc.totals.failed}`);
+  console.log(`  命中目标  : ${doc.totals.withVulns}    确认注入点: ${doc.totals.vulns}`);
+  for (const t of doc.targets) {
+    const hit = t.vulns ? `  命中 ${t.vulns}` : '';
+    const dir = t.dir ? `  → ${t.dir}/` : '';
+    const err = t.error ? `  （${t.error}）` : '';
+    console.log(`    [${t.index}] ${t.url} → ${t.status}${hit}${dir}${err}`);
+  }
+  console.log('');
+  console.log(`  汇总清单: summary.json    目录: ${outDir}`);
+  console.log(`  退出码: ${doc.exitCode}（0=全部完成且无命中 / 2=有命中 / 1=有目标未完成或失败）`);
+  console.log(`  ⚠ ${AUTHORIZATION_NOTE}`);
+}
+
+/**
+ * [D436] 批量 sqlmap：`--openapi <规范>` / `-m <URL 列表或请求集合>` ⇒ 逐目标一键 sqlmap，
+ * 每目标一个同构报告目录（report.html/json/markdown + manifest.json + artifacts/），外加
+ * 根目录 summary.json（目标清单 + 汇总 + 退出码依据）。串行执行：sqlmap 自身有并发上限，
+ * 批量优先稳定、可追溯（与内置批量并发池的差异在文档里写明）。
+ * @param {{args:any, opts:any, baseDir:string}} p
+ * @returns {Promise<number>}
+ */
+async function runOneClickSqlmapBatch({ args, opts, baseDir }) {
+  const bridge = new SqlmapBridge();
+  if (!bridge.status().available) {
+    printInstallGuide();
+    return 1;
+  }
+  const { loadBatchInput } = await import('../../server/bin/cli/openapiInput.js');
+  const { scanArgsFromRequest } = await import('../../server/bin/cli/batchTargets.js');
+  let expanded;
+  try {
+    expanded = await loadBatchInput(args);
+  } catch (e) {
+    console.error(`[one-click] ${e?.message || e}`);
+    return 1;
+  }
+  const items = Array.isArray(expanded.items) ? expanded.items : [];
+  console.error(`批量目标来源：${expanded.kind === 'collection' ? `请求集合（${expanded.format}）` : 'URL 列表'} ⇒ 展开 ${items.length} 个目标`);
+  for (const w of expanded.warnings || []) console.error(`  [提示] ${w}`);
+  if (!items.length) {
+    console.error('批量目标为空：URL 列表模式下每行须为 http(s) 地址；集合/OpenAPI 模式下未解析出可用请求。');
+    return 1;
+  }
+
+  const outDir = resolve(baseDir, args.out || join('reports', `sqlmap-batch-${timestamp()}`));
+  mkdirSync(outDir, { recursive: true });
+  const t0 = Date.now();
+  const entries = [];
+  for (let i = 0; i < items.length; i += 1) {
+    const entry = await runSqlmapBatchItem({
+      bridge, args, item: items[i], index: i + 1, outDir, opts, kind: expanded.kind, scanArgsFromRequest, t0,
+    });
+    entries.push(entry);
+    if (!opts.quiet) console.error(`[${i + 1}/${items.length}] ${entry.url} → ${entry.status}${entry.error ? `（${entry.error}）` : ''}`);
+  }
+  const summary = summarizeSqlmapBatch(entries);
+  const doc = {
+    tool: 'sqli-scanner',
+    generator: 'scripts/one-click-scan.mjs',
+    engine: 'sqlmap',
+    mode: 'batch',
+    source: { kind: expanded.kind, format: expanded.format || null },
+    startedAt: new Date(t0).toISOString(),
+    finishedAt: new Date().toISOString(),
+    durationMs: Date.now() - t0,
+    totals: {
+      total: summary.total,
+      completed: summary.completed,
+      failed: summary.failed,
+      withVulns: summary.withVulns,
+      vulns: summary.vulns,
+    },
+    exitCode: summary.exitCode,
+    targets: entries,
+    authorization: AUTHORIZATION_NOTE,
+  };
+  writeFileSync(join(outDir, 'summary.json'), JSON.stringify(doc, null, 2), 'utf-8');
+  printSqlmapBatchBrief(doc, outDir);
+  return summary.exitCode;
+}
+
+/**
  * 执行 sqlmap 一键扫描并落盘同构报告；返回进程退出码。
  * @param {{args: any, opts: any, baseDir: string}} p
  * @returns {Promise<number>}
@@ -360,6 +568,8 @@ export async function runOneClickSqlmap({ args, opts, baseDir }) {
     console.error(`[one-click] ${e?.message || e}`);
     return 1;
   }
+  // [D436] --openapi / -m：多目标批量（逐目标 sqlmap + 同构报告目录 + summary.json）
+  if (isSqlmapBatch(args)) return runOneClickSqlmapBatch({ args, opts, baseDir });
 
   const bridge = new SqlmapBridge();
   if (!bridge.status().available) {

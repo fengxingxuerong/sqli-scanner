@@ -5,6 +5,29 @@
 
 ---
 
+## 2026-12-29 批次（一）· sqlmap 一键扫描支持多目标批量（D436）
+
+**目标**：`--engine sqlmap` 不再只能单目标——`--openapi <规范>` / `-m <URL 列表或请求集合>` 展开后逐目标跑 sqlmap，一键出「每目标报告目录 + 批量汇总」。
+
+- 入口：`scripts/one-click-scan.mjs` 分派顺序调整（`--engine sqlmap` 优先于批量转交），批量路径进
+  `oneClickSqlmap.mjs::runOneClickSqlmapBatch`；目标源加载复用 `bin/cli/openapiInput.js::loadBatchInput`，
+  集合条目映射复用 `bin/cli/batchTargets.js::scanArgsFromRequest`。
+- 产出：`<out>/<NN>-<主机>/report.html|json|md + manifest.json`（有产物带 `artifacts/`）+ 根目录 `summary.json`
+  （source / totals / exitCode / targets[{index,url,method,status,scanId,vulns,dir,error}]）。
+- 退出码：任一目标未完成/失败 → 1（优先于命中）；全部 completed 且有命中 → 2；全部 completed 且 0 命中 → 0。
+- 顺带修：`buildSqlmapInput` 读 `headerObj`（`-r` 请求文件 / 批量集合的结构头此前被静默丢弃）→
+  `sqlmapHeadersFromObj` 拼成字面量 `\n` 单行串（sqlmap option.py 认；桥 CRLF 闸不破）；
+  `bin/cli.js --engine sqlmap --openapi` 从「目标 URL 格式非法」改为清晰早拒并指向 one-click 批量入口。
+- 顺带修（测试并发竞态）：三个测试文件的 `_clearForTest()` 会清空并发共享的 `auth.jsonl` 抹掉别的文件
+  刚写的事件（E 盘连续两轮命中 0 条）→ 不再清共享文件，断言只依赖自己的 eventId。
+- 顺带修（wiring 并发泄漏）：`api.retestGuard.test.js` 桩 `sm.start` 固定返回 `'scan-new'` 不认 claim 的
+  `opts.scanId` → 账本 jobId 等不到 finish，占并发额度 5 分钟，wiring 连跑两次即 ENGINE_BUSY → 桩改为返回 `opts.scanId`。
+- 边界：批量不支持 `--diff-base` / `--fix-prompt`（显式拒绝）；串行执行。
+- 真机（8140）：`-m` 2 目标 19.4s → 命中 1、exit 2；`--openapi` 2 目标 exit 2；SSRF 拦截目标混入 → failed 点名、exit 1。
+- 判据：`server/tests/d436.sqlmapBatch.test.js` 7 例。工作副本在 E 盘（`E:\projects\sqli-scanner-d436`，分支 d436）。
+
+---
+
 ## 2026-12-28 批次（五）· sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物（D435）
 
 **目标**：GUI「整套报告 (ZIP)」在 sqlmap 模式也要真的「整套」——报告 + 拖出来的数据一起归档，不再分两次下载。

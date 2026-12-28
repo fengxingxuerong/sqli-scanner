@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { validateDeclaration, extractDeclaration } from '../src/core/authDeclaration.js';
 import { checkQuota, release, getQuotaState, credentialKeyOf, _resetForTest } from '../src/api/quotaMiddleware.js';
-import { recordAuthEvent, findAuthEvents, _clearForTest } from '../src/services/authAudit.js';
+import { recordAuthEvent, findAuthEvents } from '../src/services/authAudit.js';
 import { tokenKeyOf } from '../src/api/rateLimit.js';
 
 // ── authDeclaration ──────────────────────────────────────────────────────
@@ -145,8 +145,10 @@ test('tokenKeyOf：无 token 回落 req.ip', () => {
 });
 
 // ── authAudit ────────────────────────────────────────────────────────────
+// [D436] 不调用 _clearForTest()：auth.jsonl 是多文件并发共享的单一文件，谁清空谁就会
+// 把别的测试文件刚写入、还没读回的事件抹掉（E 盘工作副本连续两轮命中）。本文件只用
+// eventId 精确认领自己的事件，不依赖文件里「只有我这条」。
 test('authAudit：记录并读取审计事件（spec 5.2.1 规则 2）', () => {
-  _clearForTest();
   const r = recordAuthEvent({
     declaration: { operator: 'pentester', scope: { hosts: ['target.com'] }, timestamp: Date.now() },
     operation: 'exploit:sql',
@@ -167,7 +169,6 @@ test('authAudit：记录并读取审计事件（spec 5.2.1 规则 2）', () => {
 });
 
 test('authAudit：拒绝事件也记录', () => {
-  _clearForTest();
   const rec = recordAuthEvent({
     operation: 'exploit:os-shell',
     target: 'http://target.com/',

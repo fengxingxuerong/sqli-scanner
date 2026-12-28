@@ -33,10 +33,16 @@ function makeStub(overrides = {}) {
       target: { baseUrl: BASE_URL, method: 'GET', config: { concurrency: 3, level: 2 }, ...(overrides.target || {}) },
       points: [{ id: 'p1', param: 'id', location: 'url' }],
     }),
-    start: async (p) => {
+    start: async (p, opts) => {
       captured.payload = p;
-      scans.set('scan-new', { status: 'running' });
-      return 'scan-new';
+      // [D436] 路由 startClaimedScan 已经 claim 了一条 jobId，并通过 opts.scanId 传给引擎；
+      // 桩必须原样返回它并在 scans 里用同一个 id 登记（真实 ScanManager 的同款契约）。
+      // 此前固定返回 'scan-new'：账本里 claim 的那条永远等不到 finish ⇒ 5 分钟租约内
+      // 占着全局并发额度（8），wiring 并发（gate:close）连跑两次就撞上限 → 重测用例全红
+      // 「引擎忙」（E 盘实测：单次 wiring 泄漏 4 条，两次 8 条）。
+      const id = (opts && opts.scanId) || 'scan-new';
+      scans.set(id, { status: 'running' });
+      return id;
     },
   };
   // 只给到路由用得上的最小面：trackScanTerminal 会 bus.create(id) 要一个 emitter，

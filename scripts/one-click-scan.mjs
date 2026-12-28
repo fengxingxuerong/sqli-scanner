@@ -60,6 +60,8 @@ import { presetFromArgv, saveConfigFile } from '../server/bin/cli/configFile.js'
 import { runSingleScan } from '../server/bin/cli.js';
 // [D429] --engine sqlmap：同一份「一键出报告」目录结构，引擎换成 sqlmap 深度检测
 import { runOneClickSqlmap } from './lib/oneClickSqlmap.mjs';
+// [D436] 批量目标源互斥校验（--openapi 与 -u/-r/-d 等不能同用）：与 bin/cli.js 用同一条校验
+import { validateOpenApiCliArgs } from '../server/bin/cli/openapiInput.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '..');
@@ -170,14 +172,16 @@ function printHelp() {
   node scripts/one-click-scan.mjs -d <连接串> --sql-template '<SQL 含 {INJECT}>'
   sqli-scanner --openapi <规范文件|URL> [--openapi-base <url>] [--openapi-tags <tags>]
                                                          # OpenAPI 批量（对标 sqlmap --openapi；
-                                                         # 与 -m 一样转交核心 CLI 逐目标扫描/出报告）
+                                                         # 与 -m 一样转交核心 CLI 逐目标扫描/出报告；
+                                                         # 加 --engine sqlmap 时逐目标跑 sqlmap 出报告）
 
 本脚本专属选项:
   -F, --formats <list>   输出格式，逗号分隔（默认 html,json,markdown；可选 sarif,csv）
       --engine <name>    扫描引擎：local（默认，内置引擎）| sqlmap（深度检测，一键出同构报告）。
-                         sqlmap 模式只支持 html/json/markdown 与单目标 -u/-r；结果默认写台账，
+                         sqlmap 模式只支持 html/json/markdown；单目标 -u/-r 结果默认写台账，
                          可用 --diff-base 做「只对新增注入点判红」、--fix-prompt 逐条生成修复
-                         提示词；--repro-check/--tamper/-d 会显式拒绝（无本地 PoC/tamper 结构）
+                         提示词；批量 --openapi/-m 逐目标出报告 + summary.json（不支持
+                         --diff-base/--fix-prompt）；--repro-check/--tamper/-d 会显式拒绝
       --sqlmap-args <s>  --engine sqlmap 时透传给 sqlmap 的原始参数（如 "--dbs --tables"）
       --diff-base <id|auto>  diff 门禁（[D45] semgrep 语义：只对新增发现判红）。与基线扫描
                              比对（auto=台账中最近一次同目标扫描），新增发现 → exit 2；
@@ -424,8 +428,11 @@ async function runSqlmapEntry(argv) {
     }
   }
   if (args.requestFile && !applyRequestFile(args)) { console.error('请求文件解析失败'); process.exit(1); }
-  if (!args.url && !args.direct) {
-    console.error('缺少目标：请用 -u <url>（或用 -r/-d）。\n');
+  if (args.openapi || args.batch) {
+    // [D436] 批量目标源：互斥组合（--openapi 与 -u/-r/-d 等）入口早拒，与 bin/cli.js 同一条校验
+    validateOpenApiCliArgs(args);
+  } else if (!args.url && !args.direct) {
+    console.error('缺少目标：请用 -u <url>（或用 -r/-d；批量用 --openapi <规范> 或 -m <清单>）。\n');
     printHelp();
     process.exit(1);
   }
@@ -608,14 +615,17 @@ async function main() {
   exitBySeverityGate({ report, failSeverities: opts.failSeverities, allowInconclusive: args.allowInconclusive });
 }
 
-if (isBatchDelegatedArgv(process.argv.slice(2))) {
-  delegateBatchArgv(process.argv.slice(2));
-} else if (hasSqlmapEngineArgv(process.argv.slice(2))) {
+// [D436] 分派顺序：`--engine sqlmap` 优先于批量转交 —— sqlmap 的 --openapi / -m 批量由
+// oneClickSqlmap 逐目标跑 sqlmap（此前先转交 bin/cli.js，sqlmap 分支只认单目标，报
+// 「目标 URL 格式非法」这种看不懂的错）。
+if (hasSqlmapEngineArgv(process.argv.slice(2))) {
   runSqlmapEntry(process.argv.slice(2)).catch((e) => {
     console.error(`sqlmap 一键扫描失败：${e?.message || e}`);
     if (process.env.DEBUG) console.error(e?.stack || '');
     process.exit(1);
   });
+} else if (isBatchDelegatedArgv(process.argv.slice(2))) {
+  delegateBatchArgv(process.argv.slice(2));
 } else {
   main().catch((e) => {
     console.error(`一键扫描失败：${e?.message || e}`);

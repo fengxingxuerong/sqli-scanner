@@ -5,15 +5,28 @@
 ## [Unreleased]
 
 <!-- changelog-index:start -->
-**本段覆盖 1 个批次（D435–D435，2026-12-28 → 2026-12-28）**。正文按时间倒序排列；
+**本段覆盖 2 个批次（D435–D436，2026-12-28 → 2026-12-29）**。正文按时间倒序排列；
 下表是同一批次的索引，便于按编号或关键词定位。**索引只是导航，正文未做任何删改**
 （被推翻的旧结论原样保留，这是本仓的既定口径）。新增批次后跑
 `node scripts/changelog-index.mjs --write` 重生成，`--check` 校验是否过期。
 
 | 批次 | 日期 | 主题 |
 |---|---|---|
+| D436 | 12-29 | sqlmap 一键扫描支持多目标批量（`--openapi` / `-m`） |
 | D435 | 12-28 | sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物 |
 <!-- changelog-index:end -->
+
+### 2026-12-29 批次 D436 · sqlmap 一键扫描支持多目标批量（`--openapi` / `-m`）
+
+- **功能**：`one-click-scan --engine sqlmap` 现在接 `--openapi <规范文件|URL>` 与 `-m <URL 列表/请求集合>`：展开目标后逐目标跑 sqlmap，每目标一个同构报告目录（`<out>/01-<主机>/report.html|json|md + manifest.json`，有拖库产物时带 `artifacts/`），根目录 `summary.json` 记目标清单 / totals / exitCode。
+- **退出码**：任一目标未完成/失败 → 1（整批不认证为通过，优先级高于命中）；全部 completed 且有命中 → 2；全部 completed 且 0 命中 → 0。目标校验沿 SSRF + `--scope` 闸，失败目标进 `targets[].error` 点名、不阻断其它目标（故障隔离）。
+- **顺带修**：`buildSqlmapInput` 补读 `-r` 请求文件 / 批量集合解析出的 `headerObj`（此前被静默丢弃）→ `sqlmapHeadersFromObj` 拼成 sqlmap 认的字面量 `\n` 单行串（桥侧 CRLF 闸仍生效）；`bin/cli.js --engine sqlmap --openapi` 此前报「目标 URL 格式非法」，现改为清晰早拒并指向 one-click 批量入口。
+- **顺带修（测试并发竞态）**：`authAudit.concurrent.test.js` / `authQuota.test.js` / `exploitRoutes.authDeclaration.test.js` 里的 `_clearForTest()` 会清空多文件并发共享的 `auth.jsonl`，把别的测试文件刚写入、还没读回的事件抹掉（E 盘工作副本连续两轮命中 `eventId … 应恰好对应 1 条 → 0`）⇒ 三个文件都不再清共享文件，断言只依赖自己的 eventId / 自己的事件（自证 ③ 改为「最后一行不是 mine」而非「最后一行就是 other」）；`authAudit.js` 的 `_clearForTest` 导出随之无调用方，一并删除（死代码门禁 0）。
+- **边界**：批量不支持 `--diff-base` / `--fix-prompt`（显式拒绝）；串行执行（sqlmap 自身并发上限）；批量目标源互斥校验复用 `validateOpenApiCliArgs`。
+- **真机（8140 专属靶场）**：`-m` 两条 URL（`/product?id=1` 有洞 + `/safe/product?id=1` 安全对照）→ 2/2 completed、命中 1、exit 2、19.4s；`--openapi` 2 目标同结果 exit 2；SSRF 拦截目标混入 → failed 1 点名、exit 1。
+- **顺带修（wiring 并发泄漏）**：`api.retestGuard.test.js` 的桩 `sm.start` 固定返回 `'scan-new'`、不认路由 claim 的 `opts.scanId` ⇒ 任务账本里 claim 的 jobId 永远等不到 finish，5 分钟租约内占着全局并发额度（8）；wiring 门禁（`node --test` 不带 `_setup.mjs`，`SQLI_JOB_STORE` 生效）连跑两次就撞上限 → 重测用例四连红「引擎忙」。桩改为原样返回 `opts.scanId` 并同 id 登记 scans；修后单跑 5/5、并发 wiring 763 用例 0 fail、账本活跃 running 0。
+- **环境适配（慢盘计时阈值）**：`cli.scanFailure.guard.test.js` 的墙钟阈值 10s → 20s —— E 盘（USB 机械盘）wiring 并发 4 文件时实测 ~12s（同机单跑 ~2s），10s 会把「机器慢」误判成「DNS 失败拖到分钟级」；20s 仍能抓住真回归。
+- **判据**：`server/tests/d436.sqlmapBatch.test.js` 7 例（批量识别/早拒、退出码、汇总、目录名、headerObj→headers、入口回 1）。
 
 ### 2026-12-28 批次 D435 · sqlmap 整套报告 ZIP 纳入 SQLite 拖库产物
 

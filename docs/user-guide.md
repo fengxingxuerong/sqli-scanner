@@ -83,9 +83,15 @@ echo $?   # 2=sqlmap 确认注入点；0=无命中；1=失败/超时
 node scripts/one-click-scan.mjs --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" -o reports/sqlmap-demo
 # 加 --fix-prompt 逐条生成修复提示词（默认 reports/sqlmap-demo/fix-prompts/）
 node scripts/one-click-scan.mjs --engine sqlmap -u "http://127.0.0.1:8140/product?id=1" --fix-prompt
-# 退出码同上：2=确认注入点；0=无命中；1=失败/超时/参数组合不支持
-# 边界：sqlmap 模式仅单目标与 html/json/markdown；结果默认写台账，可用 --diff-base 只对新增注入点判红；
-#       --fix-prompt 逐条生成修复提示词；--repro-check/--tamper 会显式拒绝（无本地 PoC/tamper 结构）
+# 批量：--openapi <规范> 或 -m <URL 列表/请求集合> ⇒ 逐目标 sqlmap，每目标一个同构报告目录
+#       （<输出目录>/01-<主机>/report.* + manifest.json）+ 根目录 summary.json（目标清单/汇总/退出码）
+node scripts/one-click-scan.mjs --engine sqlmap --openapi api.yaml
+node scripts/one-click-scan.mjs --engine sqlmap -m urls.txt
+# 退出码同上：单目标 2=确认注入点；0=无命中；1=失败/超时/参数组合不支持
+# 批量：任一目标未完成/失败 → 1；全部完成且有命中 → 2；全部完成且无命中 → 0
+# 边界：sqlmap 模式仅支持 html/json/markdown；结果默认写台账，可用 --diff-base 只对新增注入点判红；
+#       --fix-prompt 逐条生成修复提示词；批量不支持 --diff-base/--fix-prompt；
+#       --repro-check/--tamper 会显式拒绝（无本地 PoC/tamper 结构）
 ```
 
 MCP 侧对应的工具是 `sqlmap_scan`（同步等待终态；只开放检测型参数，破坏性操作走 GUI/REST 并显式确认）。
