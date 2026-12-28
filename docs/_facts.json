@@ -5,7 +5,7 @@
     "frontend.tests": "vitest 用例总数（含失败）",
     "server.tests": "node:test 用例总数（含 skip/fail）"
   },
-  "generatedAt": "2026-12-27T22:27:19+00:00",
+  "generatedAt": "2026-12-28T10:27:17+00:00",
   "coverageCollected": true,
   "frontend": {
     "files": 101,
